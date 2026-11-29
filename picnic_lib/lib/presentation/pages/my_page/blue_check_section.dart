@@ -63,6 +63,9 @@ class _BlueCheckSectionState extends ConsumerState<BlueCheckSection>
 
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
+    // SMS notification shade and control center can be inactive without
+    // backgrounding. Preserve the form until hidden, paused, or detached.
+    if (state == AppLifecycleState.inactive) return;
     _controller?.setActive(state == AppLifecycleState.resumed);
   }
 
@@ -82,12 +85,25 @@ class _BlueCheckSectionState extends ConsumerState<BlueCheckSection>
       listenable: controller,
       builder: (context, _) {
         final status = controller.status;
-        if (profileId == null ||
-            controller.ownerId != profileId ||
-            status?.enabled != true) {
+        if (profileId == null || controller.ownerId != profileId) {
           return const SizedBox.shrink();
         }
         final l = AppLocalizations.of(context);
+        if (status?.enabled != true) {
+          if (!controller.canRecoverStatus) return const SizedBox.shrink();
+          return Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Text(l.blue_check_error_unavailable),
+              OutlinedButton(
+                key: const Key('blue-status-retry'),
+                onPressed: controller.statusLoading ? null : controller.refresh,
+                child: Text(l.common_retry_label),
+              ),
+              if (controller.statusLoading) const LinearProgressIndicator(),
+            ],
+          );
+        }
         return Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
@@ -227,7 +243,7 @@ class _BlueCheckFormState extends State<_BlueCheckForm> {
       if (status.supportedRegions.isEmpty) {
         controls.add(Text(l.blue_check_error_region));
       } else {
-        if (!c.hasRequest || c.busy) {
+        if (!c.hasRequest || (c.busy && c.pending)) {
           controls.add(
             DropdownButtonFormField<String>(
               key: const Key('blue-region'),

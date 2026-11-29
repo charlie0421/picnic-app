@@ -60,6 +60,11 @@ class _Backend {
   final requests = <http.Request>[];
   Completer<http.Response>? startGate;
   Completer<http.Response>? statusGate;
+  Completer<http.Response>? confirmGate;
+  bool commitBeforeConfirmError = false;
+  bool confirmChangesStatus = true;
+  int statusHttpCode = 200;
+  final statusHttpCodes = <int>[];
   int startStatus = 200;
   String? startError;
   String? confirmError;
@@ -76,8 +81,17 @@ class _Backend {
     requests.add(request);
     final path = request.url.path;
     http.Response result;
-    if (path.endsWith('/get_blue_check_status')) {
-      result = statusGate != null ? await statusGate!.future : json(status);
+    if (path.endsWith('/token')) {
+      result = json(_session('member-a'));
+    } else if (path.endsWith('/get_blue_check_status')) {
+      result = statusGate != null
+          ? await statusGate!.future
+          : json(
+              status,
+              statusHttpCodes.isEmpty
+                  ? statusHttpCode
+                  : statusHttpCodes.removeAt(0),
+            );
     } else if (path.endsWith('/blue-phone-verification/start')) {
       result = startGate != null
           ? await startGate!.future
@@ -99,10 +113,17 @@ class _Backend {
                       .toIso8601String(),
             }, startStatus);
     } else if (path.endsWith('/blue-phone-verification/confirm')) {
-      if (confirmError != null) {
+      if (confirmGate != null) {
+        result = await confirmGate!.future;
+      } else if (confirmError != null) {
+        if (commitBeforeConfirmError) {
+          status = {...status as Map<String, dynamic>, 'phone_verified': true};
+        }
         result = json({'code': confirmError}, 400);
       } else {
-        status = {...status as Map<String, dynamic>, 'phone_verified': true};
+        if (confirmChangesStatus) {
+          status = {...status as Map<String, dynamic>, 'phone_verified': true};
+        }
         result = json({
           'verified': true,
           'verified_at': DateTime.now().toUtc().toIso8601String(),
@@ -215,6 +236,44 @@ void main() {
     expect(find.byKey(const Key('blue-check-entry')), findsOneWidget);
     expect(find.byKey(const Key('blue-check-badge')), findsNothing);
     expect(backend.calls('/get_blue_check_status'), hasLength(1));
+  });
+
+  testWidgets(
+    'H3 transient initial status retries once with no unknown-audience CTA',
+    (tester) async {
+      backend.statusHttpCodes.addAll([503, 200]);
+      await pump(tester);
+      expect(find.byKey(const Key('blue-check-entry')), findsNothing);
+      expect(find.byKey(const Key('blue-status-retry')), findsNothing);
+      await tester.pump(const Duration(seconds: 2));
+      await tester.pumpAndSettle();
+      expect(backend.calls('/get_blue_check_status'), hasLength(2));
+      expect(find.byKey(const Key('blue-check-entry')), findsOneWidget);
+    },
+  );
+
+  testWidgets('H3 persistent initial transient failure stops after one retry', (
+    tester,
+  ) async {
+    backend.statusHttpCode = 503;
+    await pump(tester);
+    await tester.pump(const Duration(seconds: 2));
+    await tester.pumpAndSettle();
+    await tester.pump(const Duration(minutes: 1));
+    expect(backend.calls('/get_blue_check_status'), hasLength(2));
+    expect(find.byKey(const Key('blue-check-entry')), findsNothing);
+    expect(find.byKey(const Key('blue-status-retry')), findsNothing);
+  });
+
+  testWidgets('H3 missing initial backend stays hidden without retrying', (
+    tester,
+  ) async {
+    backend.statusHttpCode = 404;
+    await pump(tester);
+    await tester.pump(const Duration(seconds: 2));
+    await tester.pumpAndSettle();
+    expect(backend.calls('/get_blue_check_status'), hasLength(1));
+    expect(find.byKey(const Key('blue-check-entry')), findsNothing);
   });
 
   testWidgets('TTJA never requests Blue status', (tester) async {
@@ -583,12 +642,15 @@ void main() {
   testWidgets('expired challenge cannot confirm and offers restart', (
     tester,
   ) async {
-    backend.expired = true;
+    backend.confirmError = 'BLUE_SMS_EXPIRED';
     await open(tester);
     await send(tester);
+    await tester.enterText(find.byKey(const Key('blue-code')), '123456');
+    await tap(tester, 'blue-confirm');
+    await tester.pumpAndSettle();
     expect(find.byKey(const Key('blue-restart')), findsOneWidget);
     expect(find.byKey(const Key('blue-confirm')), findsNothing);
-    expect(backend.calls('/confirm'), isEmpty);
+    expect(backend.calls('/confirm'), hasLength(1));
   });
 
   testWidgets('transport loss retains UUID without exposing raw errors', (
@@ -605,6 +667,288 @@ void main() {
       jsonDecode(backend.calls('/start')[0].body)['request_id'],
       jsonDecode(backend.calls('/start')[1].body)['request_id'],
     );
+  });
+
+  testWidgets('H2 same-owner token refresh keeps code draft and challenge', (
+    tester,
+  ) async {
+    await open(tester);
+    await send(tester);
+    await tester.enterText(find.byKey(const Key('blue-code')), '123456');
+    await client.auth.refreshSession();
+    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('blue-code')), findsOneWidget);
+    expect(find.text('123456'), findsOneWidget);
+    await tap(tester, 'blue-confirm');
+    await tester.pumpAndSettle();
+    expect(backend.calls('/start'), hasLength(1));
+    expect(
+      jsonDecode(backend.calls('/confirm').single.body)['challenge_id'],
+      'synthetic-challenge',
+    );
+    expect(
+      backend.calls('/confirm').single.headers['authorization'],
+      'Bearer ${client.auth.currentSession!.accessToken}',
+    );
+  });
+
+  testWidgets(
+    'H2 refresh during pending send preserves UUID without an automatic send',
+    (tester) async {
+      backend.startGate = Completer<http.Response>();
+      await open(tester);
+      await tester.enterText(
+        find.byKey(const Key('blue-phone')),
+        '+821012345678',
+      );
+      await tap(tester, 'blue-send');
+      await tester.pump();
+      await client.auth.refreshSession();
+      backend.startGate!.complete(
+        backend.json({
+          'challenge_id': 'refreshed-challenge',
+          'expires_at': DateTime.now()
+              .add(const Duration(minutes: 5))
+              .toUtc()
+              .toIso8601String(),
+          'resend_at': DateTime.now().toUtc().toIso8601String(),
+        }, 202),
+      );
+      await tester.pumpAndSettle();
+      expect(backend.calls('/start'), hasLength(1));
+      backend.startGate = null;
+      await tap(tester, 'blue-retry');
+      await tester.pumpAndSettle();
+      expect(
+        jsonDecode(backend.calls('/start')[0].body)['request_id'],
+        jsonDecode(backend.calls('/start')[1].body)['request_id'],
+      );
+    },
+  );
+
+  test('H3 stale gated status cannot approve A after A B A', () async {
+    final controller = BlueCheckController(client, refreshProfile: () async {});
+    addTearDown(controller.dispose);
+    await controller.refresh();
+    final oldStatus = {
+      ...backend.status as Map<String, dynamic>,
+      'phone_verified': true,
+    };
+    backend.statusGate = Completer<http.Response>();
+    final gate = backend.statusGate!;
+    final stale = controller.refresh();
+    await Future<void>.delayed(Duration.zero);
+    await client.auth.recoverSession(jsonEncode(_session('member-b')));
+    await client.auth.recoverSession(jsonEncode(_session('member-a')));
+    backend.statusGate = null;
+    gate.complete(backend.json(oldStatus));
+    await stale;
+    await Future<void>.delayed(Duration.zero);
+    await Future<void>.delayed(Duration.zero);
+    expect(controller.status?.phoneVerified, isNot(true));
+  });
+
+  test(
+    'H3 HTTP status failure retains the same request and cooldown',
+    () async {
+      final controller = BlueCheckController(
+        client,
+        refreshProfile: () async {},
+      );
+      addTearDown(controller.dispose);
+      backend.startStatus = 202;
+      backend.resendAt = DateTime.now().add(const Duration(minutes: 2));
+      await controller.refresh();
+      await controller.send(phone: '+821012345678', region: 'KR');
+      backend.statusHttpCode = 503;
+      await controller.refresh();
+      expect(controller.status, isNull);
+      expect(controller.hasRequest, true);
+      expect(controller.resendSeconds, greaterThan(0));
+      backend.statusHttpCode = 200;
+      await controller.refresh();
+      await controller.retry();
+      expect(
+        jsonDecode(backend.calls('/start')[0].body)['request_id'],
+        jsonDecode(backend.calls('/start')[1].body)['request_id'],
+      );
+    },
+  );
+
+  test(
+    'H4 replayed auth error with valid session does not erase controller state',
+    () async {
+      // ignore: invalid_use_of_internal_member
+      client.auth.notifyException(
+        const AuthException('synthetic-refresh-failure'),
+      );
+      final controller = BlueCheckController(
+        client,
+        refreshProfile: () async {},
+      );
+      addTearDown(controller.dispose);
+      await controller.refresh();
+      await controller.send(phone: '+821012345678', region: 'KR');
+      expect(controller.hasChallenge, true);
+      expect(controller.ownerId, 'member-a');
+    },
+  );
+
+  test(
+    'M2 and M3 ambiguous confirm reconciles committed server status and clears prior error',
+    () async {
+      var refreshes = 0;
+      final controller = BlueCheckController(
+        client,
+        refreshProfile: () async {
+          refreshes++;
+        },
+      );
+      addTearDown(controller.dispose);
+      await controller.refresh();
+      await controller.send(phone: '+821012345678', region: 'KR');
+      backend.confirmError = 'BLUE_SMS_UNAVAILABLE';
+      backend.commitBeforeConfirmError = true;
+      await controller.confirm('123456');
+      expect(controller.status?.phoneVerified, true);
+      expect(controller.failure, isNull);
+      expect(controller.hasRequest, false);
+      expect(refreshes, 1);
+    },
+  );
+
+  test(
+    'M3 ambiguous uncommitted confirm keeps challenge for explicit retry',
+    () async {
+      final controller = BlueCheckController(
+        client,
+        refreshProfile: () async {},
+      );
+      addTearDown(controller.dispose);
+      await controller.refresh();
+      await controller.send(phone: '+821012345678', region: 'KR');
+      backend.confirmError = 'BLUE_SMS_UNAVAILABLE';
+      await controller.confirm('123456');
+      expect(controller.status?.phoneVerified, false);
+      expect(controller.hasChallenge, true);
+      expect(controller.failure, BlueCheckFailure.unavailable);
+      expect(backend.calls('/get_blue_check_status'), hasLength(2));
+      backend.confirmError = null;
+      await controller.confirm('123456');
+      expect(controller.status?.phoneVerified, true);
+      expect(backend.calls('/start'), hasLength(1));
+    },
+  );
+
+  test(
+    'M2 positive Edge response conflicting with status cannot approve badge',
+    () async {
+      final controller = BlueCheckController(
+        client,
+        refreshProfile: () async {},
+      );
+      addTearDown(controller.dispose);
+      backend.confirmChangesStatus = false;
+      await controller.refresh();
+      await controller.send(phone: '+821012345678', region: 'KR');
+      await controller.confirm('123456');
+      expect(controller.status?.phoneVerified, false);
+      expect(controller.failure, BlueCheckFailure.unavailable);
+      expect(controller.hasChallenge, true);
+    },
+  );
+
+  test(
+    'M4 skewed local expiry is advisory and resend waiting is bounded',
+    () async {
+      final controller = BlueCheckController(
+        client,
+        refreshProfile: () async {},
+      );
+      addTearDown(controller.dispose);
+      backend.expired = true;
+      backend.resendAt = DateTime.now().add(const Duration(days: 100));
+      await controller.refresh();
+      await controller.send(phone: '+821012345678', region: 'KR');
+      expect(controller.expired, false);
+      expect(controller.resendSeconds, inInclusiveRange(1, 300));
+      await controller.confirm('123456');
+      expect(backend.calls('/confirm'), hasLength(1));
+      expect(controller.status?.phoneVerified, true);
+    },
+  );
+
+  testWidgets(
+    'H3 failed resume status hides confirmation but retains request for bounded recovery',
+    (tester) async {
+      backend.startStatus = 202;
+      await open(tester);
+      await send(tester);
+      final good = backend.status;
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.inactive);
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.hidden);
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.paused);
+      await tester.pump();
+      backend.status = <String, dynamic>{};
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.hidden);
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.inactive);
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+      await tester.pumpAndSettle();
+      expect(find.byKey(const Key('blue-check-badge')), findsNothing);
+      expect(find.byKey(const Key('blue-confirm')), findsNothing);
+      expect(find.byKey(const Key('blue-status-retry')), findsOneWidget);
+      backend.status = good;
+      await tap(tester, 'blue-status-retry');
+      await tester.pumpAndSettle();
+      backend.startStatus = 200;
+      await tap(tester, 'blue-retry');
+      await tester.pumpAndSettle();
+      expect(
+        jsonDecode(backend.calls('/start')[0].body)['request_id'],
+        jsonDecode(backend.calls('/start')[1].body)['request_id'],
+      );
+      expect(find.byKey(const Key('blue-code')), findsOneWidget);
+    },
+  );
+
+  testWidgets('H4 auth stream error retains active same-owner challenge', (
+    tester,
+  ) async {
+    await open(tester);
+    await send(tester);
+    await tester.enterText(find.byKey(const Key('blue-code')), '123456');
+    // Same primitive the SDK uses for a transient refresh failure.
+    // ignore: invalid_use_of_internal_member
+    client.auth.notifyException(
+      const AuthException('synthetic-private-refresh-error'),
+    );
+    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('blue-code')), findsOneWidget);
+    expect(find.text('123456'), findsOneWidget);
+    expect(
+      find.textContaining('synthetic-private-refresh-error'),
+      findsNothing,
+    );
+    await tap(tester, 'blue-confirm');
+    await tester.pumpAndSettle();
+    expect(backend.calls('/start'), hasLength(1));
+    expect(backend.calls('/confirm'), hasLength(1));
+  });
+
+  testWidgets('M1 inactive notification shade preserves input and progress', (
+    tester,
+  ) async {
+    await open(tester);
+    await send(tester);
+    await tester.enterText(find.byKey(const Key('blue-code')), '123456');
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.inactive);
+    await tester.pump();
+    expect(find.text('123456'), findsOneWidget);
+    expect(find.byKey(const Key('blue-confirm')), findsOneWidget);
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+    await tester.pumpAndSettle();
+    expect(find.text('123456'), findsOneWidget);
+    expect(backend.calls('/start'), hasLength(1));
   });
 
   testWidgets(

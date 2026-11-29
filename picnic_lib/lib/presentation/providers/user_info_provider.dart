@@ -17,22 +17,65 @@ part '../../generated/providers/user_info_provider.g.dart';
 @Riverpod(keepAlive: true)
 class UserInfo extends _$UserInfo {
   StreamSubscription? _configSubscription;
+  int _profileGeneration = 0;
 
   @override
   Future<UserProfilesModel?> build() async {
+    final generation = ++_profileGeneration;
+    final SupabaseClient client;
+    try {
+      client = supabase;
+    } on StateError {
+      return null;
+    }
+    var currentUserId = client.auth.currentUser?.id;
+    final authEvents = client.auth.onAuthStateChange.listen(
+      (event) {
+        final next = event.session?.user.id;
+        if (next == currentUserId) return;
+        currentUserId = next;
+        ref.invalidateSelf();
+      },
+      onError: (Object _, StackTrace _) {
+        // A refresh error is not a logout. Only reconcile an actual owner change.
+        final next = client.auth.currentUser?.id;
+        if (next == currentUserId) return;
+        currentUserId = next;
+        ref.invalidateSelf();
+      },
+    );
+    ref.onDispose(() {
+      unawaited(authEvents.cancel());
+      _configSubscription?.cancel();
+    });
     if (!isSupabaseLoggedSafely) {
       logger.i('User is not logged in');
       return null;
     }
 
-    final profile = await getUserProfiles();
-
-    ref.onDispose(() {
-      logger.i('Disposing UserInfo provider');
-      _configSubscription?.cancel();
-    });
-
-    return profile;
+    final owner = _AvatarOwner(client, currentUserId!);
+    final removeOwnerDisposer = ref.onDispose(owner.close);
+    try {
+      final profile = await getUserProfiles();
+      while (true) {
+        if (!await _confirmAvatarOwner(owner) ||
+            !owner.isCurrent ||
+            !ref.mounted ||
+            generation != _profileGeneration) {
+          // Like WalletSummary, a superseded build must publish neither null nor
+          // an old profile. Direct getUserProfiles callers still finish with null.
+          if (ref.mounted && generation == _profileGeneration) {
+            ref.invalidateSelf();
+          }
+          return Completer<UserProfilesModel?>().future;
+        }
+        if (identical(client.auth.currentSession, owner.session)) break;
+      }
+      return profile;
+    } finally {
+      removeOwnerDisposer();
+      owner.close();
+    }
   }
 
   Future<UserProfilesModel?> getUserProfiles() async {
@@ -42,8 +85,12 @@ class UserInfo extends _$UserInfo {
     }
 
     final client = supabase;
-    final ownerSession = client.auth.currentSession;
     final ownerId = client.auth.currentUser!.id;
+    final owner = _AvatarOwner(client, ownerId);
+    final generation = _profileGeneration;
+    // A direct caller (login/withdrawal) still needs its owned result if the
+    // provider rebuilds for the same account. Bound this subscription by the
+    // request timeout and finally, not by a replaceable provider build.
     try {
       // Legacy profile balances remain for compatibility; new wallet UI must
       // read authoritative balances from walletSummaryProvider.
@@ -53,15 +100,18 @@ class UserInfo extends _$UserInfo {
             'id,avatar_url,star_candy,nickname,email,star_candy_bonus,is_admin,is_super_admin,birth_date,gender,birth_time,deleted_at,user_agreement(id,terms,privacy)',
           )
           .eq('id', ownerId)
-          .maybeSingle();
+          .maybeSingle()
+          .timeout(const Duration(seconds: 30));
 
-      if (!identical(supabase, client) ||
-          !identical(client.auth.currentSession, ownerSession)) {
-        return null;
+      while (true) {
+        if (!await _confirmProfileOwner(owner) || !owner.isCurrent) return null;
+        if (identical(client.auth.currentSession, owner.session)) break;
       }
       if (response != null) {
         final userProfile = UserProfilesModel.fromJson(response);
-        state = AsyncValue.data(userProfile);
+        if (ref.mounted && generation == _profileGeneration) {
+          state = AsyncValue.data(userProfile);
+        }
 
         return userProfile;
       } else {
@@ -70,12 +120,31 @@ class UserInfo extends _$UserInfo {
       }
     } catch (e, s) {
       logger.e('Error getting user profiles');
-      if (identical(supabase, client) &&
-          identical(client.auth.currentSession, ownerSession)) {
-        state = AsyncValue.error(StateError('Profile unavailable'), s);
+      if (await _confirmProfileOwner(owner) &&
+          ref.mounted &&
+          owner.isCurrent &&
+          generation == _profileGeneration &&
+          identical(client.auth.currentSession, owner.session)) {
+        state = AsyncValue.error(e, s);
       }
       return null;
+    } finally {
+      owner.close();
     }
+  }
+
+  Future<bool> _confirmProfileOwner(_AvatarOwner owner) async {
+    while (owner.isCurrent) {
+      final session = owner.client.auth.currentSession;
+      if (identical(session, owner.session)) return true;
+      await Future<void>.delayed(Duration.zero);
+      if (!owner.isCurrent) return false;
+      if (identical(owner.client.auth.currentSession, session)) {
+        owner.session = session;
+        return true;
+      }
+    }
+    return false;
   }
 
   Future<void> updateProfile({
@@ -108,7 +177,7 @@ class UserInfo extends _$UserInfo {
       logger.i('Profile updated successfully');
     } catch (_) {
       logger.e('Error updating profile');
-      throw StateError('Profile update unavailable');
+      rethrow;
     }
   }
 

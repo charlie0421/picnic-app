@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:http/http.dart' as http;
 import 'package:picnic_lib/presentation/providers/user_info_provider.dart';
 import 'package:picnic_lib/supabase_options.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
@@ -105,24 +106,26 @@ BlueCheckFailure _failure(Object? data) {
   };
 }
 
-/// Page-scoped memory only. Sensitive input is never placed in provider state,
-/// routes, persistence, exception messages, or diagnostics.
+/// Page-scoped memory only. No number, code, or challenge enters persistence,
+/// provider diagnostics, routes, or exceptions.
 class BlueCheckController extends ChangeNotifier {
   BlueCheckController(
     this._client, {
     required Future<void> Function() refreshProfile,
   }) : _refreshProfile = refreshProfile,
-       _session = _client.auth.currentSession {
+       _session = _client.auth.currentSession,
+       _ownerId = _client.auth.currentUser?.id {
     _auth = _client.auth.onAuthStateChange.listen(
       (event) {
-        if (identical(_session, event.session)) return;
-        _session = event.session;
-        _resetOwner();
-        if (_active) unawaited(refresh());
+        if (_disposed) return;
+        final changed = _observeOwner(event.session?.user.id);
+        // Replay and tokenRefreshed for the same owner preserve the request.
+        unawaited(_reconcileAuth(refreshStatus: changed));
       },
-      onError: (Object _) {
-        _session = null;
-        _resetOwner();
+      onError: (Object _, StackTrace _) {
+        // The SDK replays refresh errors even while currentSession is valid.
+        // Reconcile identity, never interpret an error payload as signedOut.
+        if (!_disposed) unawaited(_reconcileAuth());
       },
     );
   }
@@ -131,9 +134,14 @@ class BlueCheckController extends ChangeNotifier {
   final Future<void> Function() _refreshProfile;
   StreamSubscription<AuthState>? _auth;
   Session? _session;
+  String? _ownerId;
   Timer? _timer;
+  Timer? _initialStatusRetry;
+  bool _initialStatusRetryUsed = false;
   bool _disposed = false;
   bool _active = true;
+  bool _knownAudience = false;
+  bool statusLoading = false;
   int _revision = 0;
   int inputRevision = 0;
   bool busy = false;
@@ -144,26 +152,44 @@ class BlueCheckController extends ChangeNotifier {
   String? _requestId;
   String? _challenge;
   DateTime? _expiresAt;
-  DateTime? _resendAt;
+  final Stopwatch _resendClock = Stopwatch();
+  Duration _resendWait = Duration.zero;
   bool pending = false;
 
-  String? get ownerId => _current ? _session?.user.id : null;
+  bool get _current {
+    if (_disposed ||
+        _ownerId == null ||
+        _client.auth.currentUser?.id != _ownerId) {
+      return false;
+    }
+    try {
+      return identical(supabase, _client);
+    } on StateError {
+      return false;
+    }
+  }
+
+  String? get ownerId => _current ? _ownerId : null;
   BlueCheckStatus? get status => _current && _active ? _status : null;
-  bool get _current =>
-      !_disposed &&
-      _session != null &&
-      identical(_client.auth.currentSession, _session) &&
-      identical(supabase, _client);
+  bool get canRecoverStatus =>
+      _current && _active && _knownAudience && _status == null;
   bool get hasRequest => _requestId != null;
   bool get hasChallenge => _challenge != null && !pending;
-  bool get expired =>
-      failure == BlueCheckFailure.expired ||
-      (_expiresAt != null && !DateTime.now().isBefore(_expiresAt!));
-  int get resendSeconds => _seconds(_resendAt);
-  int get expiresSeconds => _seconds(_expiresAt);
-  bool get canRestart => !busy && resendSeconds == 0;
+  // A device wall clock is advisory only. Expiry is a server verdict.
+  bool get expired => failure == BlueCheckFailure.expired;
+  int get resendSeconds =>
+      ((_resendWait - _resendClock.elapsed).inMilliseconds / 1000).ceil().clamp(
+        0,
+        300,
+      );
+  int get expiresSeconds => _expiresAt == null
+      ? 0
+      : (_expiresAt!.difference(DateTime.now()).inMilliseconds / 1000)
+            .ceil()
+            .clamp(0, 86400);
+  bool get canRestart => _canAct && resendSeconds == 0;
   bool get canRetry =>
-      !busy &&
+      _canAct &&
       !expired &&
       ![
         BlueCheckFailure.requestConflict,
@@ -172,88 +198,178 @@ class BlueCheckController extends ChangeNotifier {
         BlueCheckFailure.disabled,
       ].contains(failure) &&
       (failure != BlueCheckFailure.limited || resendSeconds == 0);
-  int _seconds(DateTime? time) => time == null
-      ? 0
-      : ((time.difference(DateTime.now()).inMilliseconds / 1000).ceil()).clamp(
-          0,
-          86400,
-        );
 
-  bool _owns(int revision, Session session) =>
-      _current &&
-      _active &&
-      _revision == revision &&
-      identical(_session, session);
+  bool _revisionCurrent(int revision) =>
+      _current && _active && _revision == revision;
+  bool _owns(int revision) =>
+      _revisionCurrent(revision) &&
+      identical(_client.auth.currentSession, _session);
+
+  /// Let queued A -> B -> A events arrive before adopting a replacement Session.
+  /// The event revision protects round trips; identity alone cannot see them.
+  Future<bool> _settleOwner(int revision) async {
+    while (_revisionCurrent(revision)) {
+      final candidate = _client.auth.currentSession;
+      if (candidate == null) return false;
+      if (identical(candidate, _session)) return true;
+      await Future<void>.delayed(Duration.zero);
+      if (!_revisionCurrent(revision)) return false;
+      if (identical(_client.auth.currentSession, candidate)) {
+        _session = candidate;
+        return true;
+      }
+    }
+    return false;
+  }
+
+  bool _observeOwner(String? next) {
+    if (_ownerId == next) return false;
+    _ownerId = next;
+    _session = null;
+    _revision++;
+    inputRevision++;
+    busy = false;
+    statusLoading = false;
+    _knownAudience = false;
+    _initialStatusRetry?.cancel();
+    _initialStatusRetry = null;
+    _initialStatusRetryUsed = false;
+    _status = null;
+    failure = null;
+    _clearRequest();
+    _notify();
+    return true;
+  }
+
+  Future<void> _reconcileAuth({bool refreshStatus = false}) async {
+    // Always drain the queue, including errors replayed to a new subscriber.
+    final revision = _revision;
+    await Future<void>.delayed(Duration.zero);
+    if (_disposed || revision != _revision) return;
+    final changed = _observeOwner(_client.auth.currentUser?.id);
+    final currentRevision = _revision;
+    if (!_active ||
+        !await _settleOwner(currentRevision) ||
+        !_owns(currentRevision)) {
+      return;
+    }
+    _notify();
+    if ((changed || refreshStatus) && !busy) await refresh();
+  }
+
   void _notify() {
     if (!_disposed) notifyListeners();
   }
 
   void _clearRequest() {
     _phone = _region = _requestId = _challenge = null;
-    _expiresAt = _resendAt = null;
+    _expiresAt = null;
+    _resendWait = Duration.zero;
+    _resendClock.stop();
+    _resendClock.reset();
     pending = false;
     _timer?.cancel();
     _timer = null;
   }
 
-  void _resetOwner() {
-    _revision++;
-    inputRevision++;
-    busy = false;
-    _status = null;
-    failure = null;
-    _clearRequest();
-    _notify();
+  void _setResendWait(DateTime? serverTime) {
+    // At most five minutes of local waiting, even when the device clock is
+    // wrong. Elapsed time is monotonic; the backend still enforces its limits.
+    final milliseconds = serverTime == null
+        ? 60000
+        : serverTime.difference(DateTime.now()).inMilliseconds.clamp(0, 300000);
+    _resendWait = Duration(milliseconds: milliseconds);
+    _resendClock.reset();
+    _resendClock.start();
   }
 
   void setActive(bool active) {
     if (_disposed || _active == active) return;
     _active = active;
     _revision++;
-    inputRevision++;
-    // Keep a send's UUID and payload in memory for an explicit safe retry.
-    // Discard late responses; never apply an unobserved confirmation.
+    _initialStatusRetry?.cancel();
+    _initialStatusRetry = null;
     if (busy && hasRequest) {
-      pending = true;
+      // A start remains pending. A confirm keeps its challenge for status
+      // reconciliation on resume and, if still unverified, explicit retry.
       failure = BlueCheckFailure.unavailable;
     }
     busy = false;
+    statusLoading = false;
     _status = null;
     _notify();
     if (active) unawaited(refresh());
   }
 
   Future<void> refresh() async {
-    if (!_current || !_active || busy) return;
-    final session = _session!;
+    if (!_current || !_active || busy || statusLoading) return;
+    _initialStatusRetry?.cancel();
+    _initialStatusRetry = null;
     final revision = ++_revision;
+    statusLoading = true;
     _status = null;
     _notify();
-    await _readStatus(revision, session);
-    if (_owns(revision, session)) _notify();
+    try {
+      await _readStatus(revision);
+    } finally {
+      if (_revisionCurrent(revision)) {
+        statusLoading = false;
+        _notify();
+      }
+    }
   }
 
-  Future<void> _readStatus(int revision, Session session) async {
+  Future<void> _readStatus(int revision) async {
+    if (!await _settleOwner(revision) || !_owns(revision)) return;
+    final session = _session!;
     BlueCheckStatus? result;
+    var transientFailure = false;
     try {
       final data = await _client
           .rpc('get_blue_check_status')
           .setHeader('Authorization', 'Bearer ${session.accessToken}')
           .timeout(const Duration(seconds: 30));
       result = BlueCheckStatus.parse(data);
-    } catch (_) {
-      // Missing, disabled, and malformed backends all fail closed.
+    } catch (error) {
+      // Unknown is not disabled: hide approval, preserve the owned request.
+      transientFailure =
+          error is TimeoutException ||
+          error is http.ClientException ||
+          (error is PostgrestException &&
+              const {
+                '502',
+                '503',
+                '504',
+                'PGRST000',
+                'PGRST001',
+                'PGRST002',
+              }.contains(error.code));
     }
-    if (!_owns(revision, session)) return;
+    if (!await _settleOwner(revision) || !_owns(revision)) return;
     _status = result;
-    if (result?.enabled != true || result?.phoneVerified == true) {
+    if (result == null) {
+      failure = BlueCheckFailure.unavailable;
+      if (transientFailure && !_knownAudience && !_initialStatusRetryUsed) {
+        // One bounded retry per owner. Missing RPCs, disabled rollout and
+        // malformed successful responses do not reveal a CTA or retry loop.
+        _initialStatusRetryUsed = true;
+        _initialStatusRetry = Timer(const Duration(seconds: 1), () {
+          _initialStatusRetry = null;
+          if (_revisionCurrent(revision)) unawaited(refresh());
+        });
+      }
+      return;
+    }
+    _knownAudience = result.enabled;
+    if (!result.enabled || result.phoneVerified) {
       _clearRequest();
+      failure = null;
       inputRevision++;
     }
   }
 
   void restart() {
-    if (!_current || !_active || !canRestart) return;
+    if (!canRestart) return;
     _revision++;
     inputRevision++;
     failure = null;
@@ -278,33 +394,42 @@ class BlueCheckController extends ChangeNotifier {
     _requestId = const Uuid().v4();
     _challenge = null;
     _expiresAt = null;
-    // Unknown transport results have a conservative restart cooldown.
-    _resendAt = DateTime.now().add(const Duration(seconds: 60));
+    _setResendWait(null);
     await _start();
   }
 
   Future<void> retry() async {
-    if (!_canAct || !hasRequest || !canRetry) return;
+    if (!hasRequest || !canRetry) return;
     await _start();
   }
 
   Future<void> resend() async {
-    if (!_canAct || !hasRequest || !canRestart) return;
+    if (!hasRequest || !canRestart) return;
     await send(phone: _phone!, region: _region!, resend: true);
   }
 
-  bool get _canAct => _current && _active && !busy && status?.enabled == true;
+  bool get _canAct =>
+      _current && _active && !busy && !statusLoading && status?.enabled == true;
 
   void _tick() {
     _timer ??= Timer.periodic(const Duration(seconds: 1), (_) {
-      if (!_active || _disposed) return;
-      if (expired) failure = BlueCheckFailure.expired;
-      _notify();
+      if (_active && !_disposed) _notify();
     });
   }
 
+  void _finish(int revision) {
+    if (!_revisionCurrent(revision)) return;
+    busy = false;
+    if (failure == BlueCheckFailure.disabled) {
+      _knownAudience = false;
+      _status = null;
+      _clearRequest();
+      inputRevision++;
+    }
+    _notify();
+  }
+
   Future<void> _start() async {
-    final session = _session!;
     final revision = ++_revision;
     busy = true;
     pending = true;
@@ -312,6 +437,8 @@ class BlueCheckController extends ChangeNotifier {
     _notify();
     _tick();
     try {
+      if (!await _settleOwner(revision) || !_owns(revision)) return;
+      final session = _session!;
       final response = await _client.functions
           .invoke(
             'blue-phone-verification/start',
@@ -323,7 +450,7 @@ class BlueCheckController extends ChangeNotifier {
             },
           )
           .timeout(const Duration(seconds: 30));
-      if (!_owns(revision, session)) return;
+      if (!await _settleOwner(revision) || !_owns(revision)) return;
       final data = response.data;
       if ((response.status != 200 && response.status != 202) || data is! Map) {
         failure = _failure(data);
@@ -339,25 +466,21 @@ class BlueCheckController extends ChangeNotifier {
         } else {
           _challenge = challenge;
           _expiresAt = expires;
-          _resendAt = resend;
+          _setResendWait(resend);
           pending = response.status == 202;
-          failure = expired
-              ? BlueCheckFailure.expired
-              : pending
-              ? BlueCheckFailure.pending
-              : null;
+          failure = pending ? BlueCheckFailure.pending : null;
         }
       }
     } on FunctionException catch (error) {
-      if (_owns(revision, session)) failure = _failure(error.details);
-    } catch (_) {
-      if (_owns(revision, session)) failure = BlueCheckFailure.unavailable;
-    } finally {
-      if (_owns(revision, session)) {
-        busy = false;
-        if (failure == BlueCheckFailure.disabled) _status = null;
-        _notify();
+      if (await _settleOwner(revision) && _owns(revision)) {
+        failure = _failure(error.details);
       }
+    } catch (_) {
+      if (await _settleOwner(revision) && _owns(revision)) {
+        failure = BlueCheckFailure.unavailable;
+      }
+    } finally {
+      _finish(revision);
     }
   }
 
@@ -368,12 +491,14 @@ class BlueCheckController extends ChangeNotifier {
       _notify();
       return;
     }
-    final session = _session!;
     final revision = ++_revision;
     busy = true;
     failure = null;
     _notify();
+    var reconcile = false;
     try {
+      if (!await _settleOwner(revision) || !_owns(revision)) return;
+      final session = _session!;
       final response = await _client.functions
           .invoke(
             'blue-phone-verification/confirm',
@@ -381,26 +506,43 @@ class BlueCheckController extends ChangeNotifier {
             body: {'challenge_id': _challenge, 'code': code},
           )
           .timeout(const Duration(seconds: 30));
-      if (!_owns(revision, session)) return;
-      if (response.status != 200 ||
-          response.data is! Map ||
-          response.data['verified'] != true ||
-          _timestamp(response.data['verified_at']) == null) {
-        failure = _failure(response.data);
-      } else {
-        await _readStatus(revision, session);
-        if (_owns(revision, session)) await _refreshProfile();
-      }
+      if (!await _settleOwner(revision) || !_owns(revision)) return;
+      final positive =
+          response.status == 200 &&
+          response.data is Map &&
+          response.data['verified'] == true &&
+          _timestamp(response.data['verified_at']) != null;
+      failure = positive ? null : _failure(response.data);
+      reconcile =
+          positive ||
+          failure == BlueCheckFailure.unavailable ||
+          failure == BlueCheckFailure.pending;
     } on FunctionException catch (error) {
-      if (_owns(revision, session)) failure = _failure(error.details);
+      if (!await _settleOwner(revision) || !_owns(revision)) return;
+      failure = _failure(error.details);
+      reconcile =
+          failure == BlueCheckFailure.unavailable ||
+          failure == BlueCheckFailure.pending;
     } catch (_) {
-      if (_owns(revision, session)) failure = BlueCheckFailure.unavailable;
+      if (!await _settleOwner(revision) || !_owns(revision)) return;
+      failure = BlueCheckFailure.unavailable;
+      reconcile = true;
     } finally {
-      if (_owns(revision, session)) {
-        busy = false;
-        if (failure == BlueCheckFailure.disabled) _status = null;
-        _notify();
+      if (reconcile && _revisionCurrent(revision)) {
+        await _readStatus(revision);
+        if (_owns(revision)) {
+          if (_status?.enabled == true && _status?.phoneVerified == true) {
+            failure = null;
+            try {
+              await _refreshProfile();
+            } catch (_) {}
+          } else {
+            // Never infer approval from an Edge response alone.
+            failure = BlueCheckFailure.unavailable;
+          }
+        }
       }
+      _finish(revision);
     }
   }
 
@@ -415,12 +557,13 @@ class BlueCheckController extends ChangeNotifier {
       _notify();
       return;
     }
-    final session = _session!;
     final revision = ++_revision;
     busy = true;
     failure = null;
     _notify();
     try {
+      if (!await _settleOwner(revision) || !_owns(revision)) return;
+      final session = _session!;
       await _client
           .rpc(
             'update_blue_reward_profile',
@@ -433,17 +576,15 @@ class BlueCheckController extends ChangeNotifier {
           )
           .setHeader('Authorization', 'Bearer ${session.accessToken}')
           .timeout(const Duration(seconds: 30));
-      if (!_owns(revision, session)) return;
-      // Re-read the status rather than inferring completion from submitted input.
-      await _readStatus(revision, session);
-      if (_owns(revision, session)) await _refreshProfile();
+      if (!await _settleOwner(revision) || !_owns(revision)) return;
+      await _readStatus(revision);
+      if (_owns(revision)) await _refreshProfile();
     } catch (_) {
-      if (_owns(revision, session)) failure = BlueCheckFailure.unavailable;
-    } finally {
-      if (_owns(revision, session)) {
-        busy = false;
-        _notify();
+      if (await _settleOwner(revision) && _owns(revision)) {
+        failure = BlueCheckFailure.unavailable;
       }
+    } finally {
+      _finish(revision);
     }
   }
 
@@ -458,6 +599,7 @@ class BlueCheckController extends ChangeNotifier {
   void dispose() {
     _disposed = true;
     _revision++;
+    _initialStatusRetry?.cancel();
     _clearRequest();
     unawaited(_auth?.cancel());
     super.dispose();
