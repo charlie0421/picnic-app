@@ -91,16 +91,16 @@ class _BlueCheckSectionState extends ConsumerState<BlueCheckSection>
         final l = AppLocalizations.of(context);
         if (status?.enabled != true) {
           if (!controller.canRecoverStatus) return const SizedBox.shrink();
+          if (controller.statusLoading) return const LinearProgressIndicator();
           return Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
               Text(l.blue_check_error_unavailable),
               OutlinedButton(
                 key: const Key('blue-status-retry'),
-                onPressed: controller.statusLoading ? null : controller.refresh,
+                onPressed: controller.refresh,
                 child: Text(l.common_retry_label),
               ),
-              if (controller.statusLoading) const LinearProgressIndicator(),
             ],
           );
         }

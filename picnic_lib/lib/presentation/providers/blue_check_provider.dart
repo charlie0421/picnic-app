@@ -292,7 +292,7 @@ class BlueCheckController extends ChangeNotifier {
     if (busy && hasRequest) {
       // A start remains pending. A confirm keeps its challenge for status
       // reconciliation on resume and, if still unverified, explicit retry.
-      failure = BlueCheckFailure.unavailable;
+      failure ??= BlueCheckFailure.unavailable;
     }
     busy = false;
     statusLoading = false;
@@ -348,7 +348,8 @@ class BlueCheckController extends ChangeNotifier {
     if (!await _settleOwner(revision) || !_owns(revision)) return;
     _status = result;
     if (result == null) {
-      failure = BlueCheckFailure.unavailable;
+      // Unknown status is represented by _status, independently of the last
+      // action verdict. It must not revive an expired or conflicting request.
       if (transientFailure && !_knownAudience && !_initialStatusRetryUsed) {
         // One bounded retry per owner. Missing RPCs, disabled rollout and
         // malformed successful responses do not reveal a CTA or retry loop.
@@ -361,6 +362,9 @@ class BlueCheckController extends ChangeNotifier {
       return;
     }
     _knownAudience = result.enabled;
+    if (result.enabled && failure == BlueCheckFailure.disabled) {
+      failure = null;
+    }
     if (!result.enabled || result.phoneVerified) {
       _clearRequest();
       failure = null;

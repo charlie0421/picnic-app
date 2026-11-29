@@ -32,9 +32,10 @@ class _SyncJsonIsolate extends YAJsonIsolate {
 String _encode(Object value) =>
     base64Url.encode(utf8.encode(jsonEncode(value))).replaceAll('=', '');
 
+int _sessionSerial = 0;
 Map<String, dynamic> _session(String id) => {
   'access_token':
-      '${_encode({'alg': 'HS256'})}.${_encode({'sub': id, 'exp': DateTime.now().add(const Duration(hours: 1)).millisecondsSinceEpoch ~/ 1000})}.synthetic',
+      '${_encode({'alg': 'HS256'})}.${_encode({'sub': id, 'jti': 'synthetic-${++_sessionSerial}', 'exp': DateTime.now().add(const Duration(hours: 1)).millisecondsSinceEpoch ~/ 1000})}.synthetic',
   'token_type': 'bearer',
   'expires_in': 3600,
   'refresh_token': 'synthetic-refresh',
@@ -61,6 +62,7 @@ class _Backend {
   Completer<http.Response>? startGate;
   Completer<http.Response>? statusGate;
   Completer<http.Response>? confirmGate;
+  Completer<void>? confirmEntered;
   bool commitBeforeConfirmError = false;
   bool confirmChangesStatus = true;
   int statusHttpCode = 200;
@@ -113,6 +115,8 @@ class _Backend {
                       .toIso8601String(),
             }, startStatus);
     } else if (path.endsWith('/blue-phone-verification/confirm')) {
+      confirmEntered?.complete();
+      confirmEntered = null;
       if (confirmGate != null) {
         result = await confirmGate!.future;
       } else if (confirmError != null) {
@@ -228,6 +232,246 @@ void main() {
     await tap(tester, 'blue-send');
     await tester.pumpAndSettle();
   }
+
+  test(
+    'F1 initial status recovery does not manufacture an action failure',
+    () async {
+      final c = BlueCheckController(client, refreshProfile: () async {});
+      addTearDown(c.dispose);
+      backend.statusHttpCode = 503;
+      await c.refresh();
+      expect(c.status, isNull);
+      backend.statusHttpCode = 200;
+      await c.refresh();
+      expect(c.status?.enabled, true);
+      expect(c.failure, isNull);
+    },
+  );
+
+  for (final terminal in [
+    BlueCheckFailure.expired,
+    BlueCheckFailure.requestConflict,
+  ]) {
+    test(
+      'F1 terminal $terminal survives unknown and recovered status without reviving a request',
+      () async {
+        final c = BlueCheckController(client, refreshProfile: () async {});
+        addTearDown(c.dispose);
+        await c.refresh();
+        if (terminal == BlueCheckFailure.requestConflict) {
+          backend.startError = 'BLUE_SMS_REQUEST_CONFLICT';
+        }
+        await c.send(phone: '+821012345678', region: 'KR');
+        if (terminal == BlueCheckFailure.expired) {
+          backend.confirmError = 'BLUE_SMS_EXPIRED';
+          await c.confirm('123456');
+        }
+        expect(c.failure, terminal);
+        backend.statusHttpCode = 503;
+        await c.refresh();
+        expect(c.failure, terminal);
+        backend.statusHttpCode = 200;
+        await c.refresh();
+        expect(c.failure, terminal);
+        final starts = backend.calls('/start').length;
+        final confirms = backend.calls('/confirm').length;
+        await c.retry();
+        await c.confirm('123456');
+        expect(backend.calls('/start'), hasLength(starts));
+        expect(backend.calls('/confirm'), hasLength(confirms));
+        c.setActive(false);
+        c.setActive(true);
+        await Future<void>.delayed(Duration.zero);
+        await Future<void>.delayed(Duration.zero);
+        expect(c.failure, terminal);
+      },
+    );
+  }
+
+  test('F1 authoritative enabled clears a prior disabled action', () async {
+    final c = BlueCheckController(client, refreshProfile: () async {});
+    addTearDown(c.dispose);
+    await c.refresh();
+    backend.startError = 'BLUE_SMS_DISABLED';
+    await c.send(phone: '+821012345678', region: 'KR');
+    expect(c.failure, BlueCheckFailure.disabled);
+    await c.refresh();
+    expect(c.status?.enabled, true);
+    expect(c.failure, isNull);
+  });
+
+  testWidgets('F5 known-audience status loading shows only progress', (
+    tester,
+  ) async {
+    await open(tester);
+    backend.statusGate = Completer<http.Response>();
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.inactive);
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.hidden);
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.paused);
+    await tester.pump();
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.hidden);
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.inactive);
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+    await tester.pump();
+    expect(find.byType(LinearProgressIndicator), findsOneWidget);
+    expect(find.byKey(const Key('blue-status-retry')), findsNothing);
+    expect(find.textContaining('We could not confirm'), findsNothing);
+    backend.statusGate!.complete(backend.json(backend.status));
+    await tester.pumpAndSettle();
+  });
+
+  test(
+    'F2 held confirm keeps initiating token across actual refresh and later requests use new token',
+    () async {
+      var profileRefreshes = 0;
+      final c = BlueCheckController(
+        client,
+        refreshProfile: () async {
+          profileRefreshes++;
+        },
+      );
+      addTearDown(c.dispose);
+      await c.refresh();
+      await c.send(phone: '+821012345678', region: 'KR');
+      final initiatingToken = client.auth.currentSession!.accessToken;
+      final gate = backend.confirmGate = Completer<http.Response>();
+      final entered = backend.confirmEntered = Completer<void>();
+      final confirming = c.confirm('123456');
+      await entered.future;
+      await client.auth.refreshSession();
+      final refreshedToken = client.auth.currentSession!.accessToken;
+      expect(refreshedToken, isNot(initiatingToken));
+      backend.status = {
+        ...backend.status as Map<String, dynamic>,
+        'phone_verified': true,
+      };
+      gate.complete(
+        backend.json({
+          'verified': true,
+          'verified_at': DateTime.now().toUtc().toIso8601String(),
+        }),
+      );
+      await confirming;
+      expect(
+        backend.calls('/confirm').single.headers['authorization'],
+        'Bearer $initiatingToken',
+      );
+      expect(
+        backend.calls('/get_blue_check_status').last.headers['authorization'],
+        'Bearer $refreshedToken',
+      );
+      expect(c.status?.phoneVerified, true);
+      expect(profileRefreshes, 1);
+      await c.saveBenefits(birthDate: DateTime(2000, 1, 1), gender: 'female');
+      expect(
+        backend
+            .calls('/update_blue_reward_profile')
+            .single
+            .headers['authorization'],
+        'Bearer $refreshedToken',
+      );
+    },
+  );
+
+  test(
+    'F2 held confirm A B A completion cannot grant or refresh the new session',
+    () async {
+      var profileRefreshes = 0;
+      final c = BlueCheckController(
+        client,
+        refreshProfile: () async {
+          profileRefreshes++;
+        },
+      );
+      addTearDown(c.dispose);
+      await c.refresh();
+      await c.send(phone: '+821012345678', region: 'KR');
+      final oldToken = client.auth.currentSession!.accessToken;
+      final gate = backend.confirmGate = Completer<http.Response>();
+      final entered = backend.confirmEntered = Completer<void>();
+      final confirming = c.confirm('123456');
+      await entered.future;
+      await client.auth.recoverSession(jsonEncode(_session('member-b')));
+      await client.auth.recoverSession(jsonEncode(_session('member-a')));
+      expect(client.auth.currentSession!.accessToken, isNot(oldToken));
+      await Future<void>.delayed(Duration.zero);
+      await Future<void>.delayed(Duration.zero);
+      final reads = backend.calls('/get_blue_check_status').length;
+      gate.complete(
+        backend.json({
+          'verified': true,
+          'verified_at': DateTime.now().toUtc().toIso8601String(),
+        }),
+      );
+      await confirming;
+      expect(c.status?.phoneVerified, isNot(true));
+      expect(c.hasRequest, false);
+      expect(profileRefreshes, 0);
+      expect(backend.calls('/get_blue_check_status'), hasLength(reads));
+      expect(
+        backend.calls('/confirm').single.headers['authorization'],
+        'Bearer $oldToken',
+      );
+    },
+  );
+
+  testWidgets(
+    'F2 held confirm hidden response is ignored and resume uses authoritative status',
+    (tester) async {
+      await open(tester);
+      await send(tester);
+      final gate = backend.confirmGate = Completer<http.Response>();
+      await tester.enterText(find.byKey(const Key('blue-code')), '123456');
+      await tap(tester, 'blue-confirm');
+      await tester.pump();
+      expect(backend.calls('/confirm'), hasLength(1));
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.inactive);
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.hidden);
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.paused);
+      await tester.pump();
+      gate.complete(
+        backend.json({
+          'verified': true,
+          'verified_at': DateTime.now().toUtc().toIso8601String(),
+        }),
+      );
+      await tester.pump();
+      expect(find.byKey(const Key('blue-check-badge')), findsNothing);
+      backend.status = {
+        ...backend.status as Map<String, dynamic>,
+        'phone_verified': true,
+      };
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.hidden);
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.inactive);
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+      await tester.pumpAndSettle();
+      await tester.drag(find.byType(ListView).first, const Offset(0, 800));
+      await tester.pumpAndSettle();
+      expect(find.byKey(const Key('blue-check-badge')), findsOneWidget);
+      expect(find.textContaining('We could not confirm'), findsNothing);
+      expect(backend.calls('/confirm'), hasLength(1));
+      expect(backend.calls('/get_blue_check_status'), hasLength(2));
+    },
+  );
+
+  test(
+    'F2 auth error after session loss clears Blue private request state',
+    () async {
+      final c = BlueCheckController(client, refreshProfile: () async {});
+      addTearDown(c.dispose);
+      await c.refresh();
+      await c.send(phone: '+821012345678', region: 'KR');
+      await client.auth.signOut();
+      // ignore: invalid_use_of_internal_member
+      client.auth.notifyException(
+        const AuthException('synthetic-private-refresh-error'),
+      );
+      await Future<void>.delayed(Duration.zero);
+      expect(c.ownerId, isNull);
+      expect(c.hasRequest, false);
+      expect(c.status, isNull);
+    },
+  );
 
   testWidgets('normal own-profile entry is driven by server status', (
     tester,

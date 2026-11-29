@@ -110,6 +110,40 @@ void main() {
     await client.dispose();
   });
 
+  for (final loseSession in [false, true]) {
+    test(
+      'F2 actual UserInfo auth error with ${loseSession ? 'lost' : 'valid'} session preserves ownership contract',
+      () async {
+        await container.read(userInfoProvider.future);
+        final gate = held = Completer<http.Response>();
+        final started = entered = Completer<void>();
+        final reading = container
+            .read(userInfoProvider.notifier)
+            .getUserProfiles();
+        await started.future;
+        if (loseSession) await client.auth.signOut();
+        // ignore: invalid_use_of_internal_member
+        client.auth.notifyException(
+          const AuthException('synthetic-private-refresh-error'),
+        );
+        gate.complete(json(_profile('owner-a', withdrawn: true)));
+        final result = await reading;
+        await Future<void>.delayed(Duration.zero);
+        if (loseSession) {
+          expect(result, isNull);
+          // AsyncLoading may retain the previous owned value until the new
+          // signed-out build settles; the old direct call must not publish it.
+          expect(await container.read(userInfoProvider.future), isNull);
+          expect(container.read(userInfoProvider).value, isNull);
+        } else {
+          expect(result?.id, 'owner-a');
+          expect(result?.deletedAt, isNotNull);
+          expect(container.read(userInfoProvider).value?.deletedAt, isNotNull);
+        }
+      },
+    );
+  }
+
   test(
     'H1 same-owner refresh returns the existing member to actual login decision',
     () async {
