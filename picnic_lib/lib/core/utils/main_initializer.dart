@@ -19,6 +19,7 @@ import 'package:picnic_lib/supabase_options.dart';
 import 'package:sentry_flutter/sentry_flutter.dart';
 import 'package:universal_platform/universal_platform.dart';
 import 'package:picnic_lib/presentation/providers/app_setting_provider.dart';
+import 'package:picnic_lib/presentation/providers/blue_check_provider.dart';
 import 'package:intl/intl.dart';
 import 'package:google_mobile_ads/google_mobile_ads.dart';
 import 'package:picnic_lib/core/services/consent_service.dart';
@@ -110,6 +111,7 @@ class MainInitializer {
   /// SDK 초기화는 UI 표시 후 병렬로 진행합니다.
   static Future<void> initializeApp({
     required String environment,
+    bool picnicBlueCheckEnabled = false,
     FirebaseOptions? firebaseOptions,
     required Widget Function() appBuilder,
   }) async {
@@ -130,6 +132,11 @@ class MainInitializer {
           // 즉시 UI 표시 - SplashImage 위젯이 렌더링됨
           logger.i('앱 시작 중...');
           final appWidget = ProviderScope(
+            overrides: [
+              picnicBlueCheckEnabledProvider.overrideWithValue(
+                picnicBlueCheckEnabled,
+              ),
+            ],
             observers: [LoggingObserver()],
             child: appBuilder(),
           );

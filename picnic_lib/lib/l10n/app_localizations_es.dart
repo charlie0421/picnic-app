@@ -9,6 +9,93 @@ class AppLocalizationsEs extends AppLocalizations {
   AppLocalizationsEs([String locale = 'es']) : super(locale);
 
   @override
+  String get blue_check_title => 'Blue Check';
+
+  @override
+  String get blue_check_verified => 'Teléfono verificado';
+
+  @override
+  String get blue_check_benefit_setup =>
+      'Completa los datos del perfil para los beneficios. La insignia de verificación y la elegibilidad se evalúan por separado.';
+
+  @override
+  String get blue_check_privacy =>
+      'Usamos tu número para enviar un SMS de verificación y prevenir abusos.';
+
+  @override
+  String get blue_check_region => 'País / región';
+
+  @override
+  String get blue_check_phone => 'Número de teléfono';
+
+  @override
+  String get blue_check_code => 'Código de verificación (4–10 dígitos)';
+
+  @override
+  String get blue_check_send => 'Enviar código';
+
+  @override
+  String get blue_check_confirm => 'Verificar código';
+
+  @override
+  String get blue_check_resend => 'Reenviar código';
+
+  @override
+  String get blue_check_restart => 'Reiniciar / cambiar número';
+
+  @override
+  String get blue_check_save => 'Guardar datos del perfil';
+
+  @override
+  String blue_check_expires(int seconds) {
+    return 'El código vence en $seconds s';
+  }
+
+  @override
+  String blue_check_wait(int seconds) {
+    return 'Puedes reiniciar o reenviar en $seconds s';
+  }
+
+  @override
+  String get blue_check_error_input => 'Revisa los datos e inténtalo de nuevo.';
+
+  @override
+  String get blue_check_error_region =>
+      'Selecciona un país o región admitidos.';
+
+  @override
+  String get blue_check_error_network =>
+      'No se pudo verificar la red. Revisa tu conexión y vuelve a intentarlo.';
+
+  @override
+  String get blue_check_error_disabled =>
+      'La verificación no está disponible. Inténtalo más tarde.';
+
+  @override
+  String get blue_check_error_conflict =>
+      'Esta solicitud entra en conflicto con otra anterior. Reinicia tras el tiempo de espera.';
+
+  @override
+  String get blue_check_error_pending =>
+      'Se está procesando el SMS. Reintenta para comprobar la misma solicitud.';
+
+  @override
+  String get blue_check_error_expired =>
+      'El código ha caducado. Reinicia para solicitar otro.';
+
+  @override
+  String get blue_check_error_code =>
+      'El código es incorrecto. Revisa el SMS y vuelve a intentarlo.';
+
+  @override
+  String get blue_check_error_limited =>
+      'Demasiados intentos. Espera antes de volver a intentarlo.';
+
+  @override
+  String get blue_check_error_unavailable =>
+      'No pudimos confirmar el resultado. Reintenta la misma solicitud o reinicia tras el tiempo de espera.';
+
+  @override
   String get achieve => 'Logro';
 
   @override

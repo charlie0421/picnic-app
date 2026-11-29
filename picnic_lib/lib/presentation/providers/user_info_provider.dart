@@ -41,18 +41,24 @@ class UserInfo extends _$UserInfo {
       return null;
     }
 
+    final client = supabase;
+    final ownerSession = client.auth.currentSession;
+    final ownerId = client.auth.currentUser!.id;
     try {
       // Legacy profile balances remain for compatibility; new wallet UI must
       // read authoritative balances from walletSummaryProvider.
-      final response = await supabase
+      final response = await client
           .from('user_profiles')
           .select(
             'id,avatar_url,star_candy,nickname,email,star_candy_bonus,is_admin,is_super_admin,birth_date,gender,birth_time,deleted_at,user_agreement(id,terms,privacy)',
           )
-          .eq('id', supabase.auth.currentUser!.id)
+          .eq('id', ownerId)
           .maybeSingle();
 
-      logger.i('User profiles response: $response');
+      if (!identical(supabase, client) ||
+          !identical(client.auth.currentSession, ownerSession)) {
+        return null;
+      }
       if (response != null) {
         final userProfile = UserProfilesModel.fromJson(response);
         state = AsyncValue.data(userProfile);
@@ -63,10 +69,11 @@ class UserInfo extends _$UserInfo {
         return null;
       }
     } catch (e, s) {
-      logger.e('Error getting user profiles', error: e, stackTrace: s);
-      Sentry.captureException(e, stackTrace: s);
-
-      state = AsyncValue.error(e, s);
+      logger.e('Error getting user profiles');
+      if (identical(supabase, client) &&
+          identical(client.auth.currentSession, ownerSession)) {
+        state = AsyncValue.error(StateError('Profile unavailable'), s);
+      }
       return null;
     }
   }
@@ -76,7 +83,7 @@ class UserInfo extends _$UserInfo {
     DateTime? birthDate,
     String? birthTime,
   }) async {
-    logger.i('Updating profile - gender: $gender, birthDate: $birthDate');
+    logger.i('Updating profile');
     try {
       if (!isSupabaseLoggedSafely) {
         logger.w('Cannot update profile: user not logged in');
@@ -99,10 +106,9 @@ class UserInfo extends _$UserInfo {
       await getUserProfiles();
 
       logger.i('Profile updated successfully');
-    } catch (e, s) {
-      logger.e('Error updating profile', error: e, stackTrace: s);
-      Sentry.captureException(e, stackTrace: s);
-      rethrow;
+    } catch (_) {
+      logger.e('Error updating profile');
+      throw StateError('Profile update unavailable');
     }
   }
 

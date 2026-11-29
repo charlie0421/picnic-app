@@ -32,6 +32,7 @@ void main() async {
 
   // MainInitializer를 사용하여 앱 초기화
   await MainInitializer.initializeApp(
+    picnicBlueCheckEnabled: true,
     environment: environment, // 동적 환경값 사용
     firebaseOptions: DefaultFirebaseOptions.currentPlatform,
     appBuilder: () => Phoenix(

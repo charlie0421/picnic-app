@@ -1,0 +1,390 @@
+import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:intl/intl.dart';
+import 'package:picnic_lib/l10n/app_localizations.dart';
+import 'package:picnic_lib/presentation/providers/blue_check_provider.dart';
+import 'package:picnic_lib/presentation/providers/user_info_provider.dart';
+import 'package:picnic_lib/ui/style.dart';
+
+class BlueCheckBadge extends ConsumerWidget {
+  const BlueCheckBadge({super.key});
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final controller = ref.watch(blueCheckProvider);
+    final profileId = ref.watch(userInfoProvider).value?.id;
+    if (controller == null) return const SizedBox.shrink();
+    return ListenableBuilder(
+      listenable: controller,
+      builder: (context, _) {
+        final status = controller.status;
+        if (profileId == null ||
+            controller.ownerId != profileId ||
+            status?.enabled != true ||
+            status?.phoneVerified != true) {
+          return const SizedBox.shrink();
+        }
+        return Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 6),
+          child: Tooltip(
+            message: AppLocalizations.of(context).blue_check_verified,
+            child: Icon(
+              Icons.verified,
+              key: const Key('blue-check-badge'),
+              color: Colors.blue,
+              size: 24,
+              semanticLabel: AppLocalizations.of(context).blue_check_verified,
+            ),
+          ),
+        );
+      },
+    );
+  }
+}
+
+class BlueCheckSection extends ConsumerStatefulWidget {
+  const BlueCheckSection({super.key});
+
+  @override
+  ConsumerState<BlueCheckSection> createState() => _BlueCheckSectionState();
+}
+
+class _BlueCheckSectionState extends ConsumerState<BlueCheckSection>
+    with WidgetsBindingObserver {
+  bool _expanded = false;
+  BlueCheckController? _controller;
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addObserver(this);
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    _controller?.setActive(state == AppLifecycleState.resumed);
+  }
+
+  @override
+  void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    _controller = ref.watch(blueCheckProvider);
+    final controller = _controller;
+    final profileId = ref.watch(userInfoProvider).value?.id;
+    if (controller == null) return const SizedBox.shrink();
+    return ListenableBuilder(
+      listenable: controller,
+      builder: (context, _) {
+        final status = controller.status;
+        if (profileId == null ||
+            controller.ownerId != profileId ||
+            status?.enabled != true) {
+          return const SizedBox.shrink();
+        }
+        final l = AppLocalizations.of(context);
+        return Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            ListTile(
+              key: const Key('blue-check-entry'),
+              contentPadding: EdgeInsets.zero,
+              title: Text(
+                l.blue_check_title,
+                style: getTextStyle(AppTypo.body16B, AppColors.grey900),
+              ),
+              subtitle: status!.phoneVerified
+                  ? Text(l.blue_check_verified)
+                  : null,
+              trailing: Icon(_expanded ? Icons.expand_less : Icons.expand_more),
+              onTap: controller.busy
+                  ? null
+                  : () => setState(() => _expanded = !_expanded),
+            ),
+            if (_expanded)
+              _BlueCheckForm(
+                key: ValueKey(controller.inputRevision),
+                controller: controller,
+              ),
+          ],
+        );
+      },
+    );
+  }
+}
+
+class _BlueCheckForm extends StatefulWidget {
+  const _BlueCheckForm({super.key, required this.controller});
+  final BlueCheckController controller;
+
+  @override
+  State<_BlueCheckForm> createState() => _BlueCheckFormState();
+}
+
+class _BlueCheckFormState extends State<_BlueCheckForm> {
+  final _phone = TextEditingController();
+  final _code = TextEditingController();
+  DateTime? _birthDate;
+  String? _gender;
+  String? _region;
+  BlueCheckController get c => widget.controller;
+
+  @override
+  void dispose() {
+    _phone.dispose();
+    _code.dispose();
+    super.dispose();
+  }
+
+  Future<void> _pickDate() async {
+    final revision = c.inputRevision;
+    final picked = await showDatePicker(
+      context: context,
+      initialDate: _birthDate ?? DateTime(2000),
+      firstDate: DateTime(1900),
+      lastDate: DateTime.now(),
+      builder: (context, child) => Theme(
+        data: Theme.of(context).copyWith(
+          colorScheme: ColorScheme.light(primary: AppColors.primary500),
+        ),
+        child: child!,
+      ),
+    );
+    if (mounted && revision == c.inputRevision && !c.busy && picked != null) {
+      setState(() => _birthDate = picked);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final l = AppLocalizations.of(context);
+    final status = c.status!;
+    _region ??= status.supportedRegions.firstOrNull;
+    final controls = <Widget>[];
+    if (status.phoneVerified) {
+      if (!status.hasBirthDate || !status.hasRewardGender) {
+        controls.add(
+          Text(
+            l.blue_check_benefit_setup,
+            key: const Key('blue-benefit-setup'),
+          ),
+        );
+        if (!status.hasBirthDate) {
+          controls.add(
+            OutlinedButton(
+              key: const Key('blue-birth-date'),
+              onPressed: c.busy ? null : _pickDate,
+              child: Text(
+                _birthDate == null
+                    ? l.goonghap_birthday
+                    : DateFormat.yMMMd(
+                        Localizations.localeOf(context).toLanguageTag(),
+                      ).format(_birthDate!),
+              ),
+            ),
+          );
+        }
+        if (!status.hasRewardGender) {
+          controls.add(
+            DropdownButtonFormField<String>(
+              key: const Key('blue-gender'),
+              initialValue: _gender,
+              isExpanded: true,
+              decoration: InputDecoration(labelText: l.goonghap_gender),
+              items: [
+                DropdownMenuItem(
+                  value: 'male',
+                  child: Text(l.goonghap_gender_male),
+                ),
+                DropdownMenuItem(
+                  value: 'female',
+                  child: Text(l.goonghap_gender_female),
+                ),
+              ],
+              onChanged: c.busy
+                  ? null
+                  : (value) => setState(() => _gender = value),
+            ),
+          );
+        }
+        controls.add(
+          FilledButton(
+            key: const Key('blue-benefit-save'),
+            onPressed: c.busy
+                ? null
+                : () => c.saveBenefits(birthDate: _birthDate, gender: _gender),
+            child: Text(l.blue_check_save),
+          ),
+        );
+      }
+    } else {
+      controls.add(Text(l.blue_check_privacy));
+      if (status.supportedRegions.isEmpty) {
+        controls.add(Text(l.blue_check_error_region));
+      } else {
+        if (!c.hasRequest || c.busy) {
+          controls.add(
+            DropdownButtonFormField<String>(
+              key: const Key('blue-region'),
+              initialValue: _region,
+              isExpanded: true,
+              decoration: InputDecoration(labelText: l.blue_check_region),
+              items: status.supportedRegions
+                  .map(
+                    (region) =>
+                        DropdownMenuItem(value: region, child: Text(region)),
+                  )
+                  .toList(),
+              onChanged: c.busy
+                  ? null
+                  : (value) => setState(() => _region = value),
+            ),
+          );
+          controls.add(
+            TextFormField(
+              key: const Key('blue-phone'),
+              controller: _phone,
+              enabled: !c.busy,
+              keyboardType: TextInputType.phone,
+              enableSuggestions: false,
+              autocorrect: false,
+              decoration: InputDecoration(labelText: l.blue_check_phone),
+            ),
+          );
+        }
+        if (!c.hasRequest) {
+          controls.add(
+            FilledButton(
+              key: const Key('blue-send'),
+              onPressed: c.busy
+                  ? null
+                  : () => c.send(phone: _phone.text, region: _region!),
+              child: Text(l.blue_check_send),
+            ),
+          );
+        } else if (c.expired) {
+          controls.add(
+            OutlinedButton(
+              key: const Key('blue-restart'),
+              onPressed: c.canRestart ? c.restart : null,
+              child: Text(l.blue_check_restart),
+            ),
+          );
+        } else if (c.pending) {
+          controls.add(
+            OutlinedButton(
+              key: const Key('blue-retry'),
+              onPressed: c.canRetry ? c.retry : null,
+              child: Text(l.common_retry_label),
+            ),
+          );
+          controls.add(
+            OutlinedButton(
+              key: const Key('blue-restart'),
+              onPressed: c.canRestart ? c.restart : null,
+              child: Text(l.blue_check_restart),
+            ),
+          );
+        } else if (c.hasChallenge) {
+          controls.add(
+            TextFormField(
+              key: const Key('blue-code'),
+              controller: _code,
+              enabled: !c.busy,
+              keyboardType: TextInputType.number,
+              autofillHints: const [AutofillHints.oneTimeCode],
+              inputFormatters: [
+                FilteringTextInputFormatter.digitsOnly,
+                LengthLimitingTextInputFormatter(10),
+              ],
+              enableSuggestions: false,
+              autocorrect: false,
+              decoration: InputDecoration(labelText: l.blue_check_code),
+            ),
+          );
+          controls.add(Text(l.blue_check_expires(c.expiresSeconds)));
+          controls.add(
+            FilledButton(
+              key: const Key('blue-confirm'),
+              onPressed: c.busy
+                  ? null
+                  : () {
+                      final code = _code.text;
+                      _code.clear();
+                      c.confirm(code);
+                    },
+              child: Text(l.blue_check_confirm),
+            ),
+          );
+          controls.add(
+            OutlinedButton(
+              key: const Key('blue-resend'),
+              onPressed: c.canRestart
+                  ? () {
+                      _code.clear();
+                      c.resend();
+                    }
+                  : null,
+              child: Text(l.blue_check_resend),
+            ),
+          );
+          controls.add(
+            TextButton(
+              key: const Key('blue-restart'),
+              onPressed: c.canRestart ? c.restart : null,
+              child: Text(l.blue_check_restart),
+            ),
+          );
+        }
+        if (c.resendSeconds > 0) {
+          controls.add(Text(l.blue_check_wait(c.resendSeconds)));
+        }
+      }
+    }
+    if (c.failure != null) {
+      controls.add(
+        Semantics(
+          liveRegion: true,
+          child: Text(
+            _message(l, c.failure!),
+            style: TextStyle(color: AppColors.statusError),
+          ),
+        ),
+      );
+    }
+    if (c.busy) controls.add(const LinearProgressIndicator());
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 16),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: controls
+            .map(
+              (child) => Padding(
+                padding: const EdgeInsets.symmetric(vertical: 6),
+                child: child,
+              ),
+            )
+            .toList(),
+      ),
+    );
+  }
+
+  String _message(AppLocalizations l, BlueCheckFailure failure) =>
+      switch (failure) {
+        BlueCheckFailure.invalidInput => l.blue_check_error_input,
+        BlueCheckFailure.unsupportedRegion => l.blue_check_error_region,
+        BlueCheckFailure.clientIpUnavailable => l.blue_check_error_network,
+        BlueCheckFailure.disabled => l.blue_check_error_disabled,
+        BlueCheckFailure.requestConflict => l.blue_check_error_conflict,
+        BlueCheckFailure.pending => l.blue_check_error_pending,
+        BlueCheckFailure.expired => l.blue_check_error_expired,
+        BlueCheckFailure.incorrectCode => l.blue_check_error_code,
+        BlueCheckFailure.limited => l.blue_check_error_limited,
+        BlueCheckFailure.unavailable => l.blue_check_error_unavailable,
+      };
+}
