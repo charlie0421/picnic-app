@@ -2,6 +2,7 @@ import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:picnic_lib/data/models/wallet/wallet_summary.dart';
 import 'package:picnic_lib/presentation/providers/wallet_provider.dart';
+import 'package:picnic_lib/presentation/providers/blue_check_provider.dart';
 
 /// Writes the wallet summary a verified purchase came back with.
 ///
@@ -35,16 +36,34 @@ abstract interface class WalletSummaryRefresher {
 /// The production refresher: it re-reads through the [ProviderContainer],
 /// captured while the store was still mounted.
 final class ContainerWalletSummaryRefresher implements WalletSummaryRefresher {
-  ContainerWalletSummaryRefresher.of(BuildContext context)
-    : this.forContainer(ProviderScope.containerOf(context, listen: false));
+  ContainerWalletSummaryRefresher.of(
+    BuildContext context, {
+    bool refreshPurchaseHistory = false,
+  }) : this.forContainer(
+         ProviderScope.containerOf(context, listen: false),
+         refreshPurchaseHistory: refreshPurchaseHistory,
+       );
 
-  const ContainerWalletSummaryRefresher.forContainer(this._container);
+  ContainerWalletSummaryRefresher.forContainer(
+    this._container, {
+    bool refreshPurchaseHistory = false,
+  }) : _historyOwner =
+           refreshPurchaseHistory &&
+               _container.read(picnicBlueCheckEnabledProvider)
+           ? _container.read(walletSummaryProvider.notifier).captureOwner()
+           : null;
 
   final ProviderContainer _container;
+  final WalletWriteToken? _historyOwner;
 
   @override
-  Future<void> refresh() =>
-      _container.read(walletSummaryProvider.notifier).refresh();
+  Future<void> refresh() {
+    final wallet = _container.read(walletSummaryProvider.notifier);
+    final owner = _historyOwner;
+    return owner == null
+        ? wallet.refresh()
+        : wallet.refreshAfterPurchase(owner: owner);
+  }
 }
 
 /// The production applier: it writes through the [ProviderContainer], captured
@@ -70,17 +89,28 @@ final class ContainerWalletSummaryRefresher implements WalletSummaryRefresher {
 final class ContainerWalletSummaryApplier implements WalletSummaryApplier {
   /// Captures the container behind [context]. Call this while the widget that
   /// owns [context] is mounted - `initState` is the natural place.
-  ContainerWalletSummaryApplier.of(BuildContext context)
-    : this.forContainer(ProviderScope.containerOf(context, listen: false));
+  ContainerWalletSummaryApplier.of(
+    BuildContext context, {
+    bool refreshPurchaseHistory = false,
+  }) : this.forContainer(
+         ProviderScope.containerOf(context, listen: false),
+         refreshPurchaseHistory: refreshPurchaseHistory,
+       );
 
-  ContainerWalletSummaryApplier.forContainer(this._container)
-    : _owner = _container.read(walletSummaryProvider.notifier).captureOwner();
+  ContainerWalletSummaryApplier.forContainer(
+    this._container, {
+    bool refreshPurchaseHistory = false,
+  }) : _owner = _container.read(walletSummaryProvider.notifier).captureOwner(),
+       _refreshHistory =
+           refreshPurchaseHistory &&
+           _container.read(picnicBlueCheckEnabledProvider);
 
   final ProviderContainer _container;
   final WalletWriteToken _owner;
+  final bool _refreshHistory;
 
   @override
   void call(WalletSummaryModel wallet) => _container
       .read(walletSummaryProvider.notifier)
-      .setSummary(wallet, owner: _owner);
+      .setSummary(wallet, owner: _owner, refreshHistory: _refreshHistory);
 }

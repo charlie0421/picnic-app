@@ -2076,6 +2076,12 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get profile_photo_change => '更换头像';
+
+  @override
+  String get purchase_reward_blue_estimate => '蓝色奖励（预计）';
+
+  @override
+  String get wallet_blue_purchase_bonus => '蓝色购买奖励';
 }
 
 /// The translations for Chinese, as used in China (`zh_CN`).
@@ -4150,6 +4156,12 @@ class AppLocalizationsZhCn extends AppLocalizationsZh {
 
   @override
   String get profile_photo_change => '更换头像';
+
+  @override
+  String get purchase_reward_blue_estimate => '蓝色奖励（预计）';
+
+  @override
+  String get wallet_blue_purchase_bonus => '蓝色购买奖励';
 }
 
 /// The translations for Chinese, as used in Taiwan (`zh_TW`).
@@ -6225,4 +6237,10 @@ class AppLocalizationsZhTw extends AppLocalizationsZh {
 
   @override
   String get profile_photo_change => '更換頭像';
+
+  @override
+  String get purchase_reward_blue_estimate => '藍色獎勵（預估）';
+
+  @override
+  String get wallet_blue_purchase_bonus => '藍色購買獎勵';
 }

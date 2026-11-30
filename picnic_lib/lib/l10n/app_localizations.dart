@@ -4022,6 +4022,18 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Change profile photo'**
   String get profile_photo_change;
+
+  /// No description provided for @purchase_reward_blue_estimate.
+  ///
+  /// In en, this message translates to:
+  /// **'Blue bonus (estimated)'**
+  String get purchase_reward_blue_estimate;
+
+  /// No description provided for @wallet_blue_purchase_bonus.
+  ///
+  /// In en, this message translates to:
+  /// **'Blue purchase bonus'**
+  String get wallet_blue_purchase_bonus;
 }
 
 class _AppLocalizationsDelegate

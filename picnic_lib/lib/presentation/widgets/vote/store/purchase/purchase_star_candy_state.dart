@@ -54,6 +54,9 @@ import 'purchase_timeout_notice.dart';
 import 'purchase_campaign_attempt.dart';
 import 'purchase_settlement_step.dart';
 import 'wallet_summary_applier.dart';
+import 'blue_purchase_preview.dart';
+import 'package:picnic_lib/presentation/providers/blue_check_provider.dart';
+import 'package:picnic_lib/supabase_options.dart';
 
 class PurchaseStarCandyState extends ConsumerState<PurchaseStarCandy>
     with SingleTickerProviderStateMixin, WidgetsBindingObserver {
@@ -77,6 +80,11 @@ class PurchaseStarCandyState extends ConsumerState<PurchaseStarCandy>
   late final RestorePurchaseHandler _restoreHandler;
   late final PurchaseSafetyManager _safetyManager;
   late final PurchaseDialogHandler _dialogHandler;
+  BluePurchasePreviewController? _bluePreview;
+
+  void _bluePreviewChanged() {
+    if (mounted) setState(() {});
+  }
 
   /// Bound in [initState], while this state is guaranteed to be mounted.
   ///
@@ -134,8 +142,31 @@ class PurchaseStarCandyState extends ConsumerState<PurchaseStarCandy>
 
     WidgetsBinding.instance.addObserver(this);
 
-    _applyWalletSummary = ContainerWalletSummaryApplier.of(context);
-    _refreshWalletSummary = ContainerWalletSummaryRefresher.of(context);
+    if (ref.read(picnicBlueCheckEnabledProvider)) {
+      try {
+        final blue = BluePurchasePreviewController(supabase);
+        _bluePreview = blue;
+        blue.addListener(_bluePreviewChanged);
+        final lifecycle = WidgetsBinding.instance.lifecycleState;
+        if (lifecycle != null && lifecycle != AppLifecycleState.resumed) {
+          blue.setActive(false);
+        } else {
+          // IAP currently buys one unit. All product cards share this pair.
+          unawaited(blue.refresh(quantity: 1));
+        }
+      } on StateError {
+        // A host without auth wiring retains its normal store behavior.
+      }
+    }
+
+    _applyWalletSummary = ContainerWalletSummaryApplier.of(
+      context,
+      refreshPurchaseHistory: true,
+    );
+    _refreshWalletSummary = ContainerWalletSummaryRefresher.of(
+      context,
+      refreshPurchaseHistory: true,
+    );
     ref.listenManual<String?>(
       authSessionIdentityProvider,
       (_, _) => _authTransitions++,
@@ -338,6 +369,7 @@ class PurchaseStarCandyState extends ConsumerState<PurchaseStarCandy>
 
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
+    _bluePreview?.setActive(state == AppLifecycleState.resumed);
     if (state == AppLifecycleState.resumed) {
       _launchLifecycle.recordResumed();
       _refreshCandyBoostBoundary();
@@ -352,6 +384,8 @@ class PurchaseStarCandyState extends ConsumerState<PurchaseStarCandy>
   @override
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
+    _bluePreview?.removeListener(_bluePreviewChanged);
+    _bluePreview?.dispose();
     _restoreHandler.dispose();
     _safetyManager.disposeSafetyTimer();
     _rotationController.dispose();
@@ -1131,11 +1165,15 @@ Pending: ${statusCounts['pending']} | Restored: ${statusCounts['restored']} | Pu
       await _dialogHandler.showPurchaseAlreadyPendingDialog();
       return;
     }
+    // Hide the prior pair synchronously, then let checkout remain available
+    // while the current estimate loads or fails on an older backend.
+    unawaited(_bluePreview?.refresh(quantity: 1));
     final confirmed = await _dialogHandler.showPurchaseConfirmDialog(
       serverProduct: serverProduct,
       storeProducts: storeProducts,
       displayedPromotion: displayedPromotion,
       currentWallet: ref.read(walletSummaryProvider).unwrapPrevious().value,
+      bluePreview: _bluePreview,
     );
 
     if (confirmed == true && context.mounted) {
@@ -1512,6 +1550,7 @@ Pending: ${statusCounts['pending']} | Restored: ${statusCounts['restored']} | Pu
         color: AppColors.primary500,
         backgroundColor: Colors.white,
         onRefresh: () async {
+          unawaited(_bluePreview?.refresh(quantity: 1));
           ref.read(userInfoProvider.notifier).getUserProfiles();
           // 이 당김을 시작한 계정과 그때까지 관측된 계정 전환 횟수. await 뒤에는
           // 화면이 살아 있을 때만 ref 로 현재 계정을 다시 읽어 비교한다.
@@ -1550,6 +1589,7 @@ Pending: ${statusCounts['pending']} | Restored: ${statusCounts['restored']} | Pu
                 onRefresh: isLoggedIn
                     ? () {
                         _rotationController.forward(from: 0);
+                        unawaited(_bluePreview?.refresh(quantity: 1));
                         ref.read(userInfoProvider.notifier).getUserProfiles();
                         ref.read(walletSummaryProvider.notifier).refresh();
                       }
@@ -1669,6 +1709,7 @@ Pending: ${statusCounts['pending']} | Restored: ${statusCounts['restored']} | Pu
       serverProduct,
       multiplierTenths: resolved?.multiplierTenths,
       extraBonusBps: resolved?.extraBonusBps,
+      blueBonus: _bluePreview?.bonusFor(serverProduct, quantity: 1),
     );
   }
 
@@ -1752,7 +1793,7 @@ Pending: ${statusCounts['pending']} | Restored: ${statusCounts['restored']} | Pu
       ),
       // An eligible product shows what the event adds and what it ends up
       // paying; everything else keeps the plain catalog line it always had.
-      subtitle: preview.hasEventBonus
+      subtitle: preview.hasEventBonus || preview.hasBlueBonus
           ? PurchaseRewardPreviewView(preview: preview)
           : RewardBreakdown(
               baseAmount: (serverProduct['star_candy'] as num?)?.toInt() ?? 0,
@@ -1778,7 +1819,7 @@ Pending: ${statusCounts['pending']} | Restored: ${statusCounts['restored']} | Pu
       isPromoted: preview.hasEventBonus,
       // Only the promoted layout is allowed to grow: the plain rows keep the
       // fixed height every other store list has.
-      flexibleHeight: preview.hasEventBonus,
+      flexibleHeight: preview.hasEventBonus || preview.hasBlueBonus,
       isLoading: isCurrentProductLoading,
       buttonText: priceLabel,
       actionMinWidth: actionMinWidth,

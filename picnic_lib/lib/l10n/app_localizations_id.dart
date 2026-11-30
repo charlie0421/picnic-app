@@ -2203,4 +2203,10 @@ class AppLocalizationsId extends AppLocalizations {
 
   @override
   String get profile_photo_change => 'Ubah foto profil';
+
+  @override
+  String get purchase_reward_blue_estimate => 'Bonus Blue (perkiraan)';
+
+  @override
+  String get wallet_blue_purchase_bonus => 'Bonus pembelian Blue';
 }

@@ -2220,4 +2220,10 @@ class AppLocalizationsEs extends AppLocalizations {
 
   @override
   String get profile_photo_change => 'Cambiar foto de perfil';
+
+  @override
+  String get purchase_reward_blue_estimate => 'Bono Blue (estimado)';
+
+  @override
+  String get wallet_blue_purchase_bonus => 'Bono Blue por compra';
 }

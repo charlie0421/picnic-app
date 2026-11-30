@@ -431,6 +431,28 @@ class WalletSummary extends _$WalletSummary {
     }
   }
 
+  /// Confirmed duplicate purchases have no summary to apply. Preserve the
+  /// usual summary re-read, but refresh history only for its captured owner.
+  Future<void> refreshAfterPurchase({required WalletWriteToken owner}) async {
+    if (!ref.mounted) return;
+    final readsBefore = _reReads;
+    await refresh();
+    if (!ref.mounted || readsBefore == _reReads) return;
+    if (!identical(
+      owner.session,
+      _currentSession(ref.read(walletAuthGatewayProvider)),
+    )) {
+      await Future<void>.delayed(Duration.zero);
+    }
+    if (!ref.mounted || !_ownsWrite(owner)) return;
+    _invalidatePurchaseHistory();
+  }
+
+  void _invalidatePurchaseHistory() {
+    ref.invalidate(currencyHistoryProvider(WalletCurrency.starCandy));
+    ref.invalidate(currencyHistoryProvider(WalletCurrency.bonusStarCandy));
+  }
+
   /// 인증 연동이 없는 환경(테스트 하네스)은 항상 비로그인으로 읽힌다.
   String? _currentOwner(WalletAuthGateway gateway) =>
       gateway.isEnabled ? gateway.currentSession?.user.id : null;
@@ -508,6 +530,7 @@ class WalletSummary extends _$WalletSummary {
   void setSummary(
     WalletSummaryModel summary, {
     required WalletWriteToken owner,
+    bool refreshHistory = false,
   }) {
     if (!_ownsWrite(owner)) {
       _logRejectedWrite();
@@ -519,6 +542,7 @@ class WalletSummary extends _$WalletSummary {
       owner.session,
       _currentSession(ref.read(walletAuthGatewayProvider)),
     )) {
+      if (refreshHistory) _invalidatePurchaseHistory();
       _applySummary(summary);
       return;
     }
@@ -543,6 +567,7 @@ class WalletSummary extends _$WalletSummary {
         _logRejectedWrite();
         return;
       }
+      if (refreshHistory) _invalidatePurchaseHistory();
       // 미뤄 둔 사이에 명시적 재조회가 답을 정했다면 그쪽이 최신이다. 이 정산은
       // 서버가 이미 반영했으므로 그 재조회 결과에 이미 들어 있다.
       if (_reReads != reReadsWhenQueued) {

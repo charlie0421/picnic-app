@@ -185,10 +185,16 @@ class GlobalPurchaseListener {
   }) : _presenter = presenter {
     _applyWalletSummary =
         applyWalletSummary ??
-        ContainerWalletSummaryApplier.forContainer(container);
+        ContainerWalletSummaryApplier.forContainer(
+          container,
+          refreshPurchaseHistory: true,
+        );
     _refreshWalletSummary =
         refreshWalletSummary ??
-        ContainerWalletSummaryRefresher.forContainer(container);
+        ContainerWalletSummaryRefresher.forContainer(
+          container,
+          refreshPurchaseHistory: true,
+        );
     purchaseService = (purchaseServiceFactory ?? _buildPurchaseService)(
       container,
       handlePurchaseUpdates,

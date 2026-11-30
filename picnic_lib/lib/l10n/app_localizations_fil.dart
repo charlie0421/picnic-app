@@ -2233,4 +2233,10 @@ class AppLocalizationsFil extends AppLocalizations {
 
   @override
   String get profile_photo_change => 'Palitan ang larawan sa profile';
+
+  @override
+  String get purchase_reward_blue_estimate => 'Blue bonus (tinataya)';
+
+  @override
+  String get wallet_blue_purchase_bonus => 'Blue bonus sa pagbili';
 }

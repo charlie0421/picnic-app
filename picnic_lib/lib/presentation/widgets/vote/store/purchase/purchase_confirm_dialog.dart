@@ -12,6 +12,7 @@ import 'package:picnic_lib/presentation/providers/promotion_badge_resolver_provi
 import 'package:picnic_lib/presentation/widgets/vote/store/purchase/candy_boost_badge.dart';
 import 'package:picnic_lib/presentation/widgets/vote/store/purchase/candy_boost_palette.dart';
 import 'package:picnic_lib/presentation/widgets/vote/store/purchase/purchase_reward_preview.dart';
+import 'package:picnic_lib/presentation/widgets/vote/store/purchase/blue_purchase_preview.dart';
 import 'package:picnic_lib/presentation/widgets/vote/store/purchase/purchase_reward_preview_view.dart'
     show buildStarCandyProductImage, kBonusStarCandyAsset, kStarCandyAsset;
 import 'package:picnic_lib/presentation/widgets/vote/store/purchase/purchase_star_candy_helper.dart';
@@ -30,11 +31,13 @@ class PurchaseConfirmDialog extends StatelessWidget {
     required this.storeProducts,
     required this.displayedPromotion,
     this.currentWallet,
+    this.bluePreview,
   });
 
   final Map<String, dynamic> serverProduct;
   final List<ProductDetails> storeProducts;
   final WalletSummaryModel? currentWallet;
+  final BluePurchasePreviewController? bluePreview;
 
   /// Captured immediately before this dialog opens. Never re-read here: a
   /// refresh mid-dialog must not change what the user is agreeing to.
@@ -42,12 +45,23 @@ class PurchaseConfirmDialog extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final blue = bluePreview;
+    if (blue == null) return _buildDialog(context);
+    // A background/account boundary must also remove an already-visible quote.
+    return ListenableBuilder(
+      listenable: blue,
+      builder: (context, _) => _buildDialog(context),
+    );
+  }
+
+  Widget _buildDialog(BuildContext context) {
     final l10n = AppLocalizations.of(context);
     final productId = serverProduct['id'] as String;
     final preview = purchaseRewardPreviewForProduct(
       serverProduct,
       multiplierTenths: displayedPromotion?.multiplierTenths,
       extraBonusBps: displayedPromotion?.extraBonusBps,
+      blueBonus: bluePreview?.bonusFor(serverProduct, quantity: 1),
     );
     final totalMultiplierTenths = preview.totalMultiplierTenths;
 
@@ -289,17 +303,19 @@ class PurchaseConfirmDialog extends StatelessWidget {
             ),
           ),
         ),
-      if (preview.productBonus + preview.eventBonus > BigInt.zero)
+      if (preview.bonusTotal > BigInt.zero)
         Padding(
           padding: const EdgeInsets.only(top: 9),
           child: Semantics(
             container: true,
             label: [
-              '${l10n.wallet_bonus_star_candy} ${plus(preview.productBonus + preview.eventBonus)}',
+              '${l10n.wallet_bonus_star_candy} ${plus(preview.bonusTotal)}',
               if (preview.hasProductBonus)
                 '${l10n.purchase_reward_product_bonus} ${plus(preview.productBonus)}',
               if (preview.hasEventBonus)
                 '${l10n.purchase_reward_event_bonus} ${plus(preview.eventBonus)}',
+              if (preview.hasBlueBonus)
+                '${l10n.purchase_reward_blue_estimate} ${plus(preview.blueBonus)}',
             ].join(', '),
             excludeSemantics: true,
             child: Container(
@@ -313,7 +329,7 @@ class PurchaseConfirmDialog extends StatelessWidget {
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
                   _bonusHeadlineRow(context, l10n, preview, locale),
-                  if (preview.hasEventBonus) ...[
+                  if (preview.hasEventBonus || preview.hasBlueBonus) ...[
                     const SizedBox(height: 6),
                     FittedBox(
                       fit: BoxFit.scaleDown,
@@ -357,6 +373,17 @@ class PurchaseConfirmDialog extends StatelessWidget {
                       ),
                     ),
                   ],
+                  if (preview.hasBlueBonus) ...[
+                    const SizedBox(height: 6),
+                    Text(
+                      '${l10n.purchase_reward_blue_estimate} ${plus(preview.blueBonus)}',
+                      key: const Key('purchase-confirm-blue-bonus'),
+                      style: getTextStyle(
+                        AppTypo.caption12B,
+                        kCandyBoostPurple,
+                      ),
+                    ),
+                  ],
                   if (currentWallet != null) ...[
                     const SizedBox(height: 8),
                     _balanceProjection(
@@ -364,10 +391,7 @@ class PurchaseConfirmDialog extends StatelessWidget {
                       l10n: l10n,
                       locale: locale,
                       current: currentWallet!.bonus,
-                      expected:
-                          currentWallet!.bonus +
-                          preview.productBonus +
-                          preview.eventBonus,
+                      expected: currentWallet!.bonus + preview.bonusTotal,
                     ),
                   ],
                 ],
@@ -396,8 +420,8 @@ class PurchaseConfirmDialog extends StatelessWidget {
   ) {
     final labelStyle = getTextStyle(AppTypo.body14B, AppColors.grey800);
     final amountStyle = getTextStyle(AppTypo.body16B, kCandyBoostPurple);
-    final amountText = preview.hasEventBonus
-        ? '${l10n.purchase_reward_total_short} ${formatCandyRewardAmount(preview.productBonus + preview.eventBonus, locale)}'
+    final amountText = preview.hasEventBonus || preview.hasBlueBonus
+        ? '${l10n.purchase_reward_total_short} ${formatCandyRewardAmount(preview.bonusTotal, locale)}'
         : formatCandyRewardAmount(preview.productBonus, locale);
     final labelWidth = _textWidth(
       context,
@@ -440,7 +464,7 @@ class PurchaseConfirmDialog extends StatelessWidget {
               fit: BoxFit.scaleDown,
               child: Text(
                 amountText,
-                key: preview.hasEventBonus
+                key: preview.hasEventBonus || preview.hasBlueBonus
                     ? const Key('purchase-confirm-bonus-total')
                     : null,
                 maxLines: 1,

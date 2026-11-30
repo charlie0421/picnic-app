@@ -2111,4 +2111,10 @@ class AppLocalizationsKo extends AppLocalizations {
 
   @override
   String get profile_photo_change => '프로필 사진 변경';
+
+  @override
+  String get purchase_reward_blue_estimate => '블루 보너스 (예상)';
+
+  @override
+  String get wallet_blue_purchase_bonus => '블루 구매 보너스';
 }

@@ -2107,4 +2107,10 @@ class AppLocalizationsJa extends AppLocalizations {
 
   @override
   String get profile_photo_change => 'プロフィール写真を変更';
+
+  @override
+  String get purchase_reward_blue_estimate => 'ブルーボーナス（見込み）';
+
+  @override
+  String get wallet_blue_purchase_bonus => 'ブルー購入ボーナス';
 }

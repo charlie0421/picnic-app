@@ -2725,5 +2725,7 @@
   "expiry_policy_description": "재화별 소멸 기준입니다.",
   "bonus_expiry_policy_summary": "1~14일 적립분은 다음달 15일, 15일~말일 적립분은 다다음달 15일 00:00(KST)에 소멸됩니다.",
   "error_ad_device_account_restricted_message": "이 기기에서 현재 계정의 광고 이용이 일시적으로 제한되었습니다.",
-  "profile_photo_change": "프로필 사진 변경"
+  "profile_photo_change": "프로필 사진 변경",
+  "purchase_reward_blue_estimate": "블루 보너스 (예상)",
+  "wallet_blue_purchase_bonus": "블루 구매 보너스"
 }

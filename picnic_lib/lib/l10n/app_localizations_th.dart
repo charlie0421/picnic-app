@@ -2169,4 +2169,10 @@ class AppLocalizationsTh extends AppLocalizations {
 
   @override
   String get profile_photo_change => 'เปลี่ยนรูปโปรไฟล์';
+
+  @override
+  String get purchase_reward_blue_estimate => 'โบนัส Blue (โดยประมาณ)';
+
+  @override
+  String get wallet_blue_purchase_bonus => 'โบนัสการซื้อ Blue';
 }

@@ -8,6 +8,7 @@ import 'package:picnic_lib/data/models/wallet/wallet_amount.dart';
 import 'package:picnic_lib/data/models/wallet/wallet_summary.dart';
 import 'package:picnic_lib/data/repositories/wallet_repository.dart';
 import 'package:picnic_lib/presentation/providers/wallet_provider.dart';
+import 'package:picnic_lib/presentation/providers/blue_check_provider.dart';
 import 'package:picnic_lib/presentation/widgets/vote/store/purchase/wallet_summary_applier.dart';
 import 'package:riverpod/riverpod.dart';
 import 'package:rxdart/rxdart.dart';
@@ -503,6 +504,131 @@ CurrencyHistoryPageModel _page(
 );
 
 void main() {
+  test(
+    'confirmed owned purchase re-reads public history without synthesizing Blue',
+    () async {
+      final repository = _FakeWalletRepository(
+        summaries: [_summary(0), _summary(10)],
+        pages: {null: _page([], null)},
+      );
+      final gateway = _MutableAuthGateway('owner-a');
+      final container = ProviderContainer(
+        overrides: [
+          walletRepositoryProvider.overrideWithValue(repository),
+          walletAuthGatewayProvider.overrideWithValue(gateway),
+          picnicBlueCheckEnabledProvider.overrideWithValue(true),
+        ],
+      );
+      addTearDown(container.dispose);
+      addTearDown(gateway.close);
+      final history = currencyHistoryProvider(WalletCurrency.bonusStarCandy);
+      container.listen(history, (_, _) {});
+      container.listen(walletSummaryProvider, (_, _) {});
+      await container.read(walletSummaryProvider.future);
+      await container.read(history.future);
+      final apply = ContainerWalletSummaryApplier.forContainer(
+        container,
+        refreshPurchaseHistory: true,
+      );
+      repository.pages[null] = _page([
+        _item('blue-award').copyWith(
+          currency: WalletCurrency.bonusStarCandy,
+          eventType: 'BLUE_BONUS',
+          origin: 'blue_purchase_bonus',
+          delta: BigInt.from(113),
+        ),
+      ], null);
+      apply(_summary(5));
+      final updated = await container.read(history.future);
+      expect(updated.items.single.id, 'blue-award');
+      expect(updated.items.single.delta, BigInt.from(113));
+      gateway.signIn('owner-b');
+      await container.read(walletSummaryProvider.future);
+      await container.read(history.future);
+      final calls = repository.cursors.length;
+      apply(_summary(99, snapshotAt: DateTime.utc(2027)));
+      await Future<void>.delayed(Duration.zero);
+      expect(
+        repository.cursors.length,
+        calls,
+        reason: 'old owner cannot refresh the new account history',
+      );
+    },
+  );
+
+  for (final picnic in [false, true]) {
+    test(
+      'history refresh is purchased-currency and owner scoped, Picnic=$picnic',
+      () async {
+        final repository = _FakeWalletRepository(
+          summaries: List.generate(8, (i) => _summary(i)),
+          pages: {null: _page([], null)},
+        );
+        final gateway = _MutableAuthGateway('owner-a');
+        final container = ProviderContainer(
+          overrides: [
+            walletRepositoryProvider.overrideWithValue(repository),
+            walletAuthGatewayProvider.overrideWithValue(gateway),
+            picnicBlueCheckEnabledProvider.overrideWithValue(picnic),
+          ],
+        );
+        addTearDown(container.dispose);
+        addTearDown(gateway.close);
+        final bonus = currencyHistoryProvider(WalletCurrency.bonusStarCandy);
+        final cotton = currencyHistoryProvider(WalletCurrency.cottonCandy);
+        container.listen(bonus, (_, _) {});
+        container.listen(cotton, (_, _) {});
+        container.listen(walletSummaryProvider, (_, _) {});
+        await container.read(walletSummaryProvider.future);
+        await container.read(bonus.future);
+        await container.read(cotton.future);
+        final initialReads = repository.cursors.length;
+        await container.read(walletSummaryProvider.notifier).refresh();
+        expect(
+          repository.cursors.length,
+          initialReads,
+          reason: 'ordinary refresh does not touch history',
+        );
+        final generic = ContainerWalletSummaryRefresher.forContainer(container);
+        await generic.refresh();
+        expect(
+          repository.cursors.length,
+          initialReads,
+          reason: 'ad/vote adapter is unchanged',
+        );
+        final confirmed = ContainerWalletSummaryRefresher.forContainer(
+          container,
+          refreshPurchaseHistory: true,
+        );
+        await confirmed.refresh();
+        await container.read(bonus.future);
+        await container.read(cotton.future);
+        expect(
+          repository.cursors.length,
+          initialReads + (picnic ? 1 : 0),
+          reason: 'only purchased currency history is invalidated',
+        );
+        gateway.signIn('owner-b');
+        await container.read(walletSummaryProvider.future);
+        await container.read(bonus.future);
+        await container.read(cotton.future);
+        final beforeLateReceipt = repository.cursors.length;
+        final beforeSummaryRead = repository.summaryCalls;
+        await confirmed.refresh();
+        expect(
+          repository.summaryCalls,
+          beforeSummaryRead + 1,
+          reason: 'existing wallet re-read is preserved',
+        );
+        expect(
+          repository.cursors.length,
+          beforeLateReceipt,
+          reason: 'old receipt cannot refresh the new owner history',
+        );
+      },
+    );
+  }
+
   test(
     'wallet summary builds once and refresh replaces the snapshot',
     () async {

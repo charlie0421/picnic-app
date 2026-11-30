@@ -2639,5 +2639,7 @@
   "bonus_expiry_policy_summary": "Perolehan tanggal 1–14 kedaluwarsa tanggal 15 bulan berikutnya; perolehan tanggal 15–akhir bulan kedaluwarsa pukul 00.00 (KST) tanggal 15 dua bulan berikutnya.",
   "expiry_tonight_at_midnight": "Tengah malam ini",
   "error_ad_device_account_restricted_message": "Akses iklan untuk akun ini di perangkat ini dibatasi sementara.",
-  "profile_photo_change": "Ubah foto profil"
+  "profile_photo_change": "Ubah foto profil",
+  "purchase_reward_blue_estimate": "Bonus Blue (perkiraan)",
+  "wallet_blue_purchase_bonus": "Bonus pembelian Blue"
 }

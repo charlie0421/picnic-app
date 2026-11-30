@@ -2194,6 +2194,12 @@ class AppLocalizationsBn extends AppLocalizations {
 
   @override
   String get profile_photo_change => 'প্রোফাইলের ছবি পরিবর্তন করুন';
+
+  @override
+  String get purchase_reward_blue_estimate => 'Blue বোনাস (আনুমানিক)';
+
+  @override
+  String get wallet_blue_purchase_bonus => 'Blue ক্রয় বোনাস';
 }
 
 /// The translations for Bengali Bangla, as used in Bangladesh (`bn_BD`).
@@ -4387,4 +4393,10 @@ class AppLocalizationsBnBd extends AppLocalizationsBn {
 
   @override
   String get profile_photo_change => 'প্রোফাইলের ছবি পরিবর্তন করুন';
+
+  @override
+  String get purchase_reward_blue_estimate => 'Blue বোনাস (আনুমানিক)';
+
+  @override
+  String get wallet_blue_purchase_bonus => 'Blue ক্রয় বোনাস';
 }

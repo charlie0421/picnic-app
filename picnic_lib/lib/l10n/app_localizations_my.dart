@@ -2213,4 +2213,10 @@ class AppLocalizationsMy extends AppLocalizations {
 
   @override
   String get profile_photo_change => 'ပရိုဖိုင်ဓာတ်ပုံ ပြောင်းရန်';
+
+  @override
+  String get purchase_reward_blue_estimate => 'Blue ဘောနပ်စ် (ခန့်မှန်း)';
+
+  @override
+  String get wallet_blue_purchase_bonus => 'Blue ဝယ်ယူမှု ဘောနပ်စ်';
 }

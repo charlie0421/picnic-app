@@ -2201,4 +2201,10 @@ class AppLocalizationsVi extends AppLocalizations {
 
   @override
   String get profile_photo_change => 'Thay đổi ảnh hồ sơ';
+
+  @override
+  String get purchase_reward_blue_estimate => 'Thưởng Blue (ước tính)';
+
+  @override
+  String get wallet_blue_purchase_bonus => 'Thưởng mua hàng Blue';
 }
