@@ -724,10 +724,13 @@ Pending: ${statusCounts['pending']} | Restored: ${statusCounts['restored']} | Pu
           // 화면이 없으면 종전대로 무음이다: navigatorKey는 앱 전역이라
           // 스토어 밖에서 영수증을 띄우면 엉뚱한 화면 위로 뜬다.
           if (mounted) {
-            await _dialogHandler.showSuccessDialog(
-              result: result,
-              displayedPromotion: liveAttempt?.displayedPromotion,
-            );
+            await settlementWallet.presentReceipt(() async {
+              if (!mounted) return;
+              await _dialogHandler.showSuccessDialog(
+                result: result,
+                displayedPromotion: liveAttempt?.displayedPromotion,
+              );
+            });
           }
         },
         (error) {
@@ -907,6 +910,7 @@ Pending: ${statusCounts['pending']} | Restored: ${statusCounts['restored']} | Pu
           resetProductPurchaseState: _resetProductPurchaseState,
           hideLoading: () => _loadingKey.currentState?.hide(),
           receiptDialogs: _dialogHandler,
+          presentReceipt: settlementWallet.presentReceipt,
         );
       },
       (error) async {
@@ -1026,7 +1030,9 @@ Pending: ${statusCounts['pending']} | Restored: ${statusCounts['restored']} | Pu
         isMounted: () => mounted,
         resetProductPurchaseState: _resetProductPurchaseState,
         hideLoading: () => _loadingKey.currentState?.hide(),
-        acknowledge: _dialogHandler.showAlreadySettledDialog,
+        acknowledge: () => settlementWallet.presentReceipt(() async {
+          if (mounted) await _dialogHandler.showAlreadySettledDialog();
+        }),
       ),
     );
   }

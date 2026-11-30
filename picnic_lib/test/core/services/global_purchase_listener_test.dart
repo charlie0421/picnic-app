@@ -57,9 +57,11 @@ void main() {
         addTearDown(gateway.close);
         final plugin = _FakePlugin();
         final verification = _FakeVerification()..duplicate = duplicate;
+        final presenter = _RecordingSettlementPresenter();
         // This process-lifetime listener predates the first authenticated owner.
         final listener = GlobalPurchaseListener(
           container: container,
+          presenter: presenter,
           purchaseServiceFactory: (c, onUpdate) => PurchaseService(
             container: c,
             inAppPurchaseService: plugin,
@@ -84,6 +86,11 @@ void main() {
         await container.read(bonus.future);
         final reads = Map.of(repository.historyReads);
         expect(await listener.settleHeadless(_unfinishedPurchase()), isTrue);
+        expect(
+          presenter.presentations,
+          1,
+          reason: 'the active owner sees the result',
+        );
         await container.read(star.future);
         await container.read(bonus.future);
         for (final currency in [
@@ -121,6 +128,12 @@ void main() {
         final switchedReads = Map.of(repository.historyReads);
         verification.hold!.complete();
         expect(await held, isTrue);
+        expect(plugin.finalized, 2, reason: 'the old receipt still finalizes');
+        expect(
+          presenter.presentations,
+          1,
+          reason: 'A receipt never opens under B',
+        );
         await Future<void>.delayed(Duration.zero);
         expect(
           repository.historyReads,
@@ -897,5 +910,22 @@ class _HistoryRepository extends WalletRepository {
       totalCount: BigInt.zero,
       snapshotAt: DateTime.utc(2026),
     );
+  }
+}
+
+class _RecordingSettlementPresenter implements HeadlessSettlementPresenter {
+  int presentations = 0;
+
+  @override
+  bool get canPresent => true;
+
+  @override
+  Future<void> presentSettlement(PurchaseSettlementResultModel result) async {
+    presentations++;
+  }
+
+  @override
+  Future<void> acknowledgeSettlement() async {
+    presentations++;
   }
 }

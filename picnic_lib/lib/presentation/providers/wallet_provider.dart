@@ -434,7 +434,14 @@ class WalletSummary extends _$WalletSummary {
   /// A verified receipt confirms history independently of a summary read.
   /// The token belongs to the start of this settlement, not to the listener
   /// construction or to the moment its delayed response arrives.
-  Future<void> refreshPurchaseHistory({required WalletWriteToken owner}) async {
+  Future<void> refreshPurchaseHistory({required WalletWriteToken owner}) =>
+      runForPurchaseOwner(owner, _invalidatePurchaseHistory);
+
+  /// Runs a receipt UI action only while its initiating account still owns it.
+  Future<void> runForPurchaseOwner(
+    WalletWriteToken owner,
+    FutureOr<void> Function() action,
+  ) async {
     if (!ref.mounted || owner.ownerId == null || !_ownsWrite(owner)) return;
     if (!identical(
       owner.session,
@@ -442,8 +449,7 @@ class WalletSummary extends _$WalletSummary {
     )) {
       await Future<void>.delayed(Duration.zero);
     }
-    if (!ref.mounted || !_ownsWrite(owner)) return;
-    _invalidatePurchaseHistory();
+    if (ref.mounted && _ownsWrite(owner)) await action();
   }
 
   void _invalidatePurchaseHistory() {

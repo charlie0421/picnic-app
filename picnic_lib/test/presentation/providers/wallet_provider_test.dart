@@ -617,6 +617,52 @@ void main() {
   }
 
   test(
+    'purchase applies the wallet after sign-in to an already mounted store',
+    () async {
+      final repository = _HistorySummaryRepository();
+      final gateway = _AsyncAuthGateway(null);
+      final container = ProviderContainer(
+        overrides: [
+          walletRepositoryProvider.overrideWithValue(repository),
+          walletAuthGatewayProvider.overrideWithValue(gateway),
+          picnicBlueCheckEnabledProvider.overrideWithValue(true),
+        ],
+      );
+      addTearDown(container.dispose);
+      addTearDown(gateway.close);
+      container.listen(walletSummaryProvider, (_, _) {});
+      final mountedStoreApplier = ContainerWalletSummaryApplier.forContainer(
+        container,
+      );
+      gateway.change('owner-a');
+      await _flush();
+      await container.read(walletSummaryProvider.future);
+      final settlement = PurchaseSettlementWallet.capture(
+        container: container,
+        applyWalletSummary: mountedStoreApplier,
+        refreshWalletSummary: ContainerWalletSummaryRefresher.forContainer(
+          container,
+        ),
+      );
+
+      settlement.applier(_summary(190, snapshotAt: DateTime.utc(2027)));
+
+      expect(
+        container.read(walletSummaryProvider).value!.cotton,
+        BigInt.from(190),
+      );
+      gateway.change('owner-b');
+      await _flush();
+      await container.read(walletSummaryProvider.future);
+      settlement.applier(_summary(999, snapshotAt: DateTime.utc(2028)));
+      expect(
+        container.read(walletSummaryProvider).value!.cotton,
+        BigInt.from(10),
+      );
+    },
+  );
+
+  test(
     'confirmed owned purchase re-reads public history without synthesizing Blue',
     () async {
       final repository = _FakeWalletRepository(

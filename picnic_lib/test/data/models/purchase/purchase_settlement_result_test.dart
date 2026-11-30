@@ -65,6 +65,19 @@ void main() {
     );
   });
 
+  test('bad optional Blue metadata does not reject a settled purchase', () {
+    final valid = Map<String, dynamic>.from(cases.first as Map);
+    for (final bad in [113, '-113', '0', '113.0', '9223372036854775808']) {
+      final result = PurchaseSettlementResultModel.fromJson({
+        ...valid,
+        'blue_bonus_amount': bad,
+      });
+      expect(result.operationId, valid['operation_id']);
+      expect(result.blueBonusAmount, isNull, reason: 'invalid credit: $bad');
+      expect(result.toJson(), isNot(contains('blue_bonus_amount')));
+    }
+  });
+
   test('promotion domain and amount invariants are strict', () {
     final pending = Map<String, dynamic>.from(cases.first as Map);
     pending['promotion'] = {

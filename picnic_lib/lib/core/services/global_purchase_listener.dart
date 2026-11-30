@@ -503,7 +503,9 @@ class GlobalPurchaseListener {
         // 서버에서 끝났고, 여기서 건너뛰면 잔액이 결제 전 값에 머문다.
         settlementWallet.applier(result.wallet);
         if (_presenter.canPresent) {
-          await _presenter.presentSettlement(result);
+          await settlementWallet.presentReceipt(
+            () => _presenter.presentSettlement(result),
+          );
         } else {
           logger.i(
             '[GlobalPurchaseListener] 표시할 화면이 없어 무음 정산 - '
@@ -535,7 +537,7 @@ class GlobalPurchaseListener {
           );
         }
         if (_presenter.canPresent) {
-          await _presenter.acknowledgeSettlement();
+          await settlementWallet.presentReceipt(_presenter.acknowledgeSettlement);
         }
       },
     );

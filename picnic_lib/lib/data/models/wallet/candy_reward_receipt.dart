@@ -16,7 +16,7 @@ class CandyRewardReceiptPart {
 ///
 /// Only ever a *sub*-division of an item the wallet already merges: bonus star
 /// candy is one currency and one balance whether or not an event added to it.
-enum CandyRewardPartKind { productBonus, eventBonus }
+enum CandyRewardPartKind { productBonus, eventBonus, blueBonus }
 
 @immutable
 class CandyRewardReceiptItem {
@@ -164,6 +164,7 @@ CandyRewardReceipt? receiptFromInternalShortformView(
 CandyRewardReceipt? receiptFromPurchase(PurchaseSettlementResultModel result) {
   if (isSettlementRedelivery(result)) return null;
   final promo = result.promotion;
+  final blueBonus = result.blueBonusAmount ?? BigInt.zero;
   final promoBonus = promo?.state == PurchasePromotionState.granted
       ? promo!.promoBonusAmount
       : BigInt.zero;
@@ -172,30 +173,37 @@ CandyRewardReceipt? receiptFromPurchase(PurchaseSettlementResultModel result) {
   // authoritative wallet and finishes the attempt when no receipt is shown.
   if (result.baseStarAmount < BigInt.zero ||
       result.baseBonusAmount < BigInt.zero ||
-      promoBonus < BigInt.zero) {
+      promoBonus < BigInt.zero ||
+      blueBonus < BigInt.zero) {
     return null;
   }
   // The event's share is the server's granted amount - never a client
   // estimate, and never present unless the server actually granted it.
-  final eventSplit = promoBonus > BigInt.zero
+  final bonusParts = promoBonus > BigInt.zero || blueBonus > BigInt.zero
       ? <CandyRewardReceiptPart>[
           if (result.baseBonusAmount > BigInt.zero)
             CandyRewardReceiptPart(
               kind: CandyRewardPartKind.productBonus,
               amount: result.baseBonusAmount,
             ),
-          CandyRewardReceiptPart(
-            kind: CandyRewardPartKind.eventBonus,
-            amount: promoBonus,
-          ),
+          if (promoBonus > BigInt.zero)
+            CandyRewardReceiptPart(
+              kind: CandyRewardPartKind.eventBonus,
+              amount: promoBonus,
+            ),
+          if (blueBonus > BigInt.zero)
+            CandyRewardReceiptPart(
+              kind: CandyRewardPartKind.blueBonus,
+              amount: blueBonus,
+            ),
         ]
       : const <CandyRewardReceiptPart>[];
   final candidates = <(WalletCurrency, BigInt, List<CandyRewardReceiptPart>)>[
     (WalletCurrency.starCandy, result.baseStarAmount, const []),
     (
       WalletCurrency.bonusStarCandy,
-      result.baseBonusAmount + promoBonus,
-      eventSplit,
+      result.baseBonusAmount + promoBonus + blueBonus,
+      bonusParts,
     ),
   ];
   final items = candidates

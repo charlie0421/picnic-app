@@ -76,8 +76,13 @@ final class ContainerWalletSummaryApplier implements WalletSummaryApplier {
   ContainerWalletSummaryApplier.of(BuildContext context)
     : this.forContainer(ProviderScope.containerOf(context, listen: false));
 
-  ContainerWalletSummaryApplier.forContainer(this._container)
-    : _owner = _container.read(walletSummaryProvider.notifier).captureOwner();
+  ContainerWalletSummaryApplier.forContainer(ProviderContainer container)
+    : this._(
+        container,
+        container.read(walletSummaryProvider.notifier).captureOwner(),
+      );
+
+  const ContainerWalletSummaryApplier._(this._container, this._owner);
 
   final ProviderContainer _container;
   final WalletWriteToken _owner;
@@ -89,10 +94,9 @@ final class ContainerWalletSummaryApplier implements WalletSummaryApplier {
 }
 
 /// Captured once before handleOptimizedPurchase, separately for each receipt.
-/// The existing wallet adapters retain their original owner and behavior;
-/// history uses the authenticated owner at this settlement's start instead.
+/// Picnic binds the wallet and history to the account starting this settlement.
 final class PurchaseSettlementWallet {
-  PurchaseSettlementWallet._(this.applier, this.refresher);
+  PurchaseSettlementWallet._(this.applier, this.refresher, this.presentReceipt);
 
   factory PurchaseSettlementWallet.capture({
     required ProviderContainer container,
@@ -103,6 +107,7 @@ final class PurchaseSettlementWallet {
       return PurchaseSettlementWallet._(
         applyWalletSummary,
         refreshWalletSummary,
+        (present) => present(),
       );
     }
     final history = _PurchaseHistory(
@@ -110,13 +115,20 @@ final class PurchaseSettlementWallet {
       container.read(walletSummaryProvider.notifier).captureOwner(),
     );
     return PurchaseSettlementWallet._(
-      _PurchaseHistoryApplier(applyWalletSummary, history),
+      _PurchaseHistoryApplier(
+        ContainerWalletSummaryApplier._(container, history.owner),
+        history,
+      ),
       _PurchaseHistoryRefresher(refreshWalletSummary, history),
+      (present) => container
+          .read(walletSummaryProvider.notifier)
+          .runForPurchaseOwner(history.owner, present),
     );
   }
 
   final WalletSummaryApplier applier;
   final WalletSummaryRefresher refresher;
+  final Future<void> Function(Future<void> Function()) presentReceipt;
 }
 
 final class _PurchaseHistory {
@@ -137,7 +149,7 @@ final class _PurchaseHistoryApplier implements WalletSummaryApplier {
   @override
   void call(WalletSummaryModel wallet) {
     try {
-      delegate(wallet);
+      if (history.owner.ownerId != null) delegate(wallet);
     } finally {
       unawaited(history.refresh());
     }
