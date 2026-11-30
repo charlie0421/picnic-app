@@ -3,6 +3,9 @@ import 'dart:convert';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:picnic_lib/core/navigation/app_route_observer.dart';
+import 'package:picnic_lib/presentation/widgets/vote/store/purchase/store_visibility.dart';
 import 'package:in_app_purchase/in_app_purchase.dart';
 import 'package:picnic_lib/presentation/providers/blue_check_provider.dart';
 import 'package:picnic_lib/presentation/providers/product_provider.dart';
@@ -334,6 +337,184 @@ void main() {
     await Future<void>.delayed(const Duration(milliseconds: 10));
     expect(amount(), isNull);
   });
+
+  test(
+    'positive response from an earlier account round trip stays hidden',
+    () async {
+      backend.gate = Completer<http.Response>();
+      final pending = controller.refresh(quantity: 1);
+      await Future<void>.delayed(Duration.zero);
+      final stale = backend.gate!;
+      backend.gate = null;
+      backend.status = {...backend.status as Map, 'purchase_eligible': false};
+      await client.auth.recoverSession(session('member-b'));
+      await client.auth.recoverSession(session('member-a'));
+      await Future<void>.delayed(const Duration(milliseconds: 10));
+      stale.complete(backend.response(previewResponse()));
+      await pending;
+      expect(amount(), isNull);
+    },
+  );
+
+  Future<
+    ({GlobalKey<NavigatorState> navigator, GlobalKey<ScaffoldState> scaffold})
+  >
+  mountCoveredStore(WidgetTester tester) async {
+    final navigator = GlobalKey<NavigatorState>();
+    final scaffold = GlobalKey<ScaffoldState>();
+    await tester.pumpWidget(
+      buildTestApp(
+        Navigator(
+          key: navigator,
+          observers: [appRouteObserver],
+          onGenerateRoute: (_) => MaterialPageRoute<void>(
+            builder: (_) => Consumer(
+              builder: (context, ref, _) {
+                // Same Scaffold callback channel used by Picnic Portal.
+                ref.watch(picnicPortalDrawerOpenProvider);
+                return Scaffold(
+                  key: scaffold,
+                  onDrawerChanged: ref
+                      .read(picnicPortalDrawerOpenProvider.notifier)
+                      .setOpen,
+                  drawer: const Drawer(
+                    width: double.infinity,
+                    child: Text('Profile'),
+                  ),
+                  body: const PurchaseStarCandy(),
+                );
+              },
+            ),
+          ),
+        ),
+        locale: const Locale('en'),
+        extraOverrides: [
+          picnicBlueCheckEnabledProvider.overrideWithValue(true),
+          serverProductsProvider.overrideWithBuild(
+            (ref, notifier) => [product],
+          ),
+          storeProductsProvider.overrideWithBuild(
+            (ref, notifier) => const <ProductDetails>[],
+          ),
+        ],
+      ),
+    );
+    await tester.pump();
+    await tester.pump(const Duration(seconds: 2));
+    await tester.pump(const Duration(seconds: 3));
+    return (navigator: navigator, scaffold: scaffold);
+  }
+
+  int statusCalls() => backend.calls
+      .where((r) => r.url.path.endsWith('/get_blue_check_status'))
+      .length;
+  Finder blueIncludingCovered() =>
+      find.byKey(const Key('purchase-blue-bonus'), skipOffstage: false);
+
+  for (final drawer in [false, true]) {
+    for (final initiallyEligible in [false, true]) {
+      testWidgets(
+        'real store clears covered quote and rechecks on return: drawer=$drawer eligible=$initiallyEligible',
+        (tester) async {
+          backend.status = {
+            ...backend.status as Map,
+            'purchase_eligible': initiallyEligible,
+          };
+          final host = await mountCoveredStore(tester);
+          expect(
+            blueIncludingCovered(),
+            initiallyEligible ? findsOneWidget : findsNothing,
+          );
+          expect(statusCalls(), 1);
+          if (drawer) {
+            host.scaffold.currentState!.openDrawer();
+          } else {
+            unawaited(
+              host.navigator.currentState!.push(
+                MaterialPageRoute<void>(
+                  builder: (_) => const Scaffold(body: Text('Profile')),
+                ),
+              ),
+            );
+          }
+          await tester.pumpAndSettle();
+          expect(blueIncludingCovered(), findsNothing);
+          backend.status = {
+            ...backend.status as Map,
+            'purchase_eligible': !initiallyEligible,
+          };
+          if (drawer) {
+            host.scaffold.currentState!.closeDrawer();
+          } else {
+            host.navigator.currentState!.pop();
+          }
+          await tester.pumpAndSettle();
+          expect(
+            statusCalls(),
+            2,
+            reason: 'one fresh pair on return, no per-card calls',
+          );
+          expect(
+            blueIncludingCovered(),
+            initiallyEligible ? findsNothing : findsOneWidget,
+          );
+          await tester.pumpWidget(const SizedBox());
+        },
+      );
+    }
+  }
+
+  testWidgets(
+    'resume and drawer close cannot reactivate a PageRoute-covered store',
+    (tester) async {
+      final host = await mountCoveredStore(tester);
+      host.scaffold.currentState!.openDrawer();
+      await tester.pumpAndSettle();
+      unawaited(
+        host.navigator.currentState!.push(
+          MaterialPageRoute<void>(
+            builder: (_) => const Scaffold(body: Text('Another page')),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.paused);
+      await tester.pump();
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+      host.scaffold.currentState!.closeDrawer();
+      await tester.pumpAndSettle();
+      expect(statusCalls(), 1);
+      expect(blueIncludingCovered(), findsNothing);
+      host.navigator.currentState!.pop();
+      await tester.pumpAndSettle();
+      expect(statusCalls(), 2);
+      expect(blueIncludingCovered(), findsOneWidget);
+      await tester.pumpWidget(const SizedBox());
+    },
+  );
+
+  testWidgets(
+    'PopupRoute does not stop a fresh pair reaching the mounted store',
+    (tester) async {
+      backend.gate = Completer<http.Response>();
+      final host = await mountCoveredStore(tester);
+      unawaited(
+        showDialog<void>(
+          context: host.scaffold.currentContext!,
+          builder: (_) => const AlertDialog(content: Text('Confirm purchase')),
+        ),
+      );
+      await tester.pumpAndSettle();
+      backend.gate!.complete(backend.response(previewResponse()));
+      await tester.pumpAndSettle();
+      expect(statusCalls(), 1);
+      expect(blueIncludingCovered(), findsOneWidget);
+      host.navigator.currentState!.pop();
+      await tester.pumpAndSettle();
+      expect(statusCalls(), 1);
+      await tester.pumpWidget(const SizedBox());
+    },
+  );
 
   test('a later quantity request wins over delayed earlier response', () async {
     backend.gate = Completer<http.Response>();

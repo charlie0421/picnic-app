@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:picnic_lib/data/models/wallet/wallet_summary.dart';
@@ -36,34 +38,16 @@ abstract interface class WalletSummaryRefresher {
 /// The production refresher: it re-reads through the [ProviderContainer],
 /// captured while the store was still mounted.
 final class ContainerWalletSummaryRefresher implements WalletSummaryRefresher {
-  ContainerWalletSummaryRefresher.of(
-    BuildContext context, {
-    bool refreshPurchaseHistory = false,
-  }) : this.forContainer(
-         ProviderScope.containerOf(context, listen: false),
-         refreshPurchaseHistory: refreshPurchaseHistory,
-       );
+  ContainerWalletSummaryRefresher.of(BuildContext context)
+    : this.forContainer(ProviderScope.containerOf(context, listen: false));
 
-  ContainerWalletSummaryRefresher.forContainer(
-    this._container, {
-    bool refreshPurchaseHistory = false,
-  }) : _historyOwner =
-           refreshPurchaseHistory &&
-               _container.read(picnicBlueCheckEnabledProvider)
-           ? _container.read(walletSummaryProvider.notifier).captureOwner()
-           : null;
+  const ContainerWalletSummaryRefresher.forContainer(this._container);
 
   final ProviderContainer _container;
-  final WalletWriteToken? _historyOwner;
 
   @override
-  Future<void> refresh() {
-    final wallet = _container.read(walletSummaryProvider.notifier);
-    final owner = _historyOwner;
-    return owner == null
-        ? wallet.refresh()
-        : wallet.refreshAfterPurchase(owner: owner);
-  }
+  Future<void> refresh() =>
+      _container.read(walletSummaryProvider.notifier).refresh();
 }
 
 /// The production applier: it writes through the [ProviderContainer], captured
@@ -89,28 +73,89 @@ final class ContainerWalletSummaryRefresher implements WalletSummaryRefresher {
 final class ContainerWalletSummaryApplier implements WalletSummaryApplier {
   /// Captures the container behind [context]. Call this while the widget that
   /// owns [context] is mounted - `initState` is the natural place.
-  ContainerWalletSummaryApplier.of(
-    BuildContext context, {
-    bool refreshPurchaseHistory = false,
-  }) : this.forContainer(
-         ProviderScope.containerOf(context, listen: false),
-         refreshPurchaseHistory: refreshPurchaseHistory,
-       );
+  ContainerWalletSummaryApplier.of(BuildContext context)
+    : this.forContainer(ProviderScope.containerOf(context, listen: false));
 
-  ContainerWalletSummaryApplier.forContainer(
-    this._container, {
-    bool refreshPurchaseHistory = false,
-  }) : _owner = _container.read(walletSummaryProvider.notifier).captureOwner(),
-       _refreshHistory =
-           refreshPurchaseHistory &&
-           _container.read(picnicBlueCheckEnabledProvider);
+  ContainerWalletSummaryApplier.forContainer(this._container)
+    : _owner = _container.read(walletSummaryProvider.notifier).captureOwner();
 
   final ProviderContainer _container;
   final WalletWriteToken _owner;
-  final bool _refreshHistory;
 
   @override
   void call(WalletSummaryModel wallet) => _container
       .read(walletSummaryProvider.notifier)
-      .setSummary(wallet, owner: _owner, refreshHistory: _refreshHistory);
+      .setSummary(wallet, owner: _owner);
+}
+
+/// Captured once before handleOptimizedPurchase, separately for each receipt.
+/// The existing wallet adapters retain their original owner and behavior;
+/// history uses the authenticated owner at this settlement's start instead.
+final class PurchaseSettlementWallet {
+  PurchaseSettlementWallet._(this.applier, this.refresher);
+
+  factory PurchaseSettlementWallet.capture({
+    required ProviderContainer container,
+    required WalletSummaryApplier applyWalletSummary,
+    required WalletSummaryRefresher refreshWalletSummary,
+  }) {
+    if (!container.read(picnicBlueCheckEnabledProvider)) {
+      return PurchaseSettlementWallet._(
+        applyWalletSummary,
+        refreshWalletSummary,
+      );
+    }
+    final history = _PurchaseHistory(
+      container,
+      container.read(walletSummaryProvider.notifier).captureOwner(),
+    );
+    return PurchaseSettlementWallet._(
+      _PurchaseHistoryApplier(applyWalletSummary, history),
+      _PurchaseHistoryRefresher(refreshWalletSummary, history),
+    );
+  }
+
+  final WalletSummaryApplier applier;
+  final WalletSummaryRefresher refresher;
+}
+
+final class _PurchaseHistory {
+  _PurchaseHistory(this.container, this.owner);
+  final ProviderContainer container;
+  final WalletWriteToken owner;
+
+  Future<void> refresh() => container
+      .read(walletSummaryProvider.notifier)
+      .refreshPurchaseHistory(owner: owner);
+}
+
+final class _PurchaseHistoryApplier implements WalletSummaryApplier {
+  _PurchaseHistoryApplier(this.delegate, this.history);
+  final WalletSummaryApplier delegate;
+  final _PurchaseHistory history;
+
+  @override
+  void call(WalletSummaryModel wallet) {
+    try {
+      delegate(wallet);
+    } finally {
+      unawaited(history.refresh());
+    }
+  }
+}
+
+final class _PurchaseHistoryRefresher implements WalletSummaryRefresher {
+  _PurchaseHistoryRefresher(this.delegate, this.history);
+  final WalletSummaryRefresher delegate;
+  final _PurchaseHistory history;
+
+  @override
+  Future<void> refresh() async {
+    try {
+      await delegate.refresh();
+    } finally {
+      // A summary timeout or cached value cannot undo the verified receipt.
+      await history.refresh();
+    }
+  }
 }

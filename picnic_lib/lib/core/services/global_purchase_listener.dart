@@ -185,16 +185,10 @@ class GlobalPurchaseListener {
   }) : _presenter = presenter {
     _applyWalletSummary =
         applyWalletSummary ??
-        ContainerWalletSummaryApplier.forContainer(
-          container,
-          refreshPurchaseHistory: true,
-        );
+        ContainerWalletSummaryApplier.forContainer(container);
     _refreshWalletSummary =
         refreshWalletSummary ??
-        ContainerWalletSummaryRefresher.forContainer(
-          container,
-          refreshPurchaseHistory: true,
-        );
+        ContainerWalletSummaryRefresher.forContainer(container);
     purchaseService = (purchaseServiceFactory ?? _buildPurchaseService)(
       container,
       handlePurchaseUpdates,
@@ -490,6 +484,11 @@ class GlobalPurchaseListener {
   ///
   /// Returns whether the server confirmed the settlement.
   Future<bool> settleHeadless(PurchaseDetails details) async {
+    final settlementWallet = PurchaseSettlementWallet.capture(
+      container: container,
+      applyWalletSummary: _applyWalletSummary,
+      refreshWalletSummary: _refreshWalletSummary,
+    );
     var confirmed = false;
     logger.i(
       '[GlobalPurchaseListener] 무화면 정산 시작: ${details.productID} '
@@ -502,7 +501,7 @@ class GlobalPurchaseListener {
         confirmed = true;
         // 지갑은 화면 유무와 무관하게 반영한다 - 영수증이 검증된 순간 지급은
         // 서버에서 끝났고, 여기서 건너뛰면 잔액이 결제 전 값에 머문다.
-        _applyWalletSummary(result.wallet);
+        settlementWallet.applier(result.wallet);
         if (_presenter.canPresent) {
           await _presenter.presentSettlement(result);
         } else {
@@ -528,7 +527,7 @@ class GlobalPurchaseListener {
         // 읽는다 (스토어의 settleServerConfirmed 와 같은 이유).
         confirmed = true;
         try {
-          await _refreshWalletSummary.refresh();
+          await settlementWallet.refresher.refresh();
         } catch (e, s) {
           logger.w(
             '[GlobalPurchaseListener] 기정산 중복 후 지갑 재조회 실패: $e',

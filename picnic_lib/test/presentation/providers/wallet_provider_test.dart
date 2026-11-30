@@ -39,6 +39,17 @@ class _FakeWalletRepository extends WalletRepository {
   }
 }
 
+class _HistorySummaryRepository extends _FakeWalletRepository {
+  _HistorySummaryRepository()
+    : super(summaries: [], pages: {null: _page([], null)});
+  Future<WalletSummaryModel> Function()? summary;
+  @override
+  Future<WalletSummaryModel> getSummary() {
+    summaryCalls++;
+    return summary?.call() ?? Future.value(_summary(10));
+  }
+}
+
 /// Repository whose cursor-page responses only resolve when the test says so,
 /// so a `loadNext()` response can be landed at a chosen moment.
 class _ControlledWalletRepository extends WalletRepository {
@@ -504,6 +515,107 @@ CurrencyHistoryPageModel _page(
 );
 
 void main() {
+  for (final failure in ['error', 'timeout', 'same-owner-token']) {
+    test(
+      'confirmed duplicate refreshes both histories despite summary $failure',
+      () async {
+        final repository = _HistorySummaryRepository();
+        final gateway = _AsyncAuthGateway('owner-a');
+        final container = ProviderContainer(
+          overrides: [
+            walletRepositoryProvider.overrideWithValue(repository),
+            walletAuthGatewayProvider.overrideWithValue(gateway),
+            picnicBlueCheckEnabledProvider.overrideWithValue(true),
+          ],
+        );
+        addTearDown(container.dispose);
+        addTearDown(gateway.close);
+        final star = currencyHistoryProvider(WalletCurrency.starCandy);
+        final bonus = currencyHistoryProvider(WalletCurrency.bonusStarCandy);
+        container.listen(star, (_, _) {});
+        container.listen(bonus, (_, _) {});
+        container.listen(walletSummaryProvider, (_, _) {});
+        await container.read(walletSummaryProvider.future);
+        await container.read(star.future);
+        await container.read(bonus.future);
+        final bound = PurchaseSettlementWallet.capture(
+          container: container,
+          applyWalletSummary: ContainerWalletSummaryApplier.forContainer(
+            container,
+          ),
+          refreshWalletSummary: ContainerWalletSummaryRefresher.forContainer(
+            container,
+          ),
+        );
+        final held = Completer<WalletSummaryModel>();
+        repository.summary = failure == 'same-owner-token'
+            ? () => held.future
+            : () => Future.error(
+                failure == 'timeout'
+                    ? TimeoutException('summary')
+                    : StateError('summary'),
+              );
+        final readsBefore = repository.cursors.length;
+        final pending = bound.refresher.refresh();
+        if (failure == 'same-owner-token') {
+          gateway.refreshToken('owner-a');
+          held.complete(_summary(50));
+        }
+        await pending;
+        await container.read(star.future);
+        await container.read(bonus.future);
+        expect(repository.cursors.length, readsBefore + 2);
+        expect(
+          container.read(walletSummaryProvider).value!.cotton,
+          BigInt.from(10),
+          reason: 'existing cached wallet semantics are unchanged',
+        );
+      },
+    );
+  }
+
+  for (final nullOwner in [false, true]) {
+    test(
+      'confirmed duplicate never refreshes history for ${nullOwner ? 'null' : 'stale'} settlement owner',
+      () async {
+        final repository = _HistorySummaryRepository();
+        final gateway = _AsyncAuthGateway(nullOwner ? null : 'owner-a');
+        final container = ProviderContainer(
+          overrides: [
+            walletRepositoryProvider.overrideWithValue(repository),
+            walletAuthGatewayProvider.overrideWithValue(gateway),
+            picnicBlueCheckEnabledProvider.overrideWithValue(true),
+          ],
+        );
+        addTearDown(container.dispose);
+        addTearDown(gateway.close);
+        container.listen(walletSummaryProvider, (_, _) {});
+        final bound = PurchaseSettlementWallet.capture(
+          container: container,
+          applyWalletSummary: ContainerWalletSummaryApplier.forContainer(
+            container,
+          ),
+          refreshWalletSummary: ContainerWalletSummaryRefresher.forContainer(
+            container,
+          ),
+        );
+        gateway.change('owner-b');
+        await _flush();
+        await container.read(walletSummaryProvider.future);
+        final star = currencyHistoryProvider(WalletCurrency.starCandy);
+        final bonus = currencyHistoryProvider(WalletCurrency.bonusStarCandy);
+        container.listen(star, (_, _) {});
+        container.listen(bonus, (_, _) {});
+        await container.read(star.future);
+        await container.read(bonus.future);
+        final readsBefore = repository.cursors.length;
+        await bound.refresher.refresh();
+        await _flush();
+        expect(repository.cursors.length, readsBefore);
+      },
+    );
+  }
+
   test(
     'confirmed owned purchase re-reads public history without synthesizing Blue',
     () async {
@@ -526,10 +638,15 @@ void main() {
       container.listen(walletSummaryProvider, (_, _) {});
       await container.read(walletSummaryProvider.future);
       await container.read(history.future);
-      final apply = ContainerWalletSummaryApplier.forContainer(
-        container,
-        refreshPurchaseHistory: true,
-      );
+      final apply = PurchaseSettlementWallet.capture(
+        container: container,
+        applyWalletSummary: ContainerWalletSummaryApplier.forContainer(
+          container,
+        ),
+        refreshWalletSummary: ContainerWalletSummaryRefresher.forContainer(
+          container,
+        ),
+      ).applier;
       repository.pages[null] = _page([
         _item('blue-award').copyWith(
           currency: WalletCurrency.bonusStarCandy,
@@ -596,10 +713,13 @@ void main() {
           initialReads,
           reason: 'ad/vote adapter is unchanged',
         );
-        final confirmed = ContainerWalletSummaryRefresher.forContainer(
-          container,
-          refreshPurchaseHistory: true,
-        );
+        final confirmed = PurchaseSettlementWallet.capture(
+          container: container,
+          applyWalletSummary: ContainerWalletSummaryApplier.forContainer(
+            container,
+          ),
+          refreshWalletSummary: generic,
+        ).refresher;
         await confirmed.refresh();
         await container.read(bonus.future);
         await container.read(cotton.future);

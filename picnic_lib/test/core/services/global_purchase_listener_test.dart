@@ -14,6 +14,13 @@ import 'package:picnic_lib/core/services/receipt_verification_service.dart';
 import 'package:picnic_lib/core/services/unfinished_purchase_source.dart';
 import 'package:picnic_lib/data/models/purchase/purchase_settlement_result.dart';
 import 'package:picnic_lib/data/models/wallet/wallet_summary.dart';
+import 'package:picnic_lib/data/models/wallet/currency_history.dart';
+import 'package:picnic_lib/data/models/wallet/wallet_amount.dart';
+import 'package:picnic_lib/data/repositories/wallet_repository.dart';
+import 'package:picnic_lib/presentation/providers/wallet_provider.dart';
+import 'package:picnic_lib/presentation/providers/blue_check_provider.dart';
+import 'package:picnic_lib/presentation/providers/product_provider.dart';
+import 'package:supabase_flutter/supabase_flutter.dart';
 import 'package:picnic_lib/presentation/widgets/vote/store/purchase/analytics_service.dart';
 import 'package:picnic_lib/services/duplicate_prevention_service.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -29,6 +36,100 @@ void main() {
   });
 
   tearDown(tearDownMockSupabase);
+
+  for (final duplicate in [false, true]) {
+    test(
+      'headless ${duplicate ? 'duplicate' : 'grant'} history belongs to settlement start, not signed-out listener construction',
+      () async {
+        final gateway = _HistoryAuth();
+        final repository = _HistoryRepository();
+        final container = ProviderContainer(
+          overrides: [
+            walletAuthGatewayProvider.overrideWithValue(gateway),
+            walletRepositoryProvider.overrideWithValue(repository),
+            picnicBlueCheckEnabledProvider.overrideWithValue(true),
+            storeProductsProvider.overrideWithBuild(
+              (ref, notifier) => <ProductDetails>[],
+            ),
+          ],
+        );
+        addTearDown(container.dispose);
+        addTearDown(gateway.close);
+        final plugin = _FakePlugin();
+        final verification = _FakeVerification()..duplicate = duplicate;
+        // This process-lifetime listener predates the first authenticated owner.
+        final listener = GlobalPurchaseListener(
+          container: container,
+          purchaseServiceFactory: (c, onUpdate) => PurchaseService(
+            container: c,
+            inAppPurchaseService: plugin,
+            receiptVerificationService: verification,
+            analyticsService: AnalyticsService(),
+            duplicatePreventionService: DuplicatePreventionService.forContainer(
+              c,
+            ),
+            onPurchaseUpdate: onUpdate,
+            sweepOnStart: false,
+          ),
+        );
+        addTearDown(listener.dispose);
+        gateway.signIn('test-user-id');
+        container.listen(walletSummaryProvider, (_, _) {});
+        await container.read(walletSummaryProvider.future);
+        final star = currencyHistoryProvider(WalletCurrency.starCandy);
+        final bonus = currencyHistoryProvider(WalletCurrency.bonusStarCandy);
+        container.listen(star, (_, _) {});
+        container.listen(bonus, (_, _) {});
+        await container.read(star.future);
+        await container.read(bonus.future);
+        final reads = Map.of(repository.historyReads);
+        expect(await listener.settleHeadless(_unfinishedPurchase()), isTrue);
+        await container.read(star.future);
+        await container.read(bonus.future);
+        for (final currency in [
+          WalletCurrency.starCandy,
+          WalletCurrency.bonusStarCandy,
+        ]) {
+          expect(repository.historyReads[currency], reads[currency]! + 1);
+        }
+        expect(
+          plugin.finalized,
+          1,
+          reason: 'original confirmed receipt completion remains intact',
+        );
+
+        verification.hold = Completer<void>();
+        verification.entered = Completer<void>();
+        final held = listener.settleHeadless(
+          PurchaseDetails(
+            purchaseID: 'held-second-receipt',
+            productID: 'STAR200',
+            verificationData: PurchaseVerificationData(
+              localVerificationData: 'held-local',
+              serverVerificationData: 'held-server',
+              source: 'test',
+            ),
+            transactionDate: DateTime.now().millisecondsSinceEpoch.toString(),
+            status: PurchaseStatus.purchased,
+          ),
+        );
+        await verification.entered!.future;
+        gateway.signIn('owner-b');
+        await container.read(walletSummaryProvider.future);
+        await container.read(star.future);
+        await container.read(bonus.future);
+        final switchedReads = Map.of(repository.historyReads);
+        verification.hold!.complete();
+        expect(await held, isTrue);
+        await Future<void>.delayed(Duration.zero);
+        expect(
+          repository.historyReads,
+          switchedReads,
+          reason: 'A settlement must not refresh B history',
+        );
+      },
+    );
+  }
 
   /// [PurchaseSurfaceRegistration]과 그 [GlobalPurchaseListener]를 함께
   /// 만든다. `source`는 스캔 결과를, `plugin`은 finalize/complete 호출을
@@ -699,6 +800,9 @@ class _FakePlugin extends Mock implements InAppPurchaseService {
 
 class _FakeVerification extends ReceiptVerificationService {
   int verifications = 0;
+  bool duplicate = false;
+  Completer<void>? hold;
+  Completer<void>? entered;
 
   @override
   Future<String> getEnvironment() async => 'sandbox';
@@ -710,7 +814,17 @@ class _FakeVerification extends ReceiptVerificationService {
     String userId,
     String environment, {
     String? clientObservedCurrency,
-  }) async => _verifiedResult();
+  }) async {
+    entered?.complete();
+    await hold?.future;
+    if (duplicate) {
+      throw ReusedPurchaseException(
+        message: 'confirmed duplicate',
+        grantConfirmed: true,
+      );
+    }
+    return _verifiedResult();
+  }
 
   PurchaseSettlementResultModel _verifiedResult() {
     verifications++;
@@ -730,6 +844,58 @@ class _FakeVerification extends ReceiptVerificationService {
         cottonNextExpiresAt: null,
         snapshotAt: DateTime.utc(2026, 7),
       ),
+    );
+  }
+}
+
+class _HistorySession extends Fake implements Session {
+  _HistorySession(this.id);
+  final String id;
+  @override
+  User get user => User(
+    id: id,
+    appMetadata: {},
+    userMetadata: {},
+    aud: 'authenticated',
+    createdAt: '2026-11-01T00:00:00Z',
+  );
+}
+
+class _HistoryAuth implements WalletAuthGateway {
+  final _events = StreamController<AuthState>.broadcast(sync: true);
+  Session? _session;
+  @override
+  bool get isEnabled => true;
+  @override
+  Session? get currentSession => _session;
+  @override
+  Stream<AuthState> get authStateChanges => _events.stream;
+  void signIn(String id) {
+    _session = _HistorySession(id);
+    _events.add(AuthState(AuthChangeEvent.signedIn, _session));
+  }
+
+  Future<void> close() => _events.close();
+}
+
+class _NoClient extends Fake implements SupabaseClient {}
+
+class _HistoryRepository extends WalletRepository {
+  _HistoryRepository() : super(_NoClient());
+  final historyReads = <WalletCurrency, int>{};
+  @override
+  Future<WalletSummaryModel> getSummary() async => WalletRepository.signedOut();
+  @override
+  Future<CurrencyHistoryPageModel> getHistory({
+    required WalletCurrency currency,
+    String? cursor,
+    int limit = 20,
+  }) async {
+    historyReads.update(currency, (n) => n + 1, ifAbsent: () => 1);
+    return CurrencyHistoryPageModel(
+      items: [],
+      totalCount: BigInt.zero,
+      snapshotAt: DateTime.utc(2026),
     );
   }
 }
