@@ -594,7 +594,10 @@ void main() {
         environment: 'e',
         receiptFormat: 'f',
       );
-      expect(body['parser_capabilities'], <String>['purchase_revenue_v1']);
+      expect(body['parser_capabilities'], <String>[
+        'purchase_revenue_v1',
+        'purchase_blue_credit_v1',
+      ]);
       expect(body.containsKey('client_observed_currency'), isFalse);
     });
 
@@ -671,7 +674,10 @@ void main() {
         clientTraceId: 'c',
         clientObservedCurrency: 'KRW',
       );
-      expect(body['parser_capabilities'], <String>['purchase_revenue_v1']);
+      expect(body['parser_capabilities'], <String>[
+        'purchase_revenue_v1',
+        'purchase_blue_credit_v1',
+      ]);
       // Google 은 provider 응답에 통화 필드가 없다. 이 값이 서버의 마지막
       // 폴백이라 Android 경로에서 특히 중요하다.
       expect(body['client_observed_currency'], 'KRW');

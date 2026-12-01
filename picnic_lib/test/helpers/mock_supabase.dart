@@ -207,14 +207,16 @@ void _setupClient(Map<String, dynamic> tableResponses, {
       final acceptHeader = request.headers['Accept'] ?? request.headers['accept'] ?? '';
       final isSingle = acceptHeader.contains('vnd.pgrst.object');
 
+      // 서버는 요청이 도착한 때의 값으로 답한다. 지연 전에 정한다.
+      final raw =
+          rawTableBodies['${request.method}:$tableName'] ??
+          rawTableBodies[tableName];
+
       final delay = tableResponseDelays[tableName];
       if (delay != null) {
         await Future<void>.delayed(delay);
       }
 
-      final raw =
-          rawTableBodies['${request.method}:$tableName'] ??
-          rawTableBodies[tableName];
       if (raw != null) {
         return http.Response(
           raw,

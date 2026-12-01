@@ -9,6 +9,92 @@ class AppLocalizationsId extends AppLocalizations {
   AppLocalizationsId([String locale = 'id']) : super(locale);
 
   @override
+  String get blue_check_title => 'Blue Check';
+
+  @override
+  String get blue_check_verified => 'Nomor telepon terverifikasi';
+
+  @override
+  String get blue_check_benefit_setup =>
+      'Lengkapi informasi profil untuk manfaat. Lencana verifikasi dan kelayakan manfaat dinilai secara terpisah.';
+
+  @override
+  String get blue_check_privacy =>
+      'Nomor telepon digunakan untuk mengirim SMS verifikasi dan mencegah penyalahgunaan.';
+
+  @override
+  String get blue_check_region => 'Negara / wilayah';
+
+  @override
+  String get blue_check_phone => 'Nomor telepon';
+
+  @override
+  String get blue_check_code => 'Kode verifikasi (4–10 digit)';
+
+  @override
+  String get blue_check_send => 'Kirim kode';
+
+  @override
+  String get blue_check_confirm => 'Verifikasi kode';
+
+  @override
+  String get blue_check_resend => 'Kirim ulang kode';
+
+  @override
+  String get blue_check_restart => 'Mulai ulang / ganti nomor';
+
+  @override
+  String get blue_check_save => 'Simpan informasi profil';
+
+  @override
+  String blue_check_expires(int seconds) {
+    return 'Kode kedaluwarsa dalam $seconds detik';
+  }
+
+  @override
+  String blue_check_wait(int seconds) {
+    return 'Dapat mulai ulang atau kirim ulang dalam $seconds detik';
+  }
+
+  @override
+  String get blue_check_error_input => 'Periksa isian Anda lalu coba lagi.';
+
+  @override
+  String get blue_check_error_region =>
+      'Pilih negara atau wilayah yang didukung.';
+
+  @override
+  String get blue_check_error_network =>
+      'Jaringan tidak dapat diverifikasi. Periksa koneksi lalu coba lagi.';
+
+  @override
+  String get blue_check_error_disabled =>
+      'Verifikasi telepon belum tersedia. Coba lagi nanti.';
+
+  @override
+  String get blue_check_error_conflict =>
+      'Permintaan bertentangan dengan permintaan sebelumnya. Mulai ulang setelah waktu tunggu.';
+
+  @override
+  String get blue_check_error_pending =>
+      'Permintaan SMS sedang diproses. Coba lagi untuk memeriksa permintaan yang sama.';
+
+  @override
+  String get blue_check_error_expired =>
+      'Kode telah kedaluwarsa. Mulai ulang untuk meminta kode baru.';
+
+  @override
+  String get blue_check_error_code => 'Kode salah. Periksa SMS lalu coba lagi.';
+
+  @override
+  String get blue_check_error_limited =>
+      'Terlalu banyak percobaan. Tunggu sebelum mencoba lagi.';
+
+  @override
+  String get blue_check_error_unavailable =>
+      'Hasil belum dapat dikonfirmasi. Coba lagi permintaan yang sama atau mulai ulang setelah waktu tunggu.';
+
+  @override
   String get achieve => 'Tercapai';
 
   @override
@@ -2117,4 +2203,10 @@ class AppLocalizationsId extends AppLocalizations {
 
   @override
   String get profile_photo_change => 'Ubah foto profil';
+
+  @override
+  String get purchase_reward_blue_estimate => 'Bonus Blue (perkiraan)';
+
+  @override
+  String get wallet_blue_purchase_bonus => 'Bonus pembelian Blue';
 }

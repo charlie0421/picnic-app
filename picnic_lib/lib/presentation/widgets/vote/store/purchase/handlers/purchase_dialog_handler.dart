@@ -14,6 +14,7 @@ import 'package:picnic_lib/data/models/wallet/wallet_summary.dart';
 import 'package:picnic_lib/presentation/dialogs/candy_reward_receipt_dialog.dart';
 import 'package:picnic_lib/presentation/widgets/vote/store/purchase/purchase_campaign_attempt.dart';
 import 'package:picnic_lib/presentation/widgets/vote/store/purchase/purchase_confirm_dialog.dart';
+import 'package:picnic_lib/presentation/widgets/vote/store/purchase/blue_purchase_preview.dart';
 
 // The confirmation moved to its own widget so it can be pumped - and its
 // numbers asserted - without constructing a PurchaseService. These pure
@@ -145,6 +146,7 @@ class PurchaseDialogHandler implements PurchaseReceiptDialogs {
     required List<ProductDetails> storeProducts,
     required ResolvedPaymentBadgePromotion? displayedPromotion,
     WalletSummaryModel? currentWallet,
+    BluePurchasePreviewController? bluePreview,
   }) async {
     return await showDialog<bool>(
       context: _context,
@@ -154,6 +156,7 @@ class PurchaseDialogHandler implements PurchaseReceiptDialogs {
         storeProducts: storeProducts,
         displayedPromotion: displayedPromotion,
         currentWallet: currentWallet,
+        bluePreview: bluePreview,
       ),
     );
   }

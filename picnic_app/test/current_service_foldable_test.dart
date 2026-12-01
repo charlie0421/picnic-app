@@ -1,5 +1,9 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:picnic_app/presentation/screens/portal.dart';
+import 'package:picnic_lib/presentation/common/scaffold_key.dart';
+import 'package:picnic_lib/presentation/widgets/vote/store/purchase/store_visibility.dart';
 import 'package:picnic_lib/presentation/common/avatar_container.dart';
 import 'package:picnic_lib/presentation/pages/my_page/my_page.dart';
 import 'package:picnic_lib/presentation/pages/vote/store_page.dart';
@@ -37,6 +41,25 @@ void main() {
   tearDown(() {
     expectNoServiceMutation();
     tearDownMockSupabase();
+  });
+
+  testWidgets('Portal drawer publishes store coverage and clears it on close', (tester) async {
+    await setupMockSupabaseWithAuth(serviceFixtures(), userId: 'test-user-id');
+    await pumpWidgetAndIgnoreErrors(tester, currentServiceTestApp());
+    await serviceFrames(tester);
+    await tester.tap(serviceMenu(3));
+    await serviceFrames(tester);
+    final container = ProviderScope.containerOf(tester.element(find.byType(Portal)), listen: false);
+    expect(find.byType(PurchaseStarCandy), findsOneWidget);
+    expect(container.read(picnicPortalDrawerOpenProvider), isFalse);
+    await tester.tap(find.byType(ProfileImageContainer).first);
+    await serviceFrames(tester);
+    expect(container.read(picnicPortalDrawerOpenProvider), isTrue);
+    scaffoldKey.currentState!.closeDrawer();
+    await serviceFrames(tester);
+    expect(container.read(picnicPortalDrawerOpenProvider), isFalse);
+    await tester.pumpWidget(const SizedBox());
+    await serviceFrames(tester, 30);
   });
 
   test('mutation guard rejects current vote and purchase function paths', () {

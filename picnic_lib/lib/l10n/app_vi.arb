@@ -1,4 +1,28 @@
 {
+  "blue_check_title": "Blue Check",
+  "blue_check_verified": "Đã xác minh số điện thoại",
+  "blue_check_benefit_setup": "Bổ sung thông tin hồ sơ còn thiếu để nhận quyền lợi. Huy hiệu xác minh và điều kiện nhận quyền lợi được xét riêng.",
+  "blue_check_privacy": "Chúng tôi dùng số điện thoại để gửi SMS xác minh và ngăn chặn lạm dụng.",
+  "blue_check_region": "Quốc gia / khu vực",
+  "blue_check_phone": "Số điện thoại",
+  "blue_check_code": "Mã xác minh (4–10 chữ số)",
+  "blue_check_send": "Gửi mã",
+  "blue_check_confirm": "Xác minh mã",
+  "blue_check_resend": "Gửi lại mã",
+  "blue_check_restart": "Bắt đầu lại / đổi số",
+  "blue_check_save": "Lưu thông tin hồ sơ",
+  "blue_check_expires": "Mã hết hạn sau {seconds} giây",
+  "blue_check_wait": "Có thể bắt đầu lại hoặc gửi lại sau {seconds} giây",
+  "blue_check_error_input": "Kiểm tra thông tin đã nhập rồi thử lại.",
+  "blue_check_error_region": "Chọn quốc gia hoặc khu vực được hỗ trợ.",
+  "blue_check_error_network": "Không thể xác minh mạng. Kiểm tra kết nối rồi thử lại.",
+  "blue_check_error_disabled": "Hiện không thể xác minh số điện thoại. Hãy thử lại sau.",
+  "blue_check_error_conflict": "Yêu cầu xung đột với yêu cầu trước. Hãy bắt đầu lại sau thời gian chờ.",
+  "blue_check_error_pending": "Đang xử lý yêu cầu SMS. Thử lại để kiểm tra cùng yêu cầu.",
+  "blue_check_error_expired": "Mã đã hết hạn. Bắt đầu lại để yêu cầu mã mới.",
+  "blue_check_error_code": "Mã không đúng. Kiểm tra SMS rồi thử lại.",
+  "blue_check_error_limited": "Quá nhiều lần thử. Hãy chờ trước khi thử lại.",
+  "blue_check_error_unavailable": "Không thể xác nhận kết quả. Thử lại cùng yêu cầu hoặc bắt đầu lại sau thời gian chờ.",
   "@@locale": "vi",
   "achieve": "Đã đạt",
   "@achieve": {
@@ -2559,5 +2583,7 @@
   "bonus_expiry_policy_summary": "Phần nhận từ ngày 1–14 hết hạn vào ngày 15 tháng sau; phần nhận từ ngày 15 đến cuối tháng hết hạn lúc 00:00 (KST) ngày 15 của tháng kế tiếp nữa.",
   "expiry_tonight_at_midnight": "Nửa đêm nay",
   "error_ad_device_account_restricted_message": "Quyền truy cập quảng cáo của tài khoản này trên thiết bị này tạm thời bị hạn chế.",
-  "profile_photo_change": "Thay đổi ảnh hồ sơ"
+  "profile_photo_change": "Thay đổi ảnh hồ sơ",
+  "purchase_reward_blue_estimate": "Thưởng Blue (ước tính)",
+  "wallet_blue_purchase_bonus": "Thưởng mua hàng Blue"
 }

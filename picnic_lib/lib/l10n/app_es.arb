@@ -1,4 +1,28 @@
 {
+  "blue_check_title": "Blue Check",
+  "blue_check_verified": "Teléfono verificado",
+  "blue_check_benefit_setup": "Completa los datos del perfil para los beneficios. La insignia de verificación y la elegibilidad se evalúan por separado.",
+  "blue_check_privacy": "Usamos tu número para enviar un SMS de verificación y prevenir abusos.",
+  "blue_check_region": "País / región",
+  "blue_check_phone": "Número de teléfono",
+  "blue_check_code": "Código de verificación (4–10 dígitos)",
+  "blue_check_send": "Enviar código",
+  "blue_check_confirm": "Verificar código",
+  "blue_check_resend": "Reenviar código",
+  "blue_check_restart": "Reiniciar / cambiar número",
+  "blue_check_save": "Guardar datos del perfil",
+  "blue_check_expires": "El código vence en {seconds} s",
+  "blue_check_wait": "Puedes reiniciar o reenviar en {seconds} s",
+  "blue_check_error_input": "Revisa los datos e inténtalo de nuevo.",
+  "blue_check_error_region": "Selecciona un país o región admitidos.",
+  "blue_check_error_network": "No se pudo verificar la red. Revisa tu conexión y vuelve a intentarlo.",
+  "blue_check_error_disabled": "La verificación no está disponible. Inténtalo más tarde.",
+  "blue_check_error_conflict": "Esta solicitud entra en conflicto con otra anterior. Reinicia tras el tiempo de espera.",
+  "blue_check_error_pending": "Se está procesando el SMS. Reintenta para comprobar la misma solicitud.",
+  "blue_check_error_expired": "El código ha caducado. Reinicia para solicitar otro.",
+  "blue_check_error_code": "El código es incorrecto. Revisa el SMS y vuelve a intentarlo.",
+  "blue_check_error_limited": "Demasiados intentos. Espera antes de volver a intentarlo.",
+  "blue_check_error_unavailable": "No pudimos confirmar el resultado. Reintenta la misma solicitud o reinicia tras el tiempo de espera.",
   "@@locale": "es",
   "achieve": "Logro",
   "@achieve": {
@@ -2559,5 +2583,7 @@
   "bonus_expiry_policy_summary": "Lo obtenido del día 1 al 14 vence el día 15 del mes siguiente; lo obtenido del día 15 al fin de mes vence a las 00:00 (KST) del día 15 del mes subsiguiente.",
   "expiry_tonight_at_midnight": "Esta noche a medianoche",
   "error_ad_device_account_restricted_message": "El acceso a anuncios de esta cuenta en este dispositivo está restringido temporalmente.",
-  "profile_photo_change": "Cambiar foto de perfil"
+  "profile_photo_change": "Cambiar foto de perfil",
+  "purchase_reward_blue_estimate": "Bono Blue (estimado)",
+  "wallet_blue_purchase_bonus": "Bono Blue por compra"
 }

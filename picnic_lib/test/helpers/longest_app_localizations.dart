@@ -19,7 +19,7 @@ import 'package:picnic_lib/l10n/app_localizations_ko.dart';
 import 'package:picnic_lib/l10n/app_localizations_vi.dart';
 
 /// FNV-1a 32 of the arb files this was generated from.
-const int longestArbChecksum = 0x76787B52;
+const int longestArbChecksum = 0x60767B2E;
 
 class LongestAppLocalizations extends AppLocalizationsEn {
   LongestAppLocalizations() : super('en');
@@ -30,6 +30,63 @@ class LongestAppLocalizations extends AppLocalizationsEn {
   static final _ja = AppLocalizationsJa();
   static final _ko = AppLocalizationsKo();
   static final _vi = AppLocalizationsVi();
+
+  @override
+  String get blue_check_title => _ja.blue_check_title;
+
+  @override
+  String get blue_check_verified => _id.blue_check_verified;
+
+  @override
+  String get blue_check_benefit_setup => _es.blue_check_benefit_setup;
+
+  @override
+  String get blue_check_privacy => _fil.blue_check_privacy;
+
+  @override
+  String get blue_check_region => _vi.blue_check_region;
+
+  @override
+  String get blue_check_phone => _es.blue_check_phone;
+
+  @override
+  String get blue_check_code => _es.blue_check_code;
+
+  @override
+  String get blue_check_send => _fil.blue_check_send;
+
+  @override
+  String get blue_check_confirm => _fil.blue_check_confirm;
+
+  @override
+  String get blue_check_resend => _fil.blue_check_resend;
+
+  @override
+  String get blue_check_restart => _fil.blue_check_restart;
+
+  @override
+  String get blue_check_error_input => _ja.blue_check_error_input;
+
+  @override
+  String get blue_check_error_region => _ja.blue_check_error_region;
+
+  @override
+  String get blue_check_error_conflict => _es.blue_check_error_conflict;
+
+  @override
+  String get blue_check_error_pending => _id.blue_check_error_pending;
+
+  @override
+  String get blue_check_error_expired => _ja.blue_check_error_expired;
+
+  @override
+  String get blue_check_error_code => _es.blue_check_error_code;
+
+  @override
+  String get blue_check_error_limited => _es.blue_check_error_limited;
+
+  @override
+  String get blue_check_error_unavailable => _id.blue_check_error_unavailable;
 
   @override
   String get ads_available_time => _fil.ads_available_time;
@@ -1659,6 +1716,23 @@ class LongestAppLocalizations extends AppLocalizationsEn {
 
   @override
   String get bonus_expiry_policy_summary => _fil.bonus_expiry_policy_summary;
+
+  @override
+  String get error_ad_device_account_restricted_message => _fil.error_ad_device_account_restricted_message;
+
+  @override
+  String get profile_photo_change => _fil.profile_photo_change;
+
+  @override
+  String get wallet_blue_purchase_bonus => _fil.wallet_blue_purchase_bonus;
+
+  @override
+  String blue_check_expires(int seconds) =>
+      _fil.blue_check_expires(seconds);
+
+  @override
+  String blue_check_wait(int seconds) =>
+      _fil.blue_check_wait(seconds);
 
   @override
   String goonghap_share_message(String artistName) =>

@@ -1,4 +1,28 @@
 {
+  "blue_check_title": "블루체크",
+  "blue_check_verified": "휴대폰 인증 완료",
+  "blue_check_benefit_setup": "혜택을 받으려면 누락된 프로필 정보를 입력해 주세요. 인증 배지와 혜택 대상 여부는 별개입니다.",
+  "blue_check_privacy": "휴대폰 번호는 인증 문자 발송과 부정 이용 방지에 사용합니다.",
+  "blue_check_region": "국가 / 지역",
+  "blue_check_phone": "휴대폰 번호",
+  "blue_check_code": "인증번호 (4~10자리)",
+  "blue_check_send": "인증번호 받기",
+  "blue_check_confirm": "인증하기",
+  "blue_check_resend": "인증번호 다시 받기",
+  "blue_check_restart": "다시 시작 / 번호 변경",
+  "blue_check_save": "프로필 정보 저장",
+  "blue_check_expires": "인증번호 만료까지 {seconds}초",
+  "blue_check_wait": "{seconds}초 후 다시 시작하거나 재발송할 수 있어요",
+  "blue_check_error_input": "입력한 정보를 확인하고 다시 시도해 주세요.",
+  "blue_check_error_region": "지원하는 국가 또는 지역을 선택해 주세요.",
+  "blue_check_error_network": "네트워크를 확인할 수 없어요. 연결을 확인하고 다시 시도해 주세요.",
+  "blue_check_error_disabled": "현재 휴대폰 인증을 사용할 수 없어요. 나중에 다시 시도해 주세요.",
+  "blue_check_error_conflict": "이전 요청과 충돌했어요. 대기 시간이 지나면 다시 시작해 주세요.",
+  "blue_check_error_pending": "문자 발송 요청을 처리 중이에요. 다시 시도하면 같은 요청을 확인해요.",
+  "blue_check_error_expired": "인증번호가 만료됐어요. 다시 시작해 새 번호를 받아 주세요.",
+  "blue_check_error_code": "인증번호가 올바르지 않아요. 문자를 확인하고 다시 입력해 주세요.",
+  "blue_check_error_limited": "시도 횟수가 너무 많아요. 잠시 후 다시 시도해 주세요.",
+  "blue_check_error_unavailable": "결과를 확인하지 못했어요. 같은 요청을 재시도하거나 대기 시간이 지나면 다시 시작해 주세요.",
   "achieve": "성과",
   "@achieve": {
     "description": "Auto-generated metadata for key 'achieve'."
@@ -2701,5 +2725,7 @@
   "expiry_policy_description": "재화별 소멸 기준입니다.",
   "bonus_expiry_policy_summary": "1~14일 적립분은 다음달 15일, 15일~말일 적립분은 다다음달 15일 00:00(KST)에 소멸됩니다.",
   "error_ad_device_account_restricted_message": "이 기기에서 현재 계정의 광고 이용이 일시적으로 제한되었습니다.",
-  "profile_photo_change": "프로필 사진 변경"
+  "profile_photo_change": "프로필 사진 변경",
+  "purchase_reward_blue_estimate": "블루 보너스 (예상)",
+  "wallet_blue_purchase_bonus": "블루 구매 보너스"
 }

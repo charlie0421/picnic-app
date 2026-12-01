@@ -431,6 +431,32 @@ class WalletSummary extends _$WalletSummary {
     }
   }
 
+  /// A verified receipt confirms history independently of a summary read.
+  /// The token belongs to the start of this settlement, not to the listener
+  /// construction or to the moment its delayed response arrives.
+  Future<void> refreshPurchaseHistory({required WalletWriteToken owner}) =>
+      runForPurchaseOwner(owner, _invalidatePurchaseHistory);
+
+  /// Runs a receipt UI action only while its initiating account still owns it.
+  Future<void> runForPurchaseOwner(
+    WalletWriteToken owner,
+    FutureOr<void> Function() action,
+  ) async {
+    if (!ref.mounted || owner.ownerId == null || !_ownsWrite(owner)) return;
+    if (!identical(
+      owner.session,
+      _currentSession(ref.read(walletAuthGatewayProvider)),
+    )) {
+      await Future<void>.delayed(Duration.zero);
+    }
+    if (ref.mounted && _ownsWrite(owner)) await action();
+  }
+
+  void _invalidatePurchaseHistory() {
+    ref.invalidate(currencyHistoryProvider(WalletCurrency.starCandy));
+    ref.invalidate(currencyHistoryProvider(WalletCurrency.bonusStarCandy));
+  }
+
   /// 인증 연동이 없는 환경(테스트 하네스)은 항상 비로그인으로 읽힌다.
   String? _currentOwner(WalletAuthGateway gateway) =>
       gateway.isEnabled ? gateway.currentSession?.user.id : null;

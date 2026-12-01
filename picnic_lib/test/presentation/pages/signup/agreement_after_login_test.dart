@@ -1736,6 +1736,74 @@ void main() {
     });
   }
 
+  for (final MapEntry(key: name, value: open) in dialogs.entries) {
+    appTest('$name: a tap in the turn of a logout does nothing', (app) async {
+      final label = await open(app);
+      await app.settle();
+      final press = app.tester
+          .widget<TextButton>(find.widgetWithText(TextButton, label).last)
+          .onPressed!;
+      final before = List.of(app.routes.stack);
+      // 세션은 지금 지워지지만, 창을 닫는 이벤트는 아직 오지 않았다.
+      unawaited(supabase.auth.signOut(scope: SignOutScope.local));
+      press();
+      expect(app.routes.stack, before);
+      await app.settle();
+    });
+
+    appTest('$name: a tap while another page covers the dialog does nothing', (
+      app,
+    ) async {
+      final label = await open(app);
+      await app.settle();
+      final press = app.tester
+          .widget<TextButton>(find.widgetWithText(TextButton, label).last)
+          .onPressed!;
+      unawaited(app.push('cover'));
+      await app.settle();
+      final before = List.of(app.routes.stack);
+      press();
+      await app.settle();
+
+      expect(app.routes.stack, before);
+      expect(supabase.auth.currentUser?.id, _userId);
+    });
+  }
+
+  appTest('a tap on the terms in the turn of a logout does not go on', (
+    app,
+  ) async {
+    await app.openAgreement(_Entry.myPage);
+    final agree = app.tester
+        .widget<ElevatedButton>(
+          find
+              .widgetWithText(ElevatedButton, app.l.label_button_agreement)
+              .last,
+        )
+        .onPressed!;
+    unawaited(supabase.auth.signOut(scope: SignOutScope.local));
+    agree();
+
+    expect(app.signUpStack.peek(), isA<LoginPage>());
+    await app.settle();
+    expect(app.routes.stack, ['/']);
+  });
+
+  appTest(
+    'a profile request that does not answer offers a retry after 30 seconds',
+    (app) async {
+      tableResponseDelays['user_profiles'] = const Duration(minutes: 5);
+      await app.openLogin(_Entry.myPage);
+      await app.tapGoogle();
+      await app.until(app.profileRequested, 'profile request');
+      await app.tester.pump(const Duration(seconds: 31));
+      await app.until(app.retryShown, 'retry dialog');
+
+      expect(app.agreementVisible, isFalse);
+      await app.tester.pump(const Duration(minutes: 6));
+    },
+  );
+
   appTest(
     'AJ-01: a page opened right after an agreed login is kept',
     agreed: true,

@@ -21,22 +21,65 @@ const _profileColumns =
 @Riverpod(keepAlive: true)
 class UserInfo extends _$UserInfo {
   StreamSubscription? _configSubscription;
+  int _profileGeneration = 0;
 
   @override
   Future<UserProfilesModel?> build() async {
+    final generation = ++_profileGeneration;
+    final SupabaseClient client;
+    try {
+      client = supabase;
+    } on StateError {
+      return null;
+    }
+    var currentUserId = client.auth.currentUser?.id;
+    final authEvents = client.auth.onAuthStateChange.listen(
+      (event) {
+        final next = event.session?.user.id;
+        if (next == currentUserId) return;
+        currentUserId = next;
+        ref.invalidateSelf();
+      },
+      onError: (Object _, StackTrace _) {
+        // A refresh error is not a logout. Only reconcile an actual owner change.
+        final next = client.auth.currentUser?.id;
+        if (next == currentUserId) return;
+        currentUserId = next;
+        ref.invalidateSelf();
+      },
+    );
+    ref.onDispose(() {
+      unawaited(authEvents.cancel());
+      _configSubscription?.cancel();
+    });
     if (!isSupabaseLoggedSafely) {
       logger.i('User is not logged in');
       return null;
     }
 
-    final profile = await getUserProfiles();
-
-    ref.onDispose(() {
-      logger.i('Disposing UserInfo provider');
-      _configSubscription?.cancel();
-    });
-
-    return profile;
+    final owner = _AvatarOwner(client, currentUserId!);
+    final removeOwnerDisposer = ref.onDispose(owner.close);
+    try {
+      final profile = await getUserProfiles();
+      while (true) {
+        if (!await _confirmAvatarOwner(owner) ||
+            !owner.isCurrent ||
+            !ref.mounted ||
+            generation != _profileGeneration) {
+          // Like WalletSummary, a superseded build must publish neither null nor
+          // an old profile. Direct getUserProfiles callers still finish with null.
+          if (ref.mounted && generation == _profileGeneration) {
+            ref.invalidateSelf();
+          }
+          return Completer<UserProfilesModel?>().future;
+        }
+        if (identical(client.auth.currentSession, owner.session)) break;
+      }
+      return profile;
+    } finally {
+      removeOwnerDisposer();
+      owner.close();
+    }
   }
 
   /// 로그인한 [owner] 의 프로필. [getUserProfiles] 와 달리 조회 실패를
@@ -47,27 +90,35 @@ class UserInfo extends _$UserInfo {
   ) async {
     final userId = owner.userId;
     if (userId == null) return (ok: false, profile: null);
+    final client = supabase;
+    final generation = _profileGeneration;
     try {
       // maybeSingle() 은 깨진 본문과 빈 본문도 null 로 만든다. 목록으로 읽어 빈
       // 목록일 때만 "없음"으로 본다.
-      final rows = await supabase
+      final rows = await client
           .from('user_profiles')
           .select(_profileColumns)
-          .eq('id', userId);
+          .eq('id', userId)
+          .timeout(const Duration(seconds: 30));
       if (rows.length > 1 || rows.any((r) => r['id'] != userId)) {
         throw StateError('Unexpected profile rows');
       }
       final profile = rows.isEmpty
           ? null
           : UserProfilesModel.fromJson(rows.single);
-      // 옛 로그인의 늦은 응답이 새 로그인의 프로필을 덮어쓰지 않게 한다.
-      if (profile != null && owner.isCurrent) {
+      // 늦은 응답이 새 로그인이나 더 새로운 빌드의 프로필을 덮어쓰지 않게 한다.
+      // 확인과 대입 사이에 await 가 없다.
+      if (profile != null &&
+          await owner.stillCurrent() &&
+          owner.isCurrent &&
+          ref.mounted &&
+          generation == _profileGeneration) {
         state = AsyncValue.data(profile);
       }
       return (ok: true, profile: profile);
-    } catch (e, s) {
-      logger.e('Error reading the login profile', error: e, stackTrace: s);
-      Sentry.captureException(e, stackTrace: s);
+    } catch (_) {
+      // getUserProfiles 와 같이 오류의 내용(개인정보가 있을 수 있다)을 남기지 않는다.
+      logger.e('Error reading the login profile');
       return (ok: false, profile: null);
     }
   }
@@ -78,19 +129,32 @@ class UserInfo extends _$UserInfo {
       return null;
     }
 
+    final client = supabase;
+    final ownerId = client.auth.currentUser!.id;
+    final owner = _AvatarOwner(client, ownerId);
+    final generation = _profileGeneration;
+    // A direct caller (login/withdrawal) still needs its owned result if the
+    // provider rebuilds for the same account. Bound this subscription by the
+    // request timeout and finally, not by a replaceable provider build.
     try {
       // Legacy profile balances remain for compatibility; new wallet UI must
       // read authoritative balances from walletSummaryProvider.
-      final response = await supabase
+      final response = await client
           .from('user_profiles')
           .select(_profileColumns)
-          .eq('id', supabase.auth.currentUser!.id)
-          .maybeSingle();
+          .eq('id', ownerId)
+          .maybeSingle()
+          .timeout(const Duration(seconds: 30));
 
-      logger.i('User profiles response: $response');
+      while (true) {
+        if (!await _confirmProfileOwner(owner) || !owner.isCurrent) return null;
+        if (identical(client.auth.currentSession, owner.session)) break;
+      }
       if (response != null) {
         final userProfile = UserProfilesModel.fromJson(response);
-        state = AsyncValue.data(userProfile);
+        if (ref.mounted && generation == _profileGeneration) {
+          state = AsyncValue.data(userProfile);
+        }
 
         return userProfile;
       } else {
@@ -98,12 +162,32 @@ class UserInfo extends _$UserInfo {
         return null;
       }
     } catch (e, s) {
-      logger.e('Error getting user profiles', error: e, stackTrace: s);
-      Sentry.captureException(e, stackTrace: s);
-
-      state = AsyncValue.error(e, s);
+      logger.e('Error getting user profiles');
+      if (await _confirmProfileOwner(owner) &&
+          ref.mounted &&
+          owner.isCurrent &&
+          generation == _profileGeneration &&
+          identical(client.auth.currentSession, owner.session)) {
+        state = AsyncValue.error(e, s);
+      }
       return null;
+    } finally {
+      owner.close();
     }
+  }
+
+  Future<bool> _confirmProfileOwner(_AvatarOwner owner) async {
+    while (owner.isCurrent) {
+      final session = owner.client.auth.currentSession;
+      if (identical(session, owner.session)) return true;
+      await Future<void>.delayed(Duration.zero);
+      if (!owner.isCurrent) return false;
+      if (identical(owner.client.auth.currentSession, session)) {
+        owner.session = session;
+        return true;
+      }
+    }
+    return false;
   }
 
   Future<void> updateProfile({
@@ -111,7 +195,7 @@ class UserInfo extends _$UserInfo {
     DateTime? birthDate,
     String? birthTime,
   }) async {
-    logger.i('Updating profile - gender: $gender, birthDate: $birthDate');
+    logger.i('Updating profile');
     try {
       if (!isSupabaseLoggedSafely) {
         logger.w('Cannot update profile: user not logged in');
@@ -134,9 +218,8 @@ class UserInfo extends _$UserInfo {
       await getUserProfiles();
 
       logger.i('Profile updated successfully');
-    } catch (e, s) {
-      logger.e('Error updating profile', error: e, stackTrace: s);
-      Sentry.captureException(e, stackTrace: s);
+    } catch (_) {
+      logger.e('Error updating profile');
       rethrow;
     }
   }

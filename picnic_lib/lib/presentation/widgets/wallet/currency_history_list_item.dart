@@ -1,18 +1,20 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_screenutil/flutter_screenutil.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:picnic_lib/presentation/providers/blue_check_provider.dart';
 import 'package:picnic_lib/core/utils/date.dart';
 import 'package:picnic_lib/data/models/wallet/currency_history.dart';
 import 'package:picnic_lib/data/models/wallet/wallet_amount.dart';
 import 'package:picnic_lib/l10n/app_localizations.dart';
 import 'package:picnic_lib/ui/style.dart';
 
-class CurrencyHistoryListItem extends StatelessWidget {
+class CurrencyHistoryListItem extends ConsumerWidget {
   const CurrencyHistoryListItem({super.key, required this.item});
 
   final CurrencyHistoryItemModel item;
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
     final delta = item.delta;
     // formatWalletAmount groups digits and carries the minus itself, so only
     // the plus has to be added here. Every other wallet surface uses it.
@@ -40,7 +42,10 @@ class CurrencyHistoryListItem extends StatelessWidget {
               runSpacing: 4,
               children: [
                 Text(
-                  _currencyLabel(context),
+                  _currencyLabel(
+                    context,
+                    ref.watch(picnicBlueCheckEnabledProvider),
+                  ),
                   style: getTextStyle(AppTypo.body14B, AppColors.grey900),
                 ),
                 Text(
@@ -72,8 +77,14 @@ class CurrencyHistoryListItem extends StatelessWidget {
     );
   }
 
-  String _currencyLabel(BuildContext context) {
+  String _currencyLabel(BuildContext context, bool picnic) {
     final l10n = AppLocalizations.of(context);
+    if (picnic &&
+        item.currency == WalletCurrency.bonusStarCandy &&
+        item.eventType == 'BLUE_BONUS' &&
+        item.origin == 'blue_purchase_bonus') {
+      return l10n.wallet_blue_purchase_bonus;
+    }
     return switch (item.currency) {
       WalletCurrency.starCandy => l10n.wallet_star_candy,
       WalletCurrency.bonusStarCandy => l10n.wallet_bonus_star_candy,

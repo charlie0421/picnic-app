@@ -1,4 +1,28 @@
 {
+  "blue_check_title": "Blue Check",
+  "blue_check_verified": "ยืนยันหมายเลขโทรศัพท์แล้ว",
+  "blue_check_benefit_setup": "กรอกข้อมูลโปรไฟล์ที่ขาดเพื่อรับสิทธิประโยชน์ เครื่องหมายยืนยันและสิทธิ์รับประโยชน์พิจารณาแยกกัน",
+  "blue_check_privacy": "เราใช้หมายเลขโทรศัพท์เพื่อส่ง SMS ยืนยันและป้องกันการใช้งานในทางที่ผิด",
+  "blue_check_region": "ประเทศ / ภูมิภาค",
+  "blue_check_phone": "หมายเลขโทรศัพท์",
+  "blue_check_code": "รหัสยืนยัน (4–10 หลัก)",
+  "blue_check_send": "ส่งรหัส",
+  "blue_check_confirm": "ยืนยันรหัส",
+  "blue_check_resend": "ส่งรหัสอีกครั้ง",
+  "blue_check_restart": "เริ่มใหม่ / เปลี่ยนหมายเลข",
+  "blue_check_save": "บันทึกข้อมูลโปรไฟล์",
+  "blue_check_expires": "รหัสจะหมดอายุใน {seconds} วินาที",
+  "blue_check_wait": "เริ่มใหม่หรือส่งอีกครั้งได้ใน {seconds} วินาที",
+  "blue_check_error_input": "ตรวจสอบข้อมูลแล้วลองอีกครั้ง",
+  "blue_check_error_region": "เลือกประเทศหรือภูมิภาคที่รองรับ",
+  "blue_check_error_network": "ไม่สามารถยืนยันเครือข่ายได้ ตรวจสอบการเชื่อมต่อแล้วลองอีกครั้ง",
+  "blue_check_error_disabled": "ขณะนี้ไม่สามารถยืนยันหมายเลขได้ โปรดลองภายหลัง",
+  "blue_check_error_conflict": "คำขอนี้ขัดแย้งกับคำขอก่อนหน้า โปรดเริ่มใหม่เมื่อหมดเวลารอ",
+  "blue_check_error_pending": "กำลังดำเนินการคำขอ SMS ลองอีกครั้งเพื่อตรวจสอบคำขอเดิม",
+  "blue_check_error_expired": "รหัสหมดอายุแล้ว เริ่มใหม่เพื่อขอรหัสใหม่",
+  "blue_check_error_code": "รหัสไม่ถูกต้อง ตรวจสอบ SMS แล้วลองอีกครั้ง",
+  "blue_check_error_limited": "ลองหลายครั้งเกินไป โปรดรอก่อนลองอีกครั้ง",
+  "blue_check_error_unavailable": "ไม่สามารถยืนยันผลได้ ลองคำขอเดิมอีกครั้งหรือเริ่มใหม่เมื่อหมดเวลารอ",
   "@@locale": "th",
   "achieve": "ความสำเร็จ",
   "@achieve": {
@@ -2559,5 +2583,7 @@
   "bonus_expiry_policy_summary": "ส่วนที่ได้รับวันที่ 1–14 จะหมดอายุวันที่ 15 ของเดือนถัดไป ส่วนที่ได้รับวันที่ 15–สิ้นเดือนจะหมดอายุเวลา 00:00 น. (KST) วันที่ 15 ของเดือนถัดจากเดือนหน้า",
   "expiry_tonight_at_midnight": "เที่ยงคืนคืนนี้",
   "error_ad_device_account_restricted_message": "การเข้าถึงโฆษณาของบัญชีนี้บนอุปกรณ์นี้ถูกจำกัดชั่วคราว",
-  "profile_photo_change": "เปลี่ยนรูปโปรไฟล์"
+  "profile_photo_change": "เปลี่ยนรูปโปรไฟล์",
+  "purchase_reward_blue_estimate": "โบนัส Blue (โดยประมาณ)",
+  "wallet_blue_purchase_bonus": "โบนัสการซื้อ Blue"
 }

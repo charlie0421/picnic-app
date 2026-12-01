@@ -9,6 +9,94 @@ class AppLocalizationsVi extends AppLocalizations {
   AppLocalizationsVi([String locale = 'vi']) : super(locale);
 
   @override
+  String get blue_check_title => 'Blue Check';
+
+  @override
+  String get blue_check_verified => 'Đã xác minh số điện thoại';
+
+  @override
+  String get blue_check_benefit_setup =>
+      'Bổ sung thông tin hồ sơ còn thiếu để nhận quyền lợi. Huy hiệu xác minh và điều kiện nhận quyền lợi được xét riêng.';
+
+  @override
+  String get blue_check_privacy =>
+      'Chúng tôi dùng số điện thoại để gửi SMS xác minh và ngăn chặn lạm dụng.';
+
+  @override
+  String get blue_check_region => 'Quốc gia / khu vực';
+
+  @override
+  String get blue_check_phone => 'Số điện thoại';
+
+  @override
+  String get blue_check_code => 'Mã xác minh (4–10 chữ số)';
+
+  @override
+  String get blue_check_send => 'Gửi mã';
+
+  @override
+  String get blue_check_confirm => 'Xác minh mã';
+
+  @override
+  String get blue_check_resend => 'Gửi lại mã';
+
+  @override
+  String get blue_check_restart => 'Bắt đầu lại / đổi số';
+
+  @override
+  String get blue_check_save => 'Lưu thông tin hồ sơ';
+
+  @override
+  String blue_check_expires(int seconds) {
+    return 'Mã hết hạn sau $seconds giây';
+  }
+
+  @override
+  String blue_check_wait(int seconds) {
+    return 'Có thể bắt đầu lại hoặc gửi lại sau $seconds giây';
+  }
+
+  @override
+  String get blue_check_error_input =>
+      'Kiểm tra thông tin đã nhập rồi thử lại.';
+
+  @override
+  String get blue_check_error_region =>
+      'Chọn quốc gia hoặc khu vực được hỗ trợ.';
+
+  @override
+  String get blue_check_error_network =>
+      'Không thể xác minh mạng. Kiểm tra kết nối rồi thử lại.';
+
+  @override
+  String get blue_check_error_disabled =>
+      'Hiện không thể xác minh số điện thoại. Hãy thử lại sau.';
+
+  @override
+  String get blue_check_error_conflict =>
+      'Yêu cầu xung đột với yêu cầu trước. Hãy bắt đầu lại sau thời gian chờ.';
+
+  @override
+  String get blue_check_error_pending =>
+      'Đang xử lý yêu cầu SMS. Thử lại để kiểm tra cùng yêu cầu.';
+
+  @override
+  String get blue_check_error_expired =>
+      'Mã đã hết hạn. Bắt đầu lại để yêu cầu mã mới.';
+
+  @override
+  String get blue_check_error_code =>
+      'Mã không đúng. Kiểm tra SMS rồi thử lại.';
+
+  @override
+  String get blue_check_error_limited =>
+      'Quá nhiều lần thử. Hãy chờ trước khi thử lại.';
+
+  @override
+  String get blue_check_error_unavailable =>
+      'Không thể xác nhận kết quả. Thử lại cùng yêu cầu hoặc bắt đầu lại sau thời gian chờ.';
+
+  @override
   String get achieve => 'Đã đạt';
 
   @override
@@ -2113,4 +2201,10 @@ class AppLocalizationsVi extends AppLocalizations {
 
   @override
   String get profile_photo_change => 'Thay đổi ảnh hồ sơ';
+
+  @override
+  String get purchase_reward_blue_estimate => 'Thưởng Blue (ước tính)';
+
+  @override
+  String get wallet_blue_purchase_bonus => 'Thưởng mua hàng Blue';
 }

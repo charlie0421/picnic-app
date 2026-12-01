@@ -1,4 +1,28 @@
 {
+  "blue_check_title": "藍色認證",
+  "blue_check_verified": "手機號碼已驗證",
+  "blue_check_benefit_setup": "請補齊領取權益所需的個人資料。認證標記與權益資格分別判定。",
+  "blue_check_privacy": "手機號碼用於傳送驗證簡訊及防止濫用。",
+  "blue_check_region": "國家 / 地區",
+  "blue_check_phone": "手機號碼",
+  "blue_check_code": "驗證碼（4–10位數字）",
+  "blue_check_send": "傳送驗證碼",
+  "blue_check_confirm": "驗證",
+  "blue_check_resend": "重新傳送驗證碼",
+  "blue_check_restart": "重新開始 / 更換號碼",
+  "blue_check_save": "儲存個人資料",
+  "blue_check_expires": "驗證碼將於{seconds}秒後失效",
+  "blue_check_wait": "{seconds}秒後可重新開始或重送",
+  "blue_check_error_input": "請檢查輸入內容後重試。",
+  "blue_check_error_region": "請選擇支援的國家或地區。",
+  "blue_check_error_network": "無法驗證網路。請檢查連線後重試。",
+  "blue_check_error_disabled": "暫時無法驗證手機號碼。請稍後重試。",
+  "blue_check_error_conflict": "此請求與先前的請求衝突。請等待後重新開始。",
+  "blue_check_error_pending": "正在處理簡訊請求。重試可查詢同一個請求。",
+  "blue_check_error_expired": "驗證碼已過期。請重新開始以取得新驗證碼。",
+  "blue_check_error_code": "驗證碼不正確。請檢查簡訊後重試。",
+  "blue_check_error_limited": "嘗試次數過多。請稍後重試。",
+  "blue_check_error_unavailable": "無法確認結果。請重試同一請求，或等待後重新開始。",
   "@@locale": "zh_TW",
   "achieve": "成就",
   "@achieve": {
@@ -2559,5 +2583,7 @@
   "bonus_expiry_policy_summary": "1～14日獲得的部分於下月15日到期；15日至月底獲得的部分於下下月15日00:00（KST）到期。",
   "expiry_tonight_at_midnight": "今晚午夜",
   "error_ad_device_account_restricted_message": "此帳號在此裝置上的廣告使用權限暫時受到限制。",
-  "profile_photo_change": "更換頭像"
+  "profile_photo_change": "更換頭像",
+  "purchase_reward_blue_estimate": "藍色獎勵（預估）",
+  "wallet_blue_purchase_bonus": "藍色購買獎勵"
 }

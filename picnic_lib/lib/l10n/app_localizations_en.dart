@@ -9,6 +9,92 @@ class AppLocalizationsEn extends AppLocalizations {
   AppLocalizationsEn([String locale = 'en']) : super(locale);
 
   @override
+  String get blue_check_title => 'Blue Check';
+
+  @override
+  String get blue_check_verified => 'Phone verified';
+
+  @override
+  String get blue_check_benefit_setup =>
+      'Complete the missing profile information for benefits. Your verified badge is separate from benefit eligibility.';
+
+  @override
+  String get blue_check_privacy =>
+      'We use your phone number to send a verification SMS and prevent abuse.';
+
+  @override
+  String get blue_check_region => 'Country / region';
+
+  @override
+  String get blue_check_phone => 'Phone number';
+
+  @override
+  String get blue_check_code => 'Verification code (4–10 digits)';
+
+  @override
+  String get blue_check_send => 'Send code';
+
+  @override
+  String get blue_check_confirm => 'Verify code';
+
+  @override
+  String get blue_check_resend => 'Resend code';
+
+  @override
+  String get blue_check_restart => 'Start again / change number';
+
+  @override
+  String get blue_check_save => 'Save profile information';
+
+  @override
+  String blue_check_expires(int seconds) {
+    return 'Code expires in ${seconds}s';
+  }
+
+  @override
+  String blue_check_wait(int seconds) {
+    return 'You can restart or resend in ${seconds}s';
+  }
+
+  @override
+  String get blue_check_error_input => 'Check your entries and try again.';
+
+  @override
+  String get blue_check_error_region => 'Select a supported country or region.';
+
+  @override
+  String get blue_check_error_network =>
+      'Your network could not be verified. Check your connection and try again.';
+
+  @override
+  String get blue_check_error_disabled =>
+      'Phone verification is currently unavailable. Try again later.';
+
+  @override
+  String get blue_check_error_conflict =>
+      'This request conflicts with an earlier request. Restart after the waiting period.';
+
+  @override
+  String get blue_check_error_pending =>
+      'Your SMS request is processing. Try again to check the same request.';
+
+  @override
+  String get blue_check_error_expired =>
+      'This code has expired. Restart to request a new code.';
+
+  @override
+  String get blue_check_error_code =>
+      'That code is incorrect. Check the SMS and try again.';
+
+  @override
+  String get blue_check_error_limited =>
+      'Too many attempts. Wait before trying again.';
+
+  @override
+  String get blue_check_error_unavailable =>
+      'We could not confirm the result. Retry the same request, or restart after the waiting period.';
+
+  @override
   String get achieve => 'Achieved';
 
   @override
@@ -2110,4 +2196,10 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get profile_photo_change => 'Change profile photo';
+
+  @override
+  String get purchase_reward_blue_estimate => 'Blue bonus (estimated)';
+
+  @override
+  String get wallet_blue_purchase_bonus => 'Blue purchase bonus';
 }
