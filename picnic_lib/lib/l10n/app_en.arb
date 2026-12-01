@@ -1,4 +1,44 @@
 {
+  "blue_check_title": "Blue Check",
+  "blue_check_verified": "Phone verified",
+  "blue_check_benefit_setup": "Complete the missing profile information for benefits. Your verified badge is separate from benefit eligibility.",
+  "blue_check_privacy": "We use your phone number to send a verification SMS and prevent abuse.",
+  "blue_check_region": "Country / region",
+  "blue_check_phone": "Phone number",
+  "blue_check_code": "Verification code (4–10 digits)",
+  "blue_check_send": "Send code",
+  "blue_check_confirm": "Verify code",
+  "blue_check_resend": "Resend code",
+  "blue_check_restart": "Start again / change number",
+  "blue_check_save": "Save profile information",
+  "blue_check_expires": "Code expires in {seconds}s",
+  "blue_check_wait": "You can restart or resend in {seconds}s",
+  "blue_check_error_input": "Check your entries and try again.",
+  "blue_check_error_region": "Select a supported country or region.",
+  "blue_check_error_network": "Your network could not be verified. Check your connection and try again.",
+  "blue_check_error_disabled": "Phone verification is currently unavailable. Try again later.",
+  "blue_check_error_conflict": "This request conflicts with an earlier request. Restart after the waiting period.",
+  "blue_check_error_pending": "Your SMS request is processing. Try again to check the same request.",
+  "blue_check_error_expired": "This code has expired. Restart to request a new code.",
+  "blue_check_error_code": "That code is incorrect. Check the SMS and try again.",
+  "blue_check_error_limited": "Too many attempts. Wait before trying again.",
+  "blue_check_error_unavailable": "We could not confirm the result. Retry the same request, or restart after the waiting period.",
+  "@blue_check_expires": {
+    "description": "Blue Check countdown in seconds.",
+    "placeholders": {
+      "seconds": {
+        "type": "int"
+      }
+    }
+  },
+  "@blue_check_wait": {
+    "description": "Blue Check countdown in seconds.",
+    "placeholders": {
+      "seconds": {
+        "type": "int"
+      }
+    }
+  },
   "achieve": "Achieved",
   "@achieve": {
     "description": "Auto-generated metadata for key 'achieve'."
@@ -2584,5 +2624,7 @@
   "expiry_policy_description": "Expiration rules by currency.",
   "bonus_expiry_policy_summary": "Candy earned from the 1st–14th expires on the 15th of the next month. Candy earned from the 15th–end of month expires at 00:00 (KST) on the 15th of the month after next.",
   "error_ad_device_account_restricted_message": "Ad access for this account on this device is temporarily restricted.",
-  "profile_photo_change": "Change profile photo"
+  "profile_photo_change": "Change profile photo",
+  "purchase_reward_blue_estimate": "Blue bonus (estimated)",
+  "wallet_blue_purchase_bonus": "Blue purchase bonus"
 }

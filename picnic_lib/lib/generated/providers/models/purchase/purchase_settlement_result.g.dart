@@ -78,6 +78,10 @@ _PurchaseSettlementResultModel _$PurchaseSettlementResultModelFromJson(
         'wallet',
         (v) => WalletSummaryModel.fromJson(v as Map<String, dynamic>),
       ),
+      blueBonusAmount: $checkedConvert(
+        'blue_bonus_amount',
+        (v) => _parseBlueCredit(v),
+      ),
       currency: $checkedConvert('currency', (v) => v as String?),
       value: $checkedConvert(
         'value',
@@ -91,6 +95,7 @@ _PurchaseSettlementResultModel _$PurchaseSettlementResultModelFromJson(
     'operationId': 'operation_id',
     'baseStarAmount': 'base_star_amount',
     'baseBonusAmount': 'base_bonus_amount',
+    'blueBonusAmount': 'blue_bonus_amount',
   },
 );
 
@@ -108,6 +113,7 @@ Map<String, dynamic> _$PurchaseSettlementResultModelToJson(
   ),
   'promotion': instance.promotion?.toJson(),
   'wallet': instance.wallet.toJson(),
+  'blue_bonus_amount': ?_writeBlueCredit(instance.blueBonusAmount),
   'currency': instance.currency,
   'value': const PurchaseRevenueValueConverter().toJson(instance.value),
 };

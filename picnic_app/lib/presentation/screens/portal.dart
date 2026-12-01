@@ -16,6 +16,7 @@ import 'package:picnic_lib/ui/common_gradient.dart';
 import 'package:picnic_lib/ui/fixed_width_layout.dart';
 import 'package:picnic_lib/presentation/widgets/ui/popup_carousel.dart';
 import 'package:picnic_lib/presentation/common/scaffold_key.dart';
+import 'package:picnic_lib/presentation/widgets/vote/store/purchase/store_visibility.dart';
 
 class Portal extends ConsumerStatefulWidget {
   static const String routeName = '/landing';
@@ -29,6 +30,7 @@ class Portal extends ConsumerStatefulWidget {
 class _PortalState extends ConsumerState<Portal> {
   @override
   Widget build(BuildContext context) {
+    ref.watch(picnicPortalDrawerOpenProvider);
     final navigationNotifier = ref.watch(navigationInfoProvider.notifier);
     final showTopMenu = ref.watch(
       navigationInfoProvider.select((value) => value.showTopMenu),
@@ -41,6 +43,8 @@ class _PortalState extends ConsumerState<Portal> {
           key: scaffoldKey,
           drawerEnableOpenDragGesture: false,
           drawer: const Drawer(width: double.infinity, child: MyPageScreen()),
+          onDrawerChanged:
+              ref.read(picnicPortalDrawerOpenProvider.notifier).setOpen,
           appBar: AppBar(
             toolbarHeight:
                 ref.watch(

@@ -25,6 +25,7 @@ import 'package:picnic_lib/presentation/common/navigator_key.dart';
 import 'package:picnic_lib/presentation/common/picnic_list_item.dart';
 import 'package:picnic_lib/presentation/dialogs/simple_dialog.dart';
 import 'package:picnic_lib/presentation/pages/my_page/privacy_page.dart';
+import 'package:picnic_lib/presentation/pages/my_page/blue_check_section.dart';
 import 'package:picnic_lib/presentation/pages/my_page/terms_page.dart';
 import 'package:picnic_lib/presentation/providers/navigation_provider.dart';
 import 'package:picnic_lib/presentation/providers/user_info_provider.dart';
@@ -90,6 +91,7 @@ class _SettingPageState extends ConsumerState<MyProfilePage> {
             const SizedBox(height: 4),
             buildValidationMsg(context),
             const SizedBox(height: 26),
+            const BlueCheckSection(),
             if (isSupabaseLoggedSafely)
               PicnicListItem(
                 leading: AppLocalizations.of(context).label_mypage_picnic_id,
@@ -737,6 +739,7 @@ class _SettingPageState extends ConsumerState<MyProfilePage> {
       mainAxisAlignment: MainAxisAlignment.center,
       mainAxisSize: MainAxisSize.min,
       children: [
+        const BlueCheckBadge(),
         Container(
           decoration: BoxDecoration(
             borderRadius: BorderRadius.circular(24.w),

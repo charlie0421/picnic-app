@@ -1,4 +1,6 @@
 import 'package:flutter_test/flutter_test.dart';
+import 'package:flutter/material.dart';
+import 'package:picnic_lib/presentation/providers/blue_check_provider.dart';
 import 'package:picnic_lib/l10n/app_localizations.dart';
 import 'package:picnic_lib/data/models/wallet/currency_history.dart';
 import 'package:picnic_lib/data/models/wallet/wallet_amount.dart';
@@ -22,6 +24,59 @@ CurrencyHistoryItemModel _item({required BigInt delta}) =>
 
 void main() {
   setUpAll(initTestColors);
+
+  testWidgets('public BLUE_BONUS history keeps signed amount and expiry', (
+    tester,
+  ) async {
+    final json = _item(delta: BigInt.from(-113)).toJson();
+    json['currency'] = 'BONUS_STAR_CANDY';
+    json['event_type'] = 'BLUE_BONUS';
+    json['origin'] = 'blue_purchase_bonus';
+    final item = CurrencyHistoryItemModel.fromJson(json);
+    await tester.pumpWidget(
+      buildTestApp(
+        CurrencyHistoryListItem(item: item),
+        locale: const Locale('en'),
+        extraOverrides: [
+          picnicBlueCheckEnabledProvider.overrideWithValue(true),
+        ],
+      ),
+    );
+    expect(find.text('Blue purchase bonus'), findsOneWidget);
+    expect(find.text('-113'), findsOneWidget);
+    expect(find.textContaining('2026.08.01'), findsOneWidget);
+    for (final unrelated in [
+      item.copyWith(currency: WalletCurrency.starCandy),
+      item.copyWith(eventType: 'REFUND'),
+      item.copyWith(origin: 'other'),
+    ]) {
+      await tester.pumpWidget(
+        buildTestApp(
+          CurrencyHistoryListItem(item: unrelated),
+          locale: const Locale('en'),
+          extraOverrides: [
+            picnicBlueCheckEnabledProvider.overrideWithValue(true),
+          ],
+        ),
+      );
+      expect(find.text('Blue purchase bonus'), findsNothing);
+      expect(find.text('-113'), findsOneWidget);
+    }
+    await tester.pumpWidget(
+      buildTestApp(
+        CurrencyHistoryListItem(item: item),
+        locale: const Locale('en'),
+        extraOverrides: [
+          picnicBlueCheckEnabledProvider.overrideWithValue(false),
+        ],
+      ),
+    );
+    expect(
+      find.text('Blue purchase bonus'),
+      findsNothing,
+      reason: 'TTJA keeps its original history label',
+    );
+  });
 
   testWidgets('shows public transaction details without internal metadata', (
     tester,

@@ -44,6 +44,32 @@ void main() {
     expect(receipt.items[1].balanceAfter, BigInt.from(80));
   });
 
+  for (final (eventBonus, total) in [(0, 138), (225, 363)]) {
+    test(
+      'purchase receipt includes Blue alongside event bonus $eventBonus',
+      () {
+        final result = purchaseResult(
+          baseStar: BigInt.from(200),
+          baseBonus: BigInt.from(25),
+          promoBonus: BigInt.from(eventBonus),
+        );
+        final parsed = PurchaseSettlementResultModel.fromJson({
+          ...result.toJson(),
+          'blue_bonus_amount': '113',
+        });
+        final bonus = receiptFromPurchase(parsed)!.items[1];
+
+        expect(bonus.grantedAmount, BigInt.from(total));
+        expect(bonus.parts.map((part) => part.kind), [
+          CandyRewardPartKind.productBonus,
+          if (eventBonus > 0) CandyRewardPartKind.eventBonus,
+          CandyRewardPartKind.blueBonus,
+        ]);
+        expect(bonus.parts.last.amount, BigInt.from(113));
+      },
+    );
+  }
+
   test('purchase receipt omits zero-value currencies', () {
     final receipt = receiptFromPurchase(
       purchaseResult(

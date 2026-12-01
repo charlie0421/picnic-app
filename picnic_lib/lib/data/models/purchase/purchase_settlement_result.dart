@@ -47,13 +47,21 @@ const purchaseSettlementKeys = {
   'promotion',
   'wallet',
 };
-/// Optional revenue keys the server may add to a `wallet.v1` settlement.
-///
-/// Both are optional and independent: `currency` may arrive without `value`
-/// (the Google fallback resolves a currency but never a provider-attested
-/// amount), and neither key is present on responses shaped for clients that
-/// did not declare `purchase_revenue_v1`.
-const purchaseSettlementOptionalKeys = {'currency', 'value'};
+
+const _blueCreditKey = 'blue_bonus_amount';
+
+/// The server sends these keys only for their advertised parser capability.
+const purchaseSettlementOptionalKeys = {'currency', 'value', _blueCreditKey};
+
+BigInt? _parseBlueCredit(Object? value) {
+  if (value is! String || !RegExp(r'^[1-9][0-9]{0,18}$').hasMatch(value)) {
+    return null;
+  }
+  final amount = BigInt.parse(value);
+  return amount <= BigInt.parse('9223372036854775807') ? amount : null;
+}
+
+String? _writeBlueCredit(BigInt? amount) => amount?.toString();
 
 /// Wire encoding for `value`: a decimal string, never a JSON number.
 ///
@@ -121,6 +129,15 @@ abstract class PurchaseSettlementResultModel
     required BigInt baseBonusAmount,
     required PurchasePromotionResultModel? promotion,
     required WalletSummaryModel wallet,
+
+    /// Blue bonus credited to the wallet for this purchase, after debt offsets.
+    @JsonKey(
+      name: _blueCreditKey,
+      fromJson: _parseBlueCredit,
+      toJson: _writeBlueCredit,
+      includeIfNull: false,
+    )
+    BigInt? blueBonusAmount,
 
     /// ISO 4217 code for this transaction, when the server could establish one.
     ///
