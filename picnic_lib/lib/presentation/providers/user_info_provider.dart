@@ -1,7 +1,6 @@
 import 'dart:async';
 import 'dart:convert';
 
-import 'package:picnic_lib/core/services/auth/auth_owner.dart';
 import 'package:picnic_lib/core/services/auth/auth_service.dart';
 import 'package:picnic_lib/core/utils/logger.dart';
 import 'package:picnic_lib/data/models/user_profiles.dart';
@@ -136,17 +135,6 @@ class UserInfo extends _$UserInfo {
       Sentry.captureException(e, stackTrace: s);
       rethrow;
     }
-  }
-
-  /// [owner] 가 지금 로그인 계정일 때만 로그아웃한다. 세션은 부른 턴에 지워지므로
-  /// 그 뒤에 로그인한 다른 계정을 로그아웃하지 않는다. 로그아웃했으면 true.
-  bool logoutOwner(AuthOwner owner) {
-    if (!owner.isCurrent) return false;
-    unawaited(AuthService().signOutCurrentSession());
-    ref.read(navigationInfoProvider.notifier).setBottomNavigationIndex(0);
-    state = const AsyncValue.data(null);
-    logger.i('User logged out');
-    return true;
   }
 
   Future<void> logout() async {

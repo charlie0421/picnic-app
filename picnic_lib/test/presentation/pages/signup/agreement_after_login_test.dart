@@ -301,6 +301,30 @@ class _App {
     (u) => u.path.endsWith('/rest/v1/user_profiles'),
   );
 
+  bool retryShown() => find.text(l.label_retry).evaluate().isNotEmpty;
+
+  Future<void> tapRetry() async {
+    await tester.tap(find.text(l.label_retry));
+    for (var i = 0; i < 10; i++) {
+      await turn(40);
+    }
+  }
+
+  /// 다음 로그인이 [userId] 의 것이고 서버의 프로필·동의가 그 계정의 것이 된다.
+  void becomes(String userId, Map<String, dynamic> profile) {
+    nextSignInUserId = userId;
+    rawTableBodies['user_profiles'] = jsonEncode([
+      {...profile, 'id': userId},
+    ]);
+    rawTableBodies['user_agreement'] = jsonEncode([
+      {
+        'id': userId,
+        'terms': '2026-12-01T00:00:00Z',
+        'privacy': '2026-12-01T00:00:00Z',
+      },
+    ]);
+  }
+
   Future<void> tapGoogle() => tapLogin('Login with Google');
 
   Future<void> tapLogin(String label) async {
@@ -844,28 +868,6 @@ void main() {
     },
   );
 
-  appTest(
-    'AF-02: a failed profile read ends the login and says so',
-    agreed: true,
-    (app) async {
-      setupMockSupabase(
-        {},
-        userId: _userId,
-        tableStatusCodes: {'user_profiles': 500},
-      );
-      await app.openLogin(_Entry.myPage);
-      await app.tapGoogle();
-      await app.until(
-        () => find.text(app.l.error_message_login_failed).evaluate().isNotEmpty,
-        'login failed dialog',
-      );
-      await app.settle();
-
-      expect(supabase.auth.currentUser, isNull);
-      expect(_agreementWrites(), isEmpty);
-    },
-  );
-
   appTest('a user without a profile row is sent to the agreement page', (
     app,
   ) async {
@@ -1064,90 +1066,6 @@ void main() {
   // ---- 재확인 AF/AG ----
 
   appTest(
-    'AG-01: a failed login of one account does not log out the account that came next',
-    (app) async {
-      statusCodes['user_profiles'] = 500;
-      await app.openLogin(_Entry.myPage);
-      storageReadGate = Completer<void>();
-      await app.tapGoogle();
-      await app.until(
-        () => find.text(app.l.error_message_login_failed).evaluate().isNotEmpty,
-        'login failed dialog',
-      );
-      // A 의 로그아웃이 보안 저장소를 기다리는 동안 B 가 로그인한다.
-      nextSignInUserId = _other;
-      await app.tester.runAsync(
-        () => supabase.auth.signInWithPassword(
-          email: 'b@test.com',
-          password: 'x',
-        ),
-      );
-      secureStore['session'] = 'session of B';
-      storageReadGate!.complete();
-      storageReadGate = null;
-      await app.settle();
-
-      expect(supabase.auth.currentUser?.id, _other);
-      expect(secureStore['session'], 'session of B');
-    },
-  );
-
-  appTest(
-    'AG-01: a failed login says nothing when another account has logged in',
-    (app) async {
-      tableResponseDelays['user_profiles'] = const Duration(seconds: 2);
-      statusCodes['user_profiles'] = 500;
-      await app.openLogin(_Entry.myPage);
-      await app.tapGoogle();
-      await app.until(app.profileRequested, 'profile request');
-      nextSignInUserId = _other;
-      await app.tester.runAsync(
-        () => supabase.auth.signInWithPassword(
-          email: 'b@test.com',
-          password: 'x',
-        ),
-      );
-      await app.settle();
-
-      expect(find.text(app.l.error_message_login_failed), findsNothing);
-      expect(supabase.auth.currentUser?.id, _other);
-    },
-  );
-
-  appTest(
-    'AG-01: confirming the withdrawal of one account does not log out the next account',
-    (app) async {
-      setupMockSupabase({
-        'user_profiles': [
-          {..._profile(agreed: false), 'deleted_at': '2026-01-01T00:00:00Z'},
-        ],
-      }, userId: _userId);
-      await app.openLogin(_Entry.myPage);
-      await app.tapGoogle();
-      await app.until(
-        () => find.text(app.l.error_message_withdrawal).evaluate().isNotEmpty,
-        'withdrawal dialog',
-      );
-      await app.settle();
-      storageReadGate = Completer<void>();
-      await app.tester.tap(find.text(app.l.dialog_button_ok).last);
-      await app.turn();
-      nextSignInUserId = _other;
-      await app.tester.runAsync(
-        () => supabase.auth.signInWithPassword(
-          email: 'b@test.com',
-          password: 'x',
-        ),
-      );
-      storageReadGate!.complete();
-      storageReadGate = null;
-      await app.settle();
-
-      expect(supabase.auth.currentUser?.id, _other);
-    },
-  );
-
-  appTest(
     'AF-01: a login is not continued by a new session of the same account',
     (app) async {
       storageWriteGate = Completer<void>();
@@ -1179,21 +1097,21 @@ void main() {
     ('empty', ''),
     ('not a list', '{}'),
     ('null', 'null'),
+    ('another account', '[{"id":"$_other","user_agreement":null}]'),
+    ('two rows', '[{"id":"$_userId"},{"id":"$_userId"}]'),
   ]) {
-    appTest('AF-02: a $name profile body is a failure, not an absent profile', (
-      app,
-    ) async {
-      rawTableBodies['user_profiles'] = raw;
-      await app.openLogin(_Entry.myPage);
-      await app.tapGoogle();
-      await app.until(
-        () => find.text(app.l.error_message_login_failed).evaluate().isNotEmpty,
-        'login failed dialog',
-      );
-      await app.settle();
+    appTest(
+      'AF-02: a profile body that is $name is a failure, not an absent profile',
+      (app) async {
+        rawTableBodies['user_profiles'] = raw;
+        await app.openLogin(_Entry.myPage);
+        await app.tapGoogle();
+        await app.until(app.retryShown, 'retry dialog');
+        await app.settle();
 
-      expect(app.agreementVisible, isFalse);
-    });
+        expect(app.agreementVisible, isFalse);
+      },
+    );
   }
 
   appTest('AF-05: an existing consent is not reported as a new one', (
@@ -1322,6 +1240,7 @@ void main() {
 
     expect(supabase.auth.currentUser, isNull);
     expect(app.agreementVisible, isFalse);
+    expect(find.text(app.l.error_anti_abuse_signup_title), findsOneWidget);
     expect(app.routes.stack.last, isNot(SignUpScreen.routeName));
   });
 
@@ -1334,6 +1253,190 @@ void main() {
 
     expect(app.agreementVisible, isTrue);
   });
+
+  // ---- 4차 ----
+
+  appTest(
+    'a failed profile read keeps the login, and retrying it shows the agreement page',
+    (app) async {
+      statusCodes['user_profiles'] = 500;
+      await app.openLogin(_Entry.myPage);
+      await app.tapGoogle();
+      await app.until(app.retryShown, 'retry dialog');
+      await app.settle();
+      expect(supabase.auth.currentUser?.id, _userId);
+      expect(app.agreementVisible, isFalse);
+
+      // 다시 실패하면 다시 묻는다.
+      await app.tapRetry();
+      await app.until(app.retryShown, 'retry dialog again');
+      await app.settle();
+      statusCodes.clear();
+      await app.tapRetry();
+      await app.until(() => app.agreementVisible, 'agreement page');
+      await app.settle();
+      expect(app.routes.stack, ['/', SignUpScreen.routeName]);
+    },
+  );
+
+  appTest(
+    'a failed profile read of an agreed user ends normally after a retry',
+    agreed: true,
+    (app) async {
+      statusCodes['user_profiles'] = 500;
+      await app.openLogin(_Entry.myPage);
+      await app.tapGoogle();
+      await app.until(app.retryShown, 'retry dialog');
+      await app.settle();
+      statusCodes.clear();
+      await app.tapRetry();
+      await app.settle();
+
+      expect(app.agreementVisible, isFalse);
+      expect(app.routes.stack, ['/']);
+    },
+  );
+
+  appTest('giving up the retry keeps the login and shows nothing', (app) async {
+    statusCodes['user_profiles'] = 500;
+    await app.openLogin(_Entry.myPage);
+    await app.tapGoogle();
+    await app.until(app.retryShown, 'retry dialog');
+    await app.settle();
+    await app.tester.tap(find.text(app.l.dialog_button_cancel));
+    await app.settle();
+
+    expect(supabase.auth.currentUser?.id, _userId);
+    expect(app.agreementVisible, isFalse);
+    expect(app.retryShown(), isFalse);
+    expect(_agreementWrites(), isEmpty);
+  });
+
+  appTest('a retry after the account changed opens nothing', (app) async {
+    statusCodes['user_profiles'] = 500;
+    await app.openLogin(_Entry.myPage);
+    await app.tapGoogle();
+    await app.until(app.retryShown, 'retry dialog');
+    await app.settle();
+    await app.tester.runAsync(
+      () => supabase.auth.recoverSession(fakeSessionFor(_other)),
+    );
+    await app.settle();
+    statusCodes.clear();
+    await app.tapRetry();
+    await app.settle();
+
+    expect(app.agreementVisible, isFalse);
+  });
+
+  appTest('no retry is offered when another account has logged in', (
+    app,
+  ) async {
+    tableResponseDelays['user_profiles'] = const Duration(seconds: 2);
+    statusCodes['user_profiles'] = 500;
+    await app.openLogin(_Entry.myPage);
+    await app.tapGoogle();
+    await app.until(app.profileRequested, 'profile request');
+    nextSignInUserId = _other;
+    await app.tester.runAsync(
+      () =>
+          supabase.auth.signInWithPassword(email: 'b@test.com', password: 'x'),
+    );
+    await app.settle();
+
+    expect(app.retryShown(), isFalse);
+    expect(supabase.auth.currentUser?.id, _other);
+  });
+
+  appTest(
+    'AF-01: an old login does not continue after a new login of the same account',
+    (app) async {
+      tableResponseDelays['user_profiles'] = const Duration(seconds: 2);
+      await app.openLogin(_Entry.myPage);
+      await app.tapGoogle();
+      await app.until(app.profileRequested, 'profile request');
+      await app.tester.runAsync(
+        () => supabase.auth.signInWithPassword(
+          email: 'a@test.com',
+          password: 'x',
+        ),
+      );
+      await app.settle();
+
+      expect(supabase.auth.currentUser?.id, _userId);
+      expect(app.agreementVisible, isFalse);
+    },
+  );
+
+  appTest(
+    'AF-01: a token refresh while the agreement page is open does not stop the consent',
+    (app) async {
+      await app.openAgreement(_Entry.myPage);
+      await app.tester.runAsync(() => supabase.auth.refreshSession());
+      await app.settle();
+      await app.agreeToTheEnd();
+
+      expect(app.routes.stack, ['/']);
+      expect(_agreementWrites(), hasLength(1));
+    },
+  );
+
+  for (final entry in [_Entry.myPage, _Entry.requireLoginDialog]) {
+    appTest(
+      'AG-04: ${entry.name}: the sign-up screen of a covered login is removed',
+      (app) async {
+        google.gate = Completer<void>();
+        await app.openLogin(_Entry.myPage);
+        await app.tapGoogle();
+        await app.until(() => google.calls == 1, 'first login is pending');
+        final first = google.gate!;
+        navigatorKey.currentState!.pop();
+        await app.settle();
+        google.gate = Completer<void>();
+        await app.openLogin(entry);
+        await app.tapGoogle();
+        await app.until(() => google.calls == 2, 'second login is pending');
+        final second = google.gate!;
+
+        first.complete();
+        await app.until(() => app.agreementVisible, 'first agreement page');
+        await app.settle();
+        app.becomes(_other, _profile(agreed: false));
+        second.complete();
+        await app.until(
+          () => supabase.auth.currentUser?.id == _other,
+          'second logged in',
+        );
+        await app.settle();
+
+        expect(app.agreementVisible, isTrue);
+        expect(app.routes.stack, ['/', SignUpScreen.routeName]);
+        await app.agreeToTheEnd();
+        expect(app.routes.stack, ['/']);
+        expect(_agreementWrites().map((w) => w['id']), [_other]);
+      },
+    );
+  }
+
+  appTest(
+    'AH-01: disposing the scope while the native login is pending throws nothing',
+    (app) async {
+      google.gate = Completer<void>();
+      await app.openLogin(_Entry.myPage);
+      await app.tapGoogle();
+      await app.until(() => google.calls == 1, 'login is pending');
+      await app.tester.pumpWidget(const SizedBox());
+      google.gate!.complete();
+      await app.settle();
+
+      expect(supabase.auth.currentUser?.id, _userId);
+      expect(
+        secureStore.containsKey('session'),
+        isTrue,
+        reason: 'the work after the sign-in went on',
+      );
+    },
+  );
 }
 
 class _FakeLogin implements SocialLogin {

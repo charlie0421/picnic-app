@@ -51,11 +51,35 @@ void main() {
   test('a token refresh of the same account keeps the owner', () async {
     await signIn(_a);
     final a = AuthOwner.capture(container);
-    await signIn(_a);
+    await supabase.auth.refreshSession();
 
     expect(a.sessionChanged, isTrue);
     expect(await a.stillCurrent(), isTrue);
   });
+
+  test(
+    'a new login of the same account without a logout is another owner',
+    () async {
+      await signIn(_a);
+      final first = AuthOwner.capture(container);
+      await signIn(_a);
+      final second = AuthOwner.capture(container);
+
+      expect(await first.stillCurrent(), isFalse);
+      expect(await second.stillCurrent(), isTrue);
+    },
+  );
+
+  test(
+    'an owner bound to a session that is no longer the current one is not current',
+    () async {
+      await signIn(_a);
+      final session = supabase.auth.currentSession!;
+      await signIn(_a);
+
+      expect(AuthOwner.capture(container, session: session).isCurrent, isFalse);
+    },
+  );
 
   test(
     'a logout and a new login of the same account is another owner',

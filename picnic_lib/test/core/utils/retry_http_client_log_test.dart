@@ -12,8 +12,14 @@ const _id = '00000000-0000-4000-8000-00000000000a';
 void main() {
   for (final (name, fail) in [
     ('a socket error', (Uri u) => const SocketException('connection refused')),
-    ('a client error that carries the URL', (Uri u) => http.ClientException('connection closed', u)),
-    ('an error whose text has the URL', (Uri u) => Exception('broken $u, again')),
+    (
+      'a client error that carries the URL',
+      (Uri u) => http.ClientException('connection closed', u),
+    ),
+    (
+      'an error whose text has the URL',
+      (Uri u) => Exception('broken $u, again'),
+    ),
   ]) {
     test('$name does not put the query of the request in the log', () async {
       final lines = <String>[];
@@ -24,7 +30,9 @@ void main() {
           );
           try {
             await client.get(
-              Uri.parse('http://localhost/rest/v1/user_agreement?select=id&id=eq.$_id'),
+              Uri.parse(
+                'http://localhost/rest/v1/user_agreement?select=id&id=eq.$_id',
+              ),
             );
           } catch (_) {}
         },
@@ -37,4 +45,38 @@ void main() {
       expect(lines.where((l) => l.contains(_id)), isEmpty);
     });
   }
+
+  test('the synthetic 500 does not carry the query', () async {
+    final client = RetryHttpClient(
+      MockClient((r) async => throw http.ClientException('closed', r.url)),
+    );
+    final response = await client.get(
+      Uri.parse('http://localhost/rest/v1/user_agreement?id=eq.$_id'),
+    );
+
+    expect(response.statusCode, 500);
+    expect(response.body, isNot(contains(_id)));
+  });
+
+  test('an error in the body stream does not carry the query', () async {
+    final uri = Uri.parse('http://localhost/rest/v1/user_agreement?id=eq.$_id');
+    final client = RetryHttpClient(
+      MockClient.streaming(
+        (r, _) async => http.StreamedResponse(
+          Stream<List<int>>.error(http.ClientException('reset', uri)),
+          200,
+        ),
+      ),
+    );
+
+    Object? error;
+    try {
+      await client.get(uri);
+    } catch (e) {
+      error = e;
+    }
+    expect(error, isNotNull);
+    expect('$error', contains('reset'));
+    expect('$error', isNot(contains(_id)));
+  });
 }

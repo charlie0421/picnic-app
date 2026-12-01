@@ -44,6 +44,14 @@ class LoginPage extends ConsumerStatefulWidget {
   createState() => _LoginScreenState();
 }
 
+/// 로그인을 시작한 경로. 로그인을 기다리는 동안 위젯이 없어져도 경로를 잃지 않는다.
+class _LoginOrigin {
+  const _LoginOrigin(this.route, {required this.inSignUpScreen});
+
+  final ModalRoute<dynamic> route;
+  final bool inSignUpScreen;
+}
+
 class _LoginScreenState extends ConsumerState<LoginPage> {
   final AuthService _authService = AuthService();
   final GlobalKey<LoadingOverlayState> _loadingKey =
@@ -394,17 +402,20 @@ class _LoginScreenState extends ConsumerState<LoginPage> {
   /// [owner] 의 동의 화면을 지금 보이는 화면 위에 연다.
   ///
   /// 로그인 시트는 인증 전에 이미 닫혔다. 여기서 또 닫으면 동의 화면을 담을 가입
-  /// 화면이 닫혀 동의 화면이 보이지 않는다(PICNIC-3353). 이 로그인 화면이 가장 위의
-  /// 가입 화면 안에 있을 때만 그대로 쓰고, 아니면 가입 화면을 새로 연 뒤 이 로그인
-  /// 화면의 경로를 없앤다.
-  void _openAgreement(NavigatorState navigator, AuthOwner owner) {
-    final route = mounted ? ModalRoute.of(context) : null;
+  /// 화면이 닫혀 동의 화면이 보이지 않는다(PICNIC-3353). 로그인을 시작한 경로
+  /// [origin] 이 가장 위의 가입 화면일 때만 그대로 쓰고, 아니면 가입 화면을 새로 연
+  /// 뒤 [origin] 을 없앤다. 다른 로그인이 이 위젯을 없앴어도 경로는 남아 있다.
+  void _openAgreement(
+    NavigatorState navigator,
+    AuthOwner owner,
+    _LoginOrigin? origin,
+  ) {
+    final route = origin?.route;
     final isTop =
         route != null &&
         route.isCurrent &&
         identical(route.navigator, navigator);
-    final reuseHost =
-        isTop && context.findAncestorWidgetOfExactType<SignUpScreen>() != null;
+    final reuseHost = isTop && origin!.inSignUpScreen;
 
     final page = AgreementTermsPage(key: ObjectKey(owner), owner: owner);
     _container.read(navigationInfoProvider.notifier)
@@ -433,9 +444,12 @@ class _LoginScreenState extends ConsumerState<LoginPage> {
     host.popped.whenComplete(() => resetSignUpOf(_container, owner));
   }
 
-  void _closeForAgreedUser(BuildContext navContext) async {
+  void _closeForAgreedUser(
+    BuildContext navContext,
+    _LoginOrigin? origin,
+  ) async {
     _container.read(navigationInfoProvider.notifier).setResetStackMyPage();
-    final route = mounted ? ModalRoute.of(context) : null;
+    final route = origin?.route;
     if (route == null || !route.isActive) return;
     if (!route.isCurrent) {
       // 로그인하는 동안 다른 화면이 위에 열렸다. 그 화면은 닫지 않는다.
@@ -454,51 +468,88 @@ class _LoginScreenState extends ConsumerState<LoginPage> {
     }
   }
 
-  void _showLoginFailed() {
-    _hideLoginLoadingOverlay();
+  /// 프로필 조회가 실패했다고 알리고 다시 시도할지 묻는다.
+  Future<bool> _askRetry() async {
     final navContext = navigatorKey.currentContext;
-    if (navContext != null && navContext.mounted) {
-      showSimpleDialog(
-        type: DialogType.error,
-        title: AppLocalizations.of(navContext).error_title,
-        content: AppLocalizations.of(navContext).error_message_login_failed,
-        onOk: () {
-          final ctx = navigatorKey.currentContext;
-          if (ctx != null && ctx.mounted && Navigator.of(ctx).canPop()) {
-            Navigator.of(ctx).pop();
-          }
-        },
-      );
+    if (navContext == null || !navContext.mounted) return false;
+    final l10n = AppLocalizations.of(navContext);
+    final retry = await showDialog<bool>(
+      context: navContext,
+      useRootNavigator: false,
+      builder: (context) => AlertDialog(
+        title: Text(l10n.error_title),
+        content: Text(l10n.message_error_occurred),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(context).pop(false),
+            child: Text(l10n.dialog_button_cancel),
+          ),
+          TextButton(
+            onPressed: () => Navigator.of(context).pop(true),
+            child: Text(l10n.label_retry),
+          ),
+        ],
+      ),
+    );
+    return retry ?? false;
+  }
+
+  /// 네이티브 로그인을 하고, 로그인한 계정의 동의를 확인한다.
+  Future<void> _signInNatively(OAuthProvider provider) async {
+    final route = mounted ? ModalRoute.of(context) : null;
+    final origin = route == null
+        ? null
+        : _LoginOrigin(
+            route,
+            inSignUpScreen:
+                context.findAncestorWidgetOfExactType<SignUpScreen>() != null,
+          );
+    AuthOwner? owner;
+    final user = await _authService.signInWithProvider(
+      provider,
+      onSignedIn: (session) =>
+          owner = AuthOwner.capture(_container, session: session),
+    );
+    if (user != null) {
+      await _handleSuccessfulLogin(owner, origin, provider.name);
     }
   }
 
-  /// [owner] 는 네이티브 로그인이 세션을 만든 순간의 계정이다. 동의 확인과 동의
-  /// 화면은 끝까지 이 계정의 것이다. 도중에 계정이 바뀌면 아무것도 하지 않는다.
-  Future<void> _handleSuccessfulLogin(AuthOwner? owner, String provider) async {
+  /// [owner] 는 네이티브 로그인이 만든 세션의 소유자다. 동의 확인과 동의 화면은 끝까지
+  /// 이 소유자의 것이다. 도중에 계정이나 로그인이 바뀌면 아무것도 하지 않는다.
+  Future<void> _handleSuccessfulLogin(
+    AuthOwner? owner,
+    _LoginOrigin? origin,
+    String provider,
+  ) async {
     try {
       await _rememberProvider(provider);
 
       await _executeWithLoading(() async {
         final userId = owner?.userId;
         if (owner == null || userId == null) {
-          logger.e('The login did not leave a session');
-          throw Exception('Failed to get current user');
+          // 로그인을 기다리는 동안 이 화면의 ProviderScope 가 폐기됐다.
+          logger.w('The login has no owner');
+          return;
         }
-        if (!await owner.stillCurrent()) {
+        if (!await owner.stillCurrent() || !owner.isCurrent) {
           logger.w('The account changed before the login was finished');
           return;
         }
 
         final userInfo = _container.read(userInfoProvider.notifier);
-        final read = await userInfo.readLoginProfile(userId);
-        if (!await owner.stillCurrent()) {
+        var read = await userInfo.readLoginProfile(userId);
+        if (!await owner.stillCurrent() || !owner.isCurrent) {
           logger.w('The account changed while the profile was read');
           return;
         }
-        if (!read.ok) {
-          // 동의·탈퇴 여부를 모른다. 로그인을 실패로 끝내고 다시 시도하게 한다.
-          if (userInfo.logoutOwner(owner)) _showLoginFailed();
-          return;
+        // 실패한 조회로는 동의·탈퇴 여부를 모른다. 동의를 묻지 않고 다시 읽는다.
+        // 그만두면 로그인은 그대로이고, 동의는 다음 로그인에서 묻는다.
+        while (!read.ok) {
+          if (!await _askRetry()) return;
+          if (!await owner.stillCurrent() || !owner.isCurrent) return;
+          read = await userInfo.readLoginProfile(userId);
+          if (!await owner.stillCurrent() || !owner.isCurrent) return;
         }
 
         // Navigator 컨텍스트 사전 확인
@@ -517,12 +568,12 @@ class _LoginScreenState extends ConsumerState<LoginPage> {
         switch (action) {
           case PostLoginAction.navigateToAgreement:
           case PostLoginAction.navigateToAgreementNoRecord:
-            _openAgreement(Navigator.of(navContext), owner);
+            _openAgreement(Navigator.of(navContext), owner, origin);
           case PostLoginAction.showDeletedAccountDialog:
             showSimpleDialog(
               content: AppLocalizations.of(navContext).error_message_withdrawal,
               onOk: () {
-                if (!owner.isScopeDisposed) userInfo.logoutOwner(owner);
+                if (owner.isCurrent) userInfo.logout();
                 final ctx = navigatorKey.currentContext;
                 if (ctx != null && ctx.mounted && Navigator.of(ctx).canPop()) {
                   Navigator.of(ctx).pop();
@@ -530,12 +581,26 @@ class _LoginScreenState extends ConsumerState<LoginPage> {
               },
             );
           case PostLoginAction.navigateToMyPage:
-            _closeForAgreedUser(navContext);
+            _closeForAgreedUser(navContext, origin);
         }
       });
     } catch (e, s) {
       logger.e('Login flow error', error: e, stackTrace: s);
-      _showLoginFailed();
+      _hideLoginLoadingOverlay();
+      final navContext = navigatorKey.currentContext;
+      if (navContext != null && navContext.mounted) {
+        showSimpleDialog(
+          type: DialogType.error,
+          title: AppLocalizations.of(navContext).error_title,
+          content: AppLocalizations.of(navContext).error_message_login_failed,
+          onOk: () {
+            final ctx = navigatorKey.currentContext;
+            if (ctx != null && ctx.mounted && Navigator.of(ctx).canPop()) {
+              Navigator.of(ctx).pop();
+            }
+          },
+        );
+      }
       // rethrow 제거 - 에러 다이얼로그로 이미 사용자에게 알림
     }
   }
@@ -565,14 +630,7 @@ class _LoginScreenState extends ConsumerState<LoginPage> {
                   } else {
                     _showLoginLoadingOverlay();
                     try {
-                      AuthOwner? owner;
-                      final user = await _authService.signInWithProvider(
-                        OAuthProvider.apple,
-                        onSignedIn: () => owner = AuthOwner.capture(_container),
-                      );
-                      if (user != null) {
-                        await _handleSuccessfulLogin(owner, 'apple');
-                      }
+                      await _signInNatively(OAuthProvider.apple);
                     } finally {
                       _hideLoginLoadingOverlay();
                     }
@@ -670,14 +728,7 @@ class _LoginScreenState extends ConsumerState<LoginPage> {
                   }
                   _showLoginLoadingOverlay();
                   try {
-                    AuthOwner? owner;
-                    final user = await _authService.signInWithProvider(
-                      OAuthProvider.google,
-                      onSignedIn: () => owner = AuthOwner.capture(_container),
-                    );
-                    if (user != null) {
-                      await _handleSuccessfulLogin(owner, 'google');
-                    }
+                    await _signInNatively(OAuthProvider.google);
                   } finally {
                     _hideLoginLoadingOverlay();
                   }
@@ -782,14 +833,7 @@ class _LoginScreenState extends ConsumerState<LoginPage> {
                   } else {
                     _showLoginLoadingOverlay();
                     try {
-                      AuthOwner? owner;
-                      final user = await _authService.signInWithProvider(
-                        OAuthProvider.kakao,
-                        onSignedIn: () => owner = AuthOwner.capture(_container),
-                      );
-                      if (user != null) {
-                        await _handleSuccessfulLogin(owner, 'kakao');
-                      }
+                      await _signInNatively(OAuthProvider.kakao);
                     } finally {
                       _hideLoginLoadingOverlay();
                     }

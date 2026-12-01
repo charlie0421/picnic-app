@@ -5,13 +5,14 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 import 'package:picnic_lib/supabase_options.dart';
 
 /// 테스트용 가짜 JWT 생성
-String _createFakeJwt(String userId) {
+String _createFakeJwt(String userId, {String? sessionId}) {
   String base64UrlEncode(String input) {
     return base64Url.encode(utf8.encode(input)).replaceAll('=', '');
   }
   final header = base64UrlEncode(jsonEncode({'alg': 'HS256', 'typ': 'JWT'}));
   final payload = base64UrlEncode(jsonEncode({
     'sub': userId,
+    'session_id': ?sessionId,
     'email': 'test@test.com',
     'aud': 'authenticated',
     'role': 'authenticated',
@@ -52,6 +53,9 @@ final Map<String, Duration> tableResponseDelays = {};
 /// 테이블별 REST 응답 본문을 그대로(200) 돌려준다. 깨진 본문·빈 본문을 만들 때 쓴다.
 /// `'POST:user_agreement'` 처럼 요청 방법을 붙인 키가 먼저다.
 final Map<String, String> rawTableBodies = {};
+
+/// 새 로그인마다 커진다. 토큰 갱신은 같은 세션 ID 를 유지한다(Supabase 와 같다).
+int _signIns = 0;
 
 /// 값이 있으면 로그인 응답의 사용자를 이 값으로 바꾼다(다른 계정의 로그인).
 String? nextSignInUserId;
@@ -107,7 +111,6 @@ void _setupClient(Map<String, dynamic> tableResponses, {
   Map<String, int>? functionStatusCodes,
   Map<String, int>? tableStatusCodes,
 }) {
-  final fakeJwt = userId != null ? _createFakeJwt(userId) : null;
   capturedMockRequests.clear();
   capturedMockWrites.clear();
   functionStatusQueues.clear();
@@ -128,11 +131,13 @@ void _setupClient(Map<String, dynamic> tableResponses, {
       if (userId != null) {
         // Token endpoint (sign-in, refresh)
         if (path.contains('/token') || path.contains('/user')) {
+          if (uri.queryParameters['grant_type'] != 'refresh_token') _signIns++;
           return http.Response(
             jsonEncode({
-              'access_token': nextSignInUserId == null
-                  ? fakeJwt
-                  : _createFakeJwt(nextSignInUserId!),
+              'access_token': _createFakeJwt(
+                nextSignInUserId ?? userId,
+                sessionId: 'session-$_signIns',
+              ),
               'token_type': 'bearer',
               'expires_in': 3600,
               'refresh_token': 'fake-refresh-token',
@@ -300,7 +305,7 @@ void tearDownMockSupabase() {
 
 /// [userId] 로 로그인된 세션의 JSON. `auth.recoverSession` 으로 계정을 바꿀 때 쓴다.
 String fakeSessionFor(String userId) => jsonEncode({
-  'access_token': _createFakeJwt(userId),
+  'access_token': _createFakeJwt(userId, sessionId: 'other-${++_signIns}'),
   'token_type': 'bearer',
   'expires_in': 3600,
   'refresh_token': 'fake-refresh-$userId',

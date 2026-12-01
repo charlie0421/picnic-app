@@ -1,9 +1,11 @@
 import 'dart:async';
+import 'dart:convert';
 
 import 'package:flutter/scheduler.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:picnic_lib/supabase_options.dart';
-import 'package:supabase_flutter/supabase_flutter.dart' show SupabaseClient;
+import 'package:supabase_flutter/supabase_flutter.dart'
+    show Session, SupabaseClient;
 
 /// 현재 Supabase 클라이언트. 초기화되지 않았으면 null.
 SupabaseClient? _authClient() {
@@ -60,9 +62,13 @@ final _authTransitionsProvider = Provider<_AuthTransitions>((ref) {
 
 /// 한 번의 확인을 요청한 계정, 그때의 세션 인스턴스, 그때까지의 계정 전환 횟수.
 final class AuthOwner {
-  AuthOwner._(this._tracker, this.userId, this._session, this._count);
+  AuthOwner._(this._tracker, this._session, this._count)
+    : userId = _session?.user.id,
+      _sessionId = _sessionIdOf(_session);
 
-  factory AuthOwner.capture(ProviderContainer container) {
+  /// [session] 을 주면 그 세션의 소유자다. 이미 다른 세션으로 바뀌었으면 처음부터
+  /// [isCurrent] 가 false 다. 주지 않으면 지금 세션의 소유자다.
+  factory AuthOwner.capture(ProviderContainer container, {Session? session}) {
     var tracker = container.read(_authTransitionsProvider);
     if (!identical(tracker.client, _authClient())) {
       // 클라이언트가 바뀌었으면 이전 구독을 해제하고 지금 클라이언트를 관측한다.
@@ -71,13 +77,9 @@ final class AuthOwner {
     }
     // 로그인 직후에는 세션이 이미 바뀌었지만 그 이벤트가 아직 오지 않았다. 지금 반영해
     // 두지 않으면 곧 도착할 자기 로그인의 이벤트가 이 소유자를 무효로 만든다.
-    tracker.observe(tracker.client?.auth.currentUser?.id);
-    return AuthOwner._(
-      tracker,
-      tracker.client?.auth.currentUser?.id,
-      tracker.client?.auth.currentSession,
-      tracker.count,
-    );
+    final now = tracker.client?.auth.currentSession;
+    tracker.observe(now?.user.id);
+    return AuthOwner._(tracker, session ?? now, tracker.count);
   }
 
   final _AuthTransitions _tracker;
@@ -86,7 +88,10 @@ final class AuthOwner {
   final String? userId;
 
   /// 비교에만 쓴다. 세션 내용은 읽거나 기록하지 않는다.
-  final Object? _session;
+  final Session? _session;
+
+  /// 로그인마다 다르고 토큰 갱신에는 같은 값. 토큰에 없으면 null.
+  final String? _sessionId;
   final int _count;
 
   /// 이 소유자를 잡은 ProviderScope 가 폐기됐는지. 폐기됐으면 그 컨테이너를 읽지 않는다.
@@ -99,8 +104,13 @@ final class AuthOwner {
     return !_tracker.disposed &&
         identical(client, _tracker.client) &&
         _tracker.count == _count &&
-        client?.auth.currentUser?.id == userId;
+        client?.auth.currentUser?.id == userId &&
+        _isSameLogin(_sessionIdOf(client?.auth.currentSession));
   }
+
+  /// 세션 ID 가 없는 토큰은 비교할 수 없다. 그때는 계정과 전환 횟수로만 판단한다.
+  bool _isSameLogin(String? sessionId) =>
+      sessionId == null || _sessionId == null || sessionId == _sessionId;
 
   /// 확인 이후 세션 인스턴스가 바뀌었는지. 같은 계정의 토큰 갱신도, 이벤트가
   /// 아직 전달되지 않은 계정 전환도 여기서는 같아 보인다.
@@ -120,5 +130,19 @@ final class AuthOwner {
       await Future<void>.delayed(Duration.zero);
     }
     return isCurrent;
+  }
+}
+
+/// 접근 토큰의 `session_id`. 같은 계정의 새 로그인과 토큰 갱신을 구분한다.
+String? _sessionIdOf(Session? session) {
+  final parts = session?.accessToken.split('.');
+  if (parts == null || parts.length != 3) return null;
+  try {
+    final payload = jsonDecode(
+      utf8.decode(base64Url.decode(base64Url.normalize(parts[1]))),
+    );
+    return payload is Map ? payload['session_id'] as String? : null;
+  } catch (_) {
+    return null;
   }
 }

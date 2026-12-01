@@ -26,7 +26,7 @@ Future<({AgreementResult result, DateTime? storedAt})> submitAgreement(
   AuthOwner owner,
 ) async {
   final userId = owner.userId;
-  if (userId == null || !await owner.stillCurrent()) {
+  if (userId == null || !await owner.stillCurrent() || !owner.isCurrent) {
     return _result(AgreementResult.accountChanged);
   }
   try {
@@ -38,7 +38,7 @@ Future<({AgreementResult result, DateTime? storedAt})> submitAgreement(
           ignoreDuplicates: true,
         )
         .select('id,terms,privacy');
-    if (!await owner.stillCurrent()) {
+    if (!await owner.stillCurrent() || !owner.isCurrent) {
       return _result(AgreementResult.accountChanged);
     }
 
@@ -47,7 +47,7 @@ Future<({AgreementResult result, DateTime? storedAt})> submitAgreement(
         .select('id,terms,privacy')
         .eq('id', userId)
         .maybeSingle();
-    if (!await owner.stillCurrent()) {
+    if (!await owner.stillCurrent() || !owner.isCurrent) {
       return _result(AgreementResult.accountChanged);
     }
 

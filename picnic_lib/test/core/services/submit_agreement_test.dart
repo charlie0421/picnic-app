@@ -264,6 +264,37 @@ void main() {
     });
   }
 
+  test('fails when neither the write nor the read-back has privacy', () async {
+    final o = await owner();
+    server
+      ..onRepresentation = ((rows) => [
+        {...rows.single, 'privacy': null},
+      ])
+      ..onRead = (row) => {...?row, 'privacy': null};
+    expect((await submitAgreement(o)).result, AgreementResult.failed);
+  });
+
+  test('fails when neither the write nor the read-back has terms', () async {
+    final o = await owner();
+    server
+      ..onRepresentation = ((rows) => [
+        {...rows.single, 'terms': null},
+      ])
+      ..onRead = (row) => {...?row, 'terms': null};
+    expect((await submitAgreement(o)).result, AgreementResult.failed);
+  });
+
+  test(
+    'another account during the write: does not read anything back',
+    () async {
+      final o = await owner();
+      server.afterWrite = () => signIn(_b);
+      await submitAgreement(o);
+
+      expect(server.reads, isEmpty);
+    },
+  );
+
   test('nothing written and nothing stored is a failure', () async {
     final o = await owner();
     server
