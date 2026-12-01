@@ -16,6 +16,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:google_sign_in_platform_interface/google_sign_in_platform_interface.dart';
 import 'package:picnic_lib/core/config/environment.dart';
 import 'package:picnic_lib/core/errors/anti_abuse_exception.dart';
+import 'package:picnic_lib/core/services/auth/auth_owner.dart';
 import 'package:picnic_lib/core/services/auth/auth_service.dart';
 import 'package:picnic_lib/core/utils/route_manager.dart';
 import 'package:picnic_lib/data/models/common/social_login_result.dart';
@@ -27,6 +28,7 @@ import 'package:picnic_lib/presentation/dialogs/simple_dialog.dart';
 import 'package:picnic_lib/presentation/pages/signup/agreement_privacy_page.dart';
 import 'package:picnic_lib/presentation/pages/signup/agreement_terms_page.dart';
 import 'package:picnic_lib/presentation/pages/signup/login_page.dart';
+import 'package:picnic_lib/presentation/pages/signup/sign_up_host.dart';
 import 'package:picnic_lib/presentation/providers/navigation_provider.dart';
 import 'package:picnic_lib/presentation/providers/user_info_provider.dart';
 import 'package:picnic_lib/presentation/screens/signup/signup_screen.dart';
@@ -1963,6 +1965,51 @@ void main() {
       expect(app.ref.read(userInfoProvider).value?.id, _userId);
     },
   );
+
+  // ---- 변형 검사가 찾은 빈틈 ----
+
+  appTest('the back arrow does nothing while the consent is being written', (
+    app,
+  ) async {
+    await app.openAgreement(_Entry.myPage);
+    await app.openPrivacy();
+    final arrow = app.tester.getCenter(
+      find
+          .descendant(
+            of: find.byType(AgreementPrivacyPage),
+            matching: find.byType(InkWell),
+          )
+          .first,
+    );
+    tableResponseDelays['user_agreement'] = const Duration(seconds: 1);
+    await app.tester.tap(find.text(app.l.label_button_agreement).hitTestable());
+    await app.turn();
+    await app.tester.tapAt(arrow);
+    await app.turn();
+
+    expect(app.signUpStack.peek(), isA<AgreementPrivacyPage>());
+    await app.until(
+      () => find.text(app.l.message_agreement_success).evaluate().isNotEmpty,
+      'success dialog',
+    );
+    await app.settle();
+  });
+
+  appTest('the end of one login does not reset the agreement page of another', (
+    app,
+  ) async {
+    await app.openAgreement(_Entry.myPage);
+    final container = ProviderScope.containerOf(navigatorKey.currentContext!);
+    final page = app.signUpStack.peek();
+    final stranger = AuthOwner.capture(container);
+
+    resetSignUpOf(container, stranger);
+    expect(app.signUpStack.peek(), same(page));
+
+    resetSignUpOf(container, (page as AgreementTermsPage).owner!);
+    expect(app.signUpStack.peek(), isA<LoginPage>());
+    await app.settle();
+  });
 }
 
 class _FakeLogin implements SocialLogin {
