@@ -596,6 +596,112 @@ void main() {
       },
     );
   }
+
+  // ---- 리뷰 AF-01..AF-09 ----
+
+  appTest(
+    'AF-02: a failed profile read does not show the agreement page to an agreed user',
+    agreed: true,
+    (app) async {
+      setupMockSupabase(
+        {},
+        userId: _userId,
+        tableStatusCodes: {'user_profiles': 500},
+      );
+      await app.openLogin(_Entry.myPage);
+      await app.tapGoogle();
+      await app.until(() => supabase.auth.currentUser != null, 'logged in');
+      await app.settle();
+
+      expect(app.agreementVisible, isFalse);
+    },
+  );
+
+  appTest(
+    'AF-03: the agreement page is visible above a page opened while the login was pending',
+    (app) async {
+      tableResponseDelays['user_profiles'] = const Duration(seconds: 2);
+      await app.openLogin(_Entry.myPage);
+      await app.tapGoogle();
+      await app.until(() => supabase.auth.currentUser != null, 'logged in');
+      unawaited(
+        navigatorKey.currentState!.push(
+          MaterialPageRoute<void>(
+            settings: const RouteSettings(name: 'deep link'),
+            builder: (_) => const Scaffold(body: Text('deep link page')),
+          ),
+        ),
+      );
+      await app.settle();
+
+      expect(app.agreementVisible, isTrue);
+    },
+  );
+
+  appTest(
+    'AF-08: a failed last_provider write does not hide the agreement page',
+    (app) async {
+      final messenger =
+          TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+      messenger.setMockMethodCallHandler(
+        const MethodChannel('plugins.it_nomads.com/flutter_secure_storage'),
+        (c) async {
+          final key = (c.arguments as Map?)?['key'];
+          if (c.method == 'write' && key == 'last_provider') {
+            throw PlatformException(code: 'keystore', message: 'BAD_DECRYPT');
+          }
+          return c.method == 'containsKey' ? false : null;
+        },
+      );
+      await app.openLogin(_Entry.myPage);
+      await app.tapGoogle();
+      await app.until(() => supabase.auth.currentUser != null, 'logged in');
+      await app.settle();
+
+      expect(app.agreementVisible, isTrue);
+    },
+  );
+
+  appTest(
+    'AF-09: a withdrawn user who goes back during the profile read is still told',
+    (app) async {
+      setupMockSupabase({
+        'user_profiles': [
+          {..._profile(agreed: true), 'deleted_at': '2026-01-01T00:00:00Z'},
+        ],
+      }, userId: _userId);
+      tableResponseDelays['user_profiles'] = const Duration(seconds: 2);
+      await app.openLogin(_Entry.myPage);
+      await app.tapGoogle();
+      await app.until(() => supabase.auth.currentUser != null, 'logged in');
+      navigatorKey.currentState!.pop();
+      await app.settle();
+
+      expect(find.text(app.l.error_message_withdrawal), findsOneWidget);
+    },
+  );
+
+  appTest(
+    'AF-01: the agreement of one account is not written for another account',
+    (app) async {
+      await app.openLogin(_Entry.myPage);
+      await app.tapGoogle();
+      await app.until(() => app.agreementVisible, 'agreement page');
+      await app.settle();
+      // 동의 화면이 열려 있는 동안 다른 계정으로 바뀐다.
+      final other = fakeSessionFor('00000000-0000-4000-8000-00000000000b');
+      await app.tester.runAsync(() => supabase.auth.recoverSession(other));
+      expect(supabase.auth.currentUser!.id, isNot(_userId));
+
+      for (var i = 0; i < 2; i++) {
+        final agree = find.text(app.l.label_button_agreement).hitTestable();
+        if (agree.evaluate().isEmpty) break;
+        await app.tester.tap(agree);
+        await app.settle();
+      }
+      expect(_agreementWrites(), isEmpty);
+    },
+  );
 }
 
 /// `user_agreement` 에 쓴 요청. 조회(GET)와 구분하려고 upsert 의 on_conflict 또는

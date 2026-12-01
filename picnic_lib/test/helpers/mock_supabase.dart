@@ -272,3 +272,22 @@ void tearDownMockSupabase() {
   functionStatusQueues.clear();
   tableResponseDelays.clear();
 }
+
+/// [userId] 로 로그인된 세션의 JSON. `auth.recoverSession` 으로 계정을 바꿀 때 쓴다.
+String fakeSessionFor(String userId) => jsonEncode({
+  'access_token': _createFakeJwt(userId),
+  'token_type': 'bearer',
+  'expires_in': 3600,
+  'refresh_token': 'fake-refresh-$userId',
+  'expires_at':
+      DateTime.now().add(const Duration(hours: 1)).millisecondsSinceEpoch ~/ 1000,
+  'user': {
+    'id': userId,
+    'email': 'other@test.com',
+    'aud': 'authenticated',
+    'role': 'authenticated',
+    'app_metadata': <String, dynamic>{},
+    'user_metadata': <String, dynamic>{},
+    'created_at': '2026-01-01T00:00:00Z',
+  },
+});
