@@ -1654,6 +1654,129 @@ void main() {
     expect(app.agreementVisible, isTrue);
     expect(app.routes.stack, ['/', SignUpScreen.routeName]);
   });
+
+  // ---- 5차 재확인 ----
+
+  final dialogs = <String, Future<String> Function(_App)>{
+    'retry': (app) async {
+      statusCodes['user_profiles'] = 500;
+      await app.openLogin(_Entry.myPage);
+      await app.tapGoogle();
+      await app.until(app.retryShown, 'retry dialog');
+      return app.l.label_retry;
+    },
+    'cancel of retry': (app) async {
+      statusCodes['user_profiles'] = 500;
+      await app.openLogin(_Entry.myPage);
+      await app.tapGoogle();
+      await app.until(app.retryShown, 'retry dialog');
+      return app.l.dialog_button_cancel;
+    },
+    'withdrawal notice': (app) async {
+      rawTableBodies['user_profiles'] = jsonEncode([
+        {..._profile(agreed: false), 'deleted_at': '2026-01-01T00:00:00Z'},
+      ]);
+      await app.openLogin(_Entry.myPage);
+      await app.tapGoogle();
+      await app.until(
+        () => find.text(app.l.error_message_withdrawal).evaluate().isNotEmpty,
+        'withdrawal dialog',
+      );
+      return app.l.dialog_button_ok;
+    },
+    'consent result': (app) async {
+      await app.openAgreement(_Entry.myPage);
+      await app.openPrivacy();
+      await app.tester.tap(
+        find.text(app.l.label_button_agreement).hitTestable(),
+      );
+      await app.until(
+        () => find.text(app.l.message_agreement_success).evaluate().isNotEmpty,
+        'success dialog',
+      );
+      return app.l.dialog_button_ok;
+    },
+    'consent failure': (app) async {
+      await app.openAgreement(_Entry.myPage);
+      await app.openPrivacy();
+      statusCodes['user_agreement'] = 500;
+      await app.tester.tap(
+        find.text(app.l.label_button_agreement).hitTestable(),
+      );
+      await app.until(
+        () => find.text(app.l.message_agreement_fail).evaluate().isNotEmpty,
+        'failure dialog',
+      );
+      return app.l.dialog_button_ok;
+    },
+  };
+  for (final MapEntry(key: name, value: open) in dialogs.entries) {
+    appTest('AI-01: a late tap on the closed $name closes nothing else', (
+      app,
+    ) async {
+      final label = await open(app);
+      await app.settle();
+      final press = app.tester
+          .widget<TextButton>(find.widgetWithText(TextButton, label).last)
+          .onPressed!;
+      nextSignInUserId = _other;
+      await app.tester.runAsync(
+        () => supabase.auth.signInWithPassword(
+          email: 'b@test.com',
+          password: 'x',
+        ),
+      );
+      await app.settle();
+      final before = List.of(app.routes.stack);
+      press();
+      await app.settle();
+
+      expect(app.routes.stack, before);
+      expect(supabase.auth.currentUser?.id, _other);
+    });
+  }
+
+  appTest(
+    'AJ-01: a page opened right after an agreed login is kept',
+    agreed: true,
+    (app) async {
+      await app.openLogin(_Entry.myPage);
+      await app.tapGoogle();
+      for (var i = 0; i < 400 && app.routes.stack.length > 1; i++) {
+        await app.turn(5);
+      }
+      expect(app.routes.stack, ['/']);
+      unawaited(app.push('deep link'));
+      await app.settle();
+
+      expect(app.routes.stack, ['/', 'deep link']);
+    },
+  );
+
+  appTest(
+    'an agreed login from a detail page returns to that page',
+    agreed: true,
+    (app) async {
+      await app.tester.tap(find.text('open detail'));
+      await app.until(
+        () => find.text('detail needs login').evaluate().isNotEmpty,
+        'detail',
+      );
+      await app.settle();
+      await app.tester.tap(find.text('detail needs login'));
+      await app.acceptLoginDialog();
+      await app.until(
+        () => find.byType(LoginPage).evaluate().isNotEmpty,
+        'login page',
+      );
+      await app.settle();
+      await app.tapGoogle();
+      await app.until(() => supabase.auth.currentUser != null, 'logged in');
+      await app.settle();
+
+      expect(app.routes.stack, ['/', 'detail']);
+    },
+  );
 }
 
 class _FakeLogin implements SocialLogin {
