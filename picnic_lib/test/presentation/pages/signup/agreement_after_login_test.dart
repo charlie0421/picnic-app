@@ -28,6 +28,7 @@ import 'package:picnic_lib/presentation/pages/signup/agreement_privacy_page.dart
 import 'package:picnic_lib/presentation/pages/signup/agreement_terms_page.dart';
 import 'package:picnic_lib/presentation/pages/signup/login_page.dart';
 import 'package:picnic_lib/presentation/providers/navigation_provider.dart';
+import 'package:picnic_lib/presentation/providers/user_info_provider.dart';
 import 'package:picnic_lib/presentation/screens/signup/signup_screen.dart';
 import 'package:picnic_lib/supabase_options.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -1437,6 +1438,119 @@ void main() {
       );
     },
   );
+
+  // ---- 4차 재확인 ----
+
+  appTest(
+    'AF-01: a late profile of an old login does not replace the profile of a new login',
+    (app) async {
+      tableResponseDelays['user_profiles'] = const Duration(seconds: 2);
+      await app.openLogin(_Entry.myPage);
+      await app.tapGoogle();
+      await app.until(app.profileRequested, 'profile request');
+      await app.tester.runAsync(
+        () => supabase.auth.signInWithPassword(
+          email: 'a@test.com',
+          password: 'x',
+        ),
+      );
+      final before = app.ref.read(userInfoProvider).value;
+      await app.settle();
+
+      expect(app.ref.read(userInfoProvider).value, same(before));
+    },
+  );
+
+  for (final entry in _Entry.values) {
+    appTest(
+      'AG-04: ${entry.name}: an agreed login retires the agreement page of an older login',
+      (app) async {
+        google.gate = Completer<void>();
+        await app.openLogin(_Entry.myPage);
+        await app.tapGoogle();
+        await app.until(() => google.calls == 1, 'first login is pending');
+        final first = google.gate!;
+        navigatorKey.currentState!.pop();
+        await app.settle();
+        google.gate = Completer<void>();
+        await app.openLogin(entry);
+        await app.tapGoogle();
+        await app.until(() => google.calls == 2, 'second login is pending');
+        final second = google.gate!;
+
+        first.complete();
+        await app.until(() => app.agreementVisible, 'first agreement page');
+        await app.settle();
+        app.becomes(_other, _profile(agreed: true));
+        second.complete();
+        await app.until(
+          () => supabase.auth.currentUser?.id == _other,
+          'second logged in',
+        );
+        await app.settle();
+
+        expect(app.agreementVisible, isFalse);
+        expect(app.routes.stack, ['/']);
+      },
+    );
+  }
+
+  for (final agreed in [true, false]) {
+    appTest(
+      'AI-01: a newer login removes the retry dialog of an older login (agreed: $agreed)',
+      (app) async {
+        google.gate = Completer<void>();
+        await app.openLogin(_Entry.myPage);
+        await app.tapGoogle();
+        await app.until(() => google.calls == 1, 'first login is pending');
+        final first = google.gate!;
+        navigatorKey.currentState!.pop();
+        await app.settle();
+        google.gate = Completer<void>();
+        await app.openLogin(_Entry.communityHome);
+        await app.tapGoogle();
+        await app.until(() => google.calls == 2, 'second login is pending');
+        final second = google.gate!;
+
+        statusCodes['user_profiles'] = 500;
+        first.complete();
+        await app.until(app.retryShown, 'retry dialog of the first login');
+        await app.settle();
+        statusCodes.clear();
+        app.becomes(_other, _profile(agreed: agreed));
+        second.complete();
+        await app.until(
+          () => supabase.auth.currentUser?.id == _other,
+          'second logged in',
+        );
+        await app.settle();
+
+        expect(app.retryShown(), isFalse);
+        if (!agreed) {
+          expect(app.agreementVisible, isTrue);
+          await app.agreeToTheEnd();
+          expect(_agreementWrites().map((w) => w['id']), [_other]);
+        }
+        expect(app.retryShown(), isFalse);
+        expect(app.routes.stack, ['/']);
+      },
+    );
+  }
+
+  appTest('AI-01: a logout removes the retry dialog', (app) async {
+    statusCodes['user_profiles'] = 500;
+    await app.openLogin(_Entry.myPage);
+    await app.tapGoogle();
+    await app.until(app.retryShown, 'retry dialog');
+    await app.settle();
+    unawaited(app.push('deep link'));
+    await app.settle();
+    await app.tester.runAsync(() => supabase.auth.signOut());
+    await app.settle();
+
+    expect(app.retryShown(), isFalse);
+    expect(app.routes.stack, ['/', SignUpScreen.routeName, 'deep link']);
+  });
 }
 
 class _FakeLogin implements SocialLogin {
