@@ -42,7 +42,7 @@ void main() {
         ],
       ),
     );
-    expect(find.text('Blue purchase bonus'), findsOneWidget);
+    expect(find.text('Blue Check purchase bonus'), findsOneWidget);
     expect(find.text('-113'), findsOneWidget);
     expect(find.textContaining('2026.08.01'), findsOneWidget);
     for (final unrelated in [
@@ -59,7 +59,7 @@ void main() {
           ],
         ),
       );
-      expect(find.text('Blue purchase bonus'), findsNothing);
+      expect(find.text('Blue Check purchase bonus'), findsNothing);
       expect(find.text('-113'), findsOneWidget);
     }
     await tester.pumpWidget(
@@ -72,7 +72,7 @@ void main() {
       ),
     );
     expect(
-      find.text('Blue purchase bonus'),
+      find.text('Blue Check purchase bonus'),
       findsNothing,
       reason: 'TTJA keeps its original history label',
     );

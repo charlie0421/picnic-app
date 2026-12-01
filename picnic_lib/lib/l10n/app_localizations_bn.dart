@@ -12,6 +12,33 @@ class AppLocalizationsBn extends AppLocalizations {
   String get blue_check_title => 'ব্লু চেক';
 
   @override
+  String get blue_check_phone_status => 'ফোন নম্বর যাচাই';
+
+  @override
+  String get blue_check_phone_complete => 'যাচাই সম্পন্ন';
+
+  @override
+  String get blue_check_phone_incomplete => 'যাচাই হয়নি';
+
+  @override
+  String get blue_check_bonus_status => 'কেনাকাটার বোনাস';
+
+  @override
+  String get blue_check_bonus_eligible => 'যোগ্য';
+
+  @override
+  String get blue_check_bonus_ineligible => 'যোগ্য নয়';
+
+  @override
+  String get blue_check_bonus_setup_needed => 'প্রোফাইলের তথ্য প্রয়োজন';
+
+  @override
+  String get blue_check_start_verification => 'ফোন নম্বর যাচাই করুন';
+
+  @override
+  String get blue_check_enter_profile => 'প্রোফাইলের তথ্য দিন';
+
+  @override
   String get blue_check_verified => 'ফোন নম্বর যাচাই হয়েছে';
 
   @override
@@ -2196,10 +2223,12 @@ class AppLocalizationsBn extends AppLocalizations {
   String get profile_photo_change => 'প্রোফাইলের ছবি পরিবর্তন করুন';
 
   @override
-  String get purchase_reward_blue_estimate => 'Blue বোনাস (আনুমানিক)';
+  String purchase_reward_blue_estimate(String amount) {
+    return 'ব্লু চেক আনুমানিক $amount';
+  }
 
   @override
-  String get wallet_blue_purchase_bonus => 'Blue ক্রয় বোনাস';
+  String get wallet_blue_purchase_bonus => 'ব্লু চেক কেনাকাটার বোনাস';
 }
 
 /// The translations for Bengali Bangla, as used in Bangladesh (`bn_BD`).
@@ -2208,6 +2237,33 @@ class AppLocalizationsBnBd extends AppLocalizationsBn {
 
   @override
   String get blue_check_title => 'ব্লু চেক';
+
+  @override
+  String get blue_check_phone_status => 'ফোন নম্বর যাচাই';
+
+  @override
+  String get blue_check_phone_complete => 'যাচাই সম্পন্ন';
+
+  @override
+  String get blue_check_phone_incomplete => 'যাচাই হয়নি';
+
+  @override
+  String get blue_check_bonus_status => 'কেনাকাটার বোনাস';
+
+  @override
+  String get blue_check_bonus_eligible => 'যোগ্য';
+
+  @override
+  String get blue_check_bonus_ineligible => 'যোগ্য নয়';
+
+  @override
+  String get blue_check_bonus_setup_needed => 'প্রোফাইলের তথ্য প্রয়োজন';
+
+  @override
+  String get blue_check_start_verification => 'ফোন নম্বর যাচাই করুন';
+
+  @override
+  String get blue_check_enter_profile => 'প্রোফাইলের তথ্য দিন';
 
   @override
   String get blue_check_verified => 'ফোন নম্বর যাচাই হয়েছে';
@@ -4395,8 +4451,10 @@ class AppLocalizationsBnBd extends AppLocalizationsBn {
   String get profile_photo_change => 'প্রোফাইলের ছবি পরিবর্তন করুন';
 
   @override
-  String get purchase_reward_blue_estimate => 'Blue বোনাস (আনুমানিক)';
+  String purchase_reward_blue_estimate(String amount) {
+    return 'ব্লু চেক আনুমানিক $amount';
+  }
 
   @override
-  String get wallet_blue_purchase_bonus => 'Blue ক্রয় বোনাস';
+  String get wallet_blue_purchase_bonus => 'ব্লু চেক কেনাকাটার বোনাস';
 }

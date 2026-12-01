@@ -1,5 +1,14 @@
 {
   "blue_check_title": "Blue Check",
+  "blue_check_phone_status": "ဖုန်းနံပါတ် အတည်ပြုခြင်း",
+  "blue_check_phone_complete": "အတည်ပြုပြီး",
+  "blue_check_phone_incomplete": "အတည်မပြုရသေး",
+  "blue_check_bonus_status": "ဝယ်ယူမှု ဘောနပ်စ်",
+  "blue_check_bonus_eligible": "အကျုံးဝင်သည်",
+  "blue_check_bonus_ineligible": "အကျုံးမဝင်ပါ",
+  "blue_check_bonus_setup_needed": "ပရိုဖိုင် အချက်အလက် ဖြည့်ရန် လိုအပ်သည်",
+  "blue_check_start_verification": "ဖုန်းနံပါတ် အတည်ပြုရန်",
+  "blue_check_enter_profile": "ပရိုဖိုင် အချက်အလက် ဖြည့်ရန်",
   "blue_check_verified": "ဖုန်းနံပါတ် အတည်ပြုပြီး",
   "blue_check_benefit_setup": "အကျိုးခံစားခွင့်အတွက် မပြည့်စုံသော ပရိုဖိုင်အချက်အလက်များကို ဖြည့်ပါ။ အတည်ပြုအမှတ်အသားနှင့် အကျိုးခံစားခွင့် အရည်အချင်းကို သီးခြားစစ်ဆေးပါသည်။",
   "blue_check_privacy": "အတည်ပြု SMS ပို့ရန်နှင့် အလွဲသုံးစားမှု ကာကွယ်ရန် ဖုန်းနံပါတ်ကို အသုံးပြုပါသည်။",
@@ -2583,6 +2592,6 @@
   "expiry_tonight_at_midnight": "ယနေ့ည သန်းခေါင်ယံ",
   "error_ad_device_account_restricted_message": "ဤစက်တွင် ယခုအကောင့်ဖြင့် ကြော်ငြာကြည့်ရှုခြင်းကို ယာယီကန့်သတ်ထားပါသည်။",
   "profile_photo_change": "ပရိုဖိုင်ဓာတ်ပုံ ပြောင်းရန်",
-  "purchase_reward_blue_estimate": "Blue ဘောနပ်စ် (ခန့်မှန်း)",
-  "wallet_blue_purchase_bonus": "Blue ဝယ်ယူမှု ဘောနပ်စ်"
+  "purchase_reward_blue_estimate": "ခန့်မှန်း Blue Check {amount}",
+  "wallet_blue_purchase_bonus": "Blue Check ဝယ်ယူမှု ဘောနပ်စ်"
 }

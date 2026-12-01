@@ -18,6 +18,7 @@ import 'package:picnic_lib/presentation/common/picnic_cached_network_image.dart'
 import 'package:picnic_lib/presentation/common/picnic_list_item.dart';
 import 'package:picnic_lib/presentation/dialogs/require_login_dialog.dart'
     show showRequireLoginDialog;
+import 'package:picnic_lib/presentation/pages/my_page/blue_check_section.dart';
 import 'package:picnic_lib/presentation/pages/my_page/my_profile.dart';
 import 'package:picnic_lib/presentation/pages/my_page/qna/qna_thread_list_page.dart';
 import 'package:picnic_lib/presentation/pages/my_page/setting_page.dart';
@@ -121,6 +122,14 @@ class _MyPageState extends ConsumerState<MyPage>
                 // 프로필
                 data != null ? _buildProfile() : _buildNonLogin(),
                 const SizedBox(height: 16),
+                if (data != null)
+                  BlueCheckSection(
+                    onOpen: () => ref
+                        .read(navigationInfoProvider.notifier)
+                        .setCurrentMyPage(
+                          const MyProfilePage(openBlueCheck: true),
+                        ),
+                  ),
                 // 파우치는 공통 위젯. 새로고침은 스토어·무료충전소와 같은 동작
                 // (프로필 + 지갑 요약 재조회) — 여기만 빠져 있었다 (PICNIC-2689).
                 StorePointInfo(
@@ -323,6 +332,7 @@ class _MyPageState extends ConsumerState<MyPage>
                     style: PicnicUi.text(size: 18, weight: FontWeight.w700),
                   ),
                 ),
+                const BlueCheckBadge(),
                 SizedBox(width: 8.w),
                 SvgPicture.asset(
                   package: 'picnic_lib',

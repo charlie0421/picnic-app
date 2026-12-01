@@ -12,6 +12,33 @@ class AppLocalizationsJa extends AppLocalizations {
   String get blue_check_title => 'ブルーチェック';
 
   @override
+  String get blue_check_phone_status => '携帯電話の認証';
+
+  @override
+  String get blue_check_phone_complete => '認証済み';
+
+  @override
+  String get blue_check_phone_incomplete => '未認証';
+
+  @override
+  String get blue_check_bonus_status => '購入ボーナス';
+
+  @override
+  String get blue_check_bonus_eligible => '対象';
+
+  @override
+  String get blue_check_bonus_ineligible => '対象外';
+
+  @override
+  String get blue_check_bonus_setup_needed => 'プロフィール設定が必要';
+
+  @override
+  String get blue_check_start_verification => '携帯電話を認証';
+
+  @override
+  String get blue_check_enter_profile => 'プロフィール情報を入力';
+
+  @override
   String get blue_check_verified => '電話番号認証済み';
 
   @override
@@ -2109,8 +2136,10 @@ class AppLocalizationsJa extends AppLocalizations {
   String get profile_photo_change => 'プロフィール写真を変更';
 
   @override
-  String get purchase_reward_blue_estimate => 'ブルーボーナス（見込み）';
+  String purchase_reward_blue_estimate(String amount) {
+    return 'ブルーチェック $amount の見込み';
+  }
 
   @override
-  String get wallet_blue_purchase_bonus => 'ブルー購入ボーナス';
+  String get wallet_blue_purchase_bonus => 'ブルーチェック購入ボーナス';
 }

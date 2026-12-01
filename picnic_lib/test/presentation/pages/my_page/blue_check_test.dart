@@ -8,6 +8,7 @@ import 'package:http/testing.dart';
 import 'package:picnic_lib/core/config/environment.dart';
 import 'package:picnic_lib/presentation/pages/my_page/my_profile.dart';
 import 'package:picnic_lib/presentation/providers/blue_check_provider.dart';
+import 'package:picnic_lib/presentation/screens/mypage_screen.dart';
 import 'package:picnic_lib/supabase_options.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 import 'package:yet_another_json_isolate/yet_another_json_isolate.dart';
@@ -144,6 +145,8 @@ class _Backend {
       result = json([
         MockData.userProfile(id: 'member-a', avatarUrl: null).toJson(),
       ]);
+    } else if (path.endsWith('/artist_user_bookmark')) {
+      result = json([]);
     } else if (path.endsWith('/logout')) {
       result = http.Response('', 204);
     } else {
@@ -473,12 +476,55 @@ void main() {
     },
   );
 
+  testWidgets(
+    'My Page shows eligible bonus without a phone badge before opening details',
+    (tester) async {
+      tester.view.devicePixelRatio = 1;
+      tester.view.physicalSize = const Size(320, 700);
+      addTearDown(tester.view.reset);
+      backend.status = {
+        ...backend.status as Map<String, dynamic>,
+        'has_birth_date': true,
+        'has_reward_gender': true,
+        'purchase_eligible': true,
+      };
+      await tester.pumpWidget(
+        buildTestApp(
+          const MyPageScreen(),
+          overrideNavigation: false,
+          extraOverrides: [
+            picnicBlueCheckEnabledProvider.overrideWithValue(true),
+          ],
+          locale: const Locale('en'),
+          textScaler: const TextScaler.linear(2),
+          userProfile: MockData.userProfile(id: 'member-a', avatarUrl: null),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      expect(find.text('Phone verification').hitTestable(), findsOneWidget);
+      expect(find.text('Not verified').hitTestable(), findsOneWidget);
+      expect(find.text('Purchase bonus').hitTestable(), findsOneWidget);
+      expect(find.text('Eligible').hitTestable(), findsOneWidget);
+      expect(find.byKey(const Key('blue-check-badge')), findsNothing);
+      expect(find.byKey(const Key('blue-phone')), findsNothing);
+
+      await tester.tap(find.text('Verify phone'));
+      await tester.pumpAndSettle();
+      expect(find.byType(MyProfilePage), findsOneWidget);
+      expect(find.byKey(const Key('blue-phone')), findsOneWidget);
+      expect(tester.takeException(), isNull);
+    },
+  );
+
   testWidgets('normal own-profile entry is driven by server status', (
     tester,
   ) async {
     await pump(tester);
     expect(find.byKey(const Key('blue-check-entry')), findsOneWidget);
     expect(find.byKey(const Key('blue-check-badge')), findsNothing);
+    expect(find.text('Not verified'), findsOneWidget);
+    expect(find.text('Not eligible'), findsOneWidget);
     expect(backend.calls('/get_blue_check_status'), hasLength(1));
   });
 
@@ -552,6 +598,58 @@ void main() {
     });
   }
 
+  testWidgets('empty supported regions are explained on the card', (
+    tester,
+  ) async {
+    backend.status = {
+      ...backend.status as Map<String, dynamic>,
+      'supported_regions': <String>[],
+    };
+    await pump(tester);
+    expect(
+      find.text(
+        'Phone verification is currently unavailable. Try again later.',
+      ),
+      findsOneWidget,
+    );
+    expect(find.text('Verify phone'), findsNothing);
+    expect(find.byKey(const Key('blue-phone')), findsNothing);
+  });
+
+  testWidgets(
+    'an issued code remains usable after supported regions are removed',
+    (tester) async {
+      await open(tester);
+      await send(tester);
+      backend.status = {
+        ...backend.status as Map<String, dynamic>,
+        'supported_regions': <String>[],
+      };
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.inactive);
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.hidden);
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.paused);
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.hidden);
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.inactive);
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+      await tester.pumpAndSettle();
+
+      expect(find.byKey(const Key('blue-code')), findsOneWidget);
+      expect(
+        tester
+            .widget<OutlinedButton>(find.byKey(const Key('blue-resend')))
+            .onPressed,
+        isNull,
+      );
+      await tester.enterText(find.byKey(const Key('blue-code')), '123456');
+      await tap(tester, 'blue-confirm');
+      await tester.pumpAndSettle();
+      expect(backend.calls('/confirm'), hasLength(1));
+      await tester.drag(find.byType(ListView).first, const Offset(0, 800));
+      await tester.pumpAndSettle();
+      expect(find.byKey(const Key('blue-check-badge')), findsOneWidget);
+    },
+  );
+
   testWidgets('verified incomplete member keeps badge and sees benefit setup', (
     tester,
   ) async {
@@ -562,6 +660,7 @@ void main() {
     await open(tester);
     expect(find.byKey(const Key('blue-check-badge')), findsOneWidget);
     expect(find.byKey(const Key('blue-benefit-setup')), findsOneWidget);
+    expect(find.text('Profile setup needed'), findsOneWidget);
     expect(find.byKey(const Key('blue-phone')), findsNothing);
   });
 

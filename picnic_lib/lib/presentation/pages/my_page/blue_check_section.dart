@@ -5,7 +5,10 @@ import 'package:intl/intl.dart';
 import 'package:picnic_lib/l10n/app_localizations.dart';
 import 'package:picnic_lib/presentation/providers/blue_check_provider.dart';
 import 'package:picnic_lib/presentation/providers/user_info_provider.dart';
+import 'package:picnic_lib/ui/presentation_tokens.dart';
 import 'package:picnic_lib/ui/style.dart';
+
+const _blueCheckAccent = Color(0xFF175EB3);
 
 class BlueCheckBadge extends ConsumerWidget {
   const BlueCheckBadge({super.key});
@@ -32,7 +35,7 @@ class BlueCheckBadge extends ConsumerWidget {
             child: Icon(
               Icons.verified,
               key: const Key('blue-check-badge'),
-              color: Colors.blue,
+              color: _blueCheckAccent,
               size: 24,
               semanticLabel: AppLocalizations.of(context).blue_check_verified,
             ),
@@ -44,7 +47,14 @@ class BlueCheckBadge extends ConsumerWidget {
 }
 
 class BlueCheckSection extends ConsumerStatefulWidget {
-  const BlueCheckSection({super.key});
+  const BlueCheckSection({
+    super.key,
+    this.onOpen,
+    this.initiallyExpanded = false,
+  });
+
+  final VoidCallback? onOpen;
+  final bool initiallyExpanded;
 
   @override
   ConsumerState<BlueCheckSection> createState() => _BlueCheckSectionState();
@@ -52,7 +62,7 @@ class BlueCheckSection extends ConsumerStatefulWidget {
 
 class _BlueCheckSectionState extends ConsumerState<BlueCheckSection>
     with WidgetsBindingObserver {
-  bool _expanded = false;
+  late bool _expanded = widget.initiallyExpanded;
   BlueCheckController? _controller;
 
   @override
@@ -104,34 +114,164 @@ class _BlueCheckSectionState extends ConsumerState<BlueCheckSection>
             ],
           );
         }
-        return Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            ListTile(
-              key: const Key('blue-check-entry'),
-              contentPadding: EdgeInsets.zero,
-              title: Text(
-                l.blue_check_title,
-                style: getTextStyle(AppTypo.body16B, AppColors.grey900),
+        final verified = status!.phoneVerified;
+        final needsProfile = !status.hasBirthDate || !status.hasRewardGender;
+        final hasSupportedRegion = status.supportedRegions.isNotEmpty;
+        final canOpen = verified
+            ? needsProfile
+            : hasSupportedRegion ||
+                  controller.hasRequest ||
+                  controller.failure != null;
+        final expanded = _expanded && canOpen && widget.onOpen == null;
+        final actionLabel = !canOpen
+            ? null
+            : expanded
+            ? l.label_button_close
+            : verified
+            ? l.blue_check_enter_profile
+            : l.blue_check_start_verification;
+        return Padding(
+          padding: const EdgeInsets.only(bottom: 12),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              _BlueCheckStatusCard(
+                phoneStatus: verified
+                    ? l.blue_check_phone_complete
+                    : l.blue_check_phone_incomplete,
+                bonusStatus: status.purchaseEligible
+                    ? l.blue_check_bonus_eligible
+                    : verified && needsProfile
+                    ? l.blue_check_bonus_setup_needed
+                    : l.blue_check_bonus_ineligible,
+                phoneNotice:
+                    !verified && !hasSupportedRegion && !controller.hasRequest
+                    ? l.blue_check_error_disabled
+                    : null,
+                actionLabel: actionLabel,
+                actionIcon: widget.onOpen != null
+                    ? Icons.chevron_right
+                    : expanded
+                    ? Icons.expand_less
+                    : Icons.expand_more,
+                onPressed: !canOpen || controller.busy
+                    ? null
+                    : widget.onOpen ??
+                          () => setState(() => _expanded = !_expanded),
               ),
-              subtitle: status!.phoneVerified
-                  ? Text(l.blue_check_verified)
-                  : null,
-              trailing: Icon(_expanded ? Icons.expand_less : Icons.expand_more),
-              onTap: controller.busy
-                  ? null
-                  : () => setState(() => _expanded = !_expanded),
-            ),
-            if (_expanded)
-              _BlueCheckForm(
-                key: ValueKey(controller.inputRevision),
-                controller: controller,
-              ),
-          ],
+              if (expanded) ...[
+                const SizedBox(height: 12),
+                _BlueCheckForm(
+                  key: ValueKey(controller.inputRevision),
+                  controller: controller,
+                ),
+              ],
+            ],
+          ),
         );
       },
     );
   }
+}
+
+class _BlueCheckStatusCard extends StatelessWidget {
+  const _BlueCheckStatusCard({
+    required this.phoneStatus,
+    required this.bonusStatus,
+    required this.phoneNotice,
+    required this.actionLabel,
+    required this.actionIcon,
+    required this.onPressed,
+  });
+
+  final String phoneStatus;
+  final String bonusStatus;
+  final String? phoneNotice;
+  final String? actionLabel;
+  final IconData actionIcon;
+  final VoidCallback? onPressed;
+
+  @override
+  Widget build(BuildContext context) {
+    final l = AppLocalizations.of(context);
+    final radius = BorderRadius.circular(16);
+    return Material(
+      color: const Color(0xFFF3F8FF),
+      shape: RoundedRectangleBorder(
+        borderRadius: radius,
+        side: const BorderSide(color: Color(0xFFCEDFF6)),
+      ),
+      child: InkWell(
+        key: const Key('blue-check-entry'),
+        borderRadius: radius,
+        onTap: onPressed,
+        child: Padding(
+          padding: const EdgeInsets.all(14),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Row(
+                children: [
+                  const Icon(
+                    Icons.shield_outlined,
+                    size: 22,
+                    color: _blueCheckAccent,
+                  ),
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: Text(
+                      l.blue_check_title,
+                      style: PicnicUi.text(size: 16, weight: FontWeight.w700),
+                    ),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 10),
+              _statusRow(l.blue_check_phone_status, phoneStatus),
+              const SizedBox(height: 4),
+              _statusRow(l.blue_check_bonus_status, bonusStatus),
+              if (phoneNotice case final notice?) ...[
+                const SizedBox(height: 8),
+                Text(
+                  notice,
+                  style: PicnicUi.text(color: PicnicUi.secondaryText),
+                ),
+              ],
+              if (actionLabel case final label?) ...[
+                const SizedBox(height: 10),
+                Row(
+                  children: [
+                    Expanded(
+                      child: Text(
+                        label,
+                        style: PicnicUi.text(
+                          weight: FontWeight.w700,
+                          color: onPressed == null
+                              ? PicnicUi.secondaryText
+                              : _blueCheckAccent,
+                        ),
+                      ),
+                    ),
+                    Icon(actionIcon, size: 20, color: _blueCheckAccent),
+                  ],
+                ),
+              ],
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _statusRow(String label, String value) => Wrap(
+    alignment: WrapAlignment.spaceBetween,
+    spacing: 12,
+    runSpacing: 2,
+    children: [
+      Text(label, style: PicnicUi.text(color: PicnicUi.secondaryText)),
+      Text(value, style: PicnicUi.text(weight: FontWeight.w700)),
+    ],
+  );
 }
 
 class _BlueCheckForm extends StatefulWidget {
@@ -180,7 +320,9 @@ class _BlueCheckFormState extends State<_BlueCheckForm> {
   Widget build(BuildContext context) {
     final l = AppLocalizations.of(context);
     final status = c.status!;
-    _region ??= status.supportedRegions.firstOrNull;
+    final regions = status.supportedRegions;
+    final hasSupportedRegion = regions.isNotEmpty;
+    if (!regions.contains(_region)) _region = regions.firstOrNull;
     final controls = <Widget>[];
     if (status.phoneVerified) {
       if (!status.hasBirthDate || !status.hasRewardGender) {
@@ -240,17 +382,15 @@ class _BlueCheckFormState extends State<_BlueCheckForm> {
       }
     } else {
       controls.add(Text(l.blue_check_privacy));
-      if (status.supportedRegions.isEmpty) {
-        controls.add(Text(l.blue_check_error_region));
-      } else {
-        if (!c.hasRequest || (c.busy && c.pending)) {
+      if (hasSupportedRegion || c.hasRequest) {
+        if (hasSupportedRegion && (!c.hasRequest || (c.busy && c.pending))) {
           controls.add(
             DropdownButtonFormField<String>(
               key: const Key('blue-region'),
               initialValue: _region,
               isExpanded: true,
               decoration: InputDecoration(labelText: l.blue_check_region),
-              items: status.supportedRegions
+              items: regions
                   .map(
                     (region) =>
                         DropdownMenuItem(value: region, child: Text(region)),
@@ -295,7 +435,7 @@ class _BlueCheckFormState extends State<_BlueCheckForm> {
           controls.add(
             OutlinedButton(
               key: const Key('blue-retry'),
-              onPressed: c.canRetry ? c.retry : null,
+              onPressed: hasSupportedRegion && c.canRetry ? c.retry : null,
               child: Text(l.common_retry_label),
             ),
           );
@@ -340,7 +480,7 @@ class _BlueCheckFormState extends State<_BlueCheckForm> {
           controls.add(
             OutlinedButton(
               key: const Key('blue-resend'),
-              onPressed: c.canRestart
+              onPressed: hasSupportedRegion && c.canRestart
                   ? () {
                       _code.clear();
                       c.resend();

@@ -12,6 +12,33 @@ class AppLocalizationsKo extends AppLocalizations {
   String get blue_check_title => '블루체크';
 
   @override
+  String get blue_check_phone_status => '휴대폰 인증';
+
+  @override
+  String get blue_check_phone_complete => '인증 완료';
+
+  @override
+  String get blue_check_phone_incomplete => '인증 미완료';
+
+  @override
+  String get blue_check_bonus_status => '구매 보너스';
+
+  @override
+  String get blue_check_bonus_eligible => '적용 대상';
+
+  @override
+  String get blue_check_bonus_ineligible => '적용 대상 아님';
+
+  @override
+  String get blue_check_bonus_setup_needed => '프로필 정보 입력 필요';
+
+  @override
+  String get blue_check_start_verification => '휴대폰 인증하기';
+
+  @override
+  String get blue_check_enter_profile => '프로필 정보 입력';
+
+  @override
   String get blue_check_verified => '휴대폰 인증 완료';
 
   @override
@@ -2113,8 +2140,10 @@ class AppLocalizationsKo extends AppLocalizations {
   String get profile_photo_change => '프로필 사진 변경';
 
   @override
-  String get purchase_reward_blue_estimate => '블루 보너스 (예상)';
+  String purchase_reward_blue_estimate(String amount) {
+    return '블루체크 $amount 예정';
+  }
 
   @override
-  String get wallet_blue_purchase_bonus => '블루 구매 보너스';
+  String get wallet_blue_purchase_bonus => '블루체크 구매 보너스';
 }

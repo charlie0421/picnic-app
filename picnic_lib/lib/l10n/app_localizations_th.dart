@@ -12,6 +12,33 @@ class AppLocalizationsTh extends AppLocalizations {
   String get blue_check_title => 'Blue Check';
 
   @override
+  String get blue_check_phone_status => 'การยืนยันเบอร์โทรศัพท์';
+
+  @override
+  String get blue_check_phone_complete => 'ยืนยันแล้ว';
+
+  @override
+  String get blue_check_phone_incomplete => 'ยังไม่ยืนยัน';
+
+  @override
+  String get blue_check_bonus_status => 'โบนัสการซื้อ';
+
+  @override
+  String get blue_check_bonus_eligible => 'มีสิทธิ์';
+
+  @override
+  String get blue_check_bonus_ineligible => 'ไม่มีสิทธิ์';
+
+  @override
+  String get blue_check_bonus_setup_needed => 'ต้องกรอกข้อมูลโปรไฟล์';
+
+  @override
+  String get blue_check_start_verification => 'ยืนยันเบอร์โทรศัพท์';
+
+  @override
+  String get blue_check_enter_profile => 'กรอกข้อมูลโปรไฟล์';
+
+  @override
   String get blue_check_verified => 'ยืนยันหมายเลขโทรศัพท์แล้ว';
 
   @override
@@ -2171,8 +2198,10 @@ class AppLocalizationsTh extends AppLocalizations {
   String get profile_photo_change => 'เปลี่ยนรูปโปรไฟล์';
 
   @override
-  String get purchase_reward_blue_estimate => 'โบนัส Blue (โดยประมาณ)';
+  String purchase_reward_blue_estimate(String amount) {
+    return 'Blue Check ประมาณ $amount';
+  }
 
   @override
-  String get wallet_blue_purchase_bonus => 'โบนัสการซื้อ Blue';
+  String get wallet_blue_purchase_bonus => 'โบนัสการซื้อ Blue Check';
 }

@@ -12,6 +12,33 @@ class AppLocalizationsId extends AppLocalizations {
   String get blue_check_title => 'Blue Check';
 
   @override
+  String get blue_check_phone_status => 'Verifikasi nomor ponsel';
+
+  @override
+  String get blue_check_phone_complete => 'Terverifikasi';
+
+  @override
+  String get blue_check_phone_incomplete => 'Belum terverifikasi';
+
+  @override
+  String get blue_check_bonus_status => 'Bonus pembelian';
+
+  @override
+  String get blue_check_bonus_eligible => 'Memenuhi syarat';
+
+  @override
+  String get blue_check_bonus_ineligible => 'Tidak memenuhi syarat';
+
+  @override
+  String get blue_check_bonus_setup_needed => 'Profil perlu dilengkapi';
+
+  @override
+  String get blue_check_start_verification => 'Verifikasi nomor ponsel';
+
+  @override
+  String get blue_check_enter_profile => 'Lengkapi profil';
+
+  @override
   String get blue_check_verified => 'Nomor telepon terverifikasi';
 
   @override
@@ -2205,8 +2232,10 @@ class AppLocalizationsId extends AppLocalizations {
   String get profile_photo_change => 'Ubah foto profil';
 
   @override
-  String get purchase_reward_blue_estimate => 'Bonus Blue (perkiraan)';
+  String purchase_reward_blue_estimate(String amount) {
+    return 'Perkiraan Blue Check $amount';
+  }
 
   @override
-  String get wallet_blue_purchase_bonus => 'Bonus pembelian Blue';
+  String get wallet_blue_purchase_bonus => 'Bonus pembelian Blue Check';
 }

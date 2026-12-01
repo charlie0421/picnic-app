@@ -1,5 +1,14 @@
 {
   "blue_check_title": "ব্লু চেক",
+  "blue_check_phone_status": "ফোন নম্বর যাচাই",
+  "blue_check_phone_complete": "যাচাই সম্পন্ন",
+  "blue_check_phone_incomplete": "যাচাই হয়নি",
+  "blue_check_bonus_status": "কেনাকাটার বোনাস",
+  "blue_check_bonus_eligible": "যোগ্য",
+  "blue_check_bonus_ineligible": "যোগ্য নয়",
+  "blue_check_bonus_setup_needed": "প্রোফাইলের তথ্য প্রয়োজন",
+  "blue_check_start_verification": "ফোন নম্বর যাচাই করুন",
+  "blue_check_enter_profile": "প্রোফাইলের তথ্য দিন",
   "blue_check_verified": "ফোন নম্বর যাচাই হয়েছে",
   "blue_check_benefit_setup": "সুবিধার জন্য প্রোফাইলের অসম্পূর্ণ তথ্য পূরণ করুন। যাচাইকৃত ব্যাজ ও সুবিধা পাওয়ার যোগ্যতা আলাদাভাবে নির্ধারিত হয়।",
   "blue_check_privacy": "যাচাইয়ের SMS পাঠাতে এবং অপব্যবহার ঠেকাতে আপনার ফোন নম্বর ব্যবহার করি।",
@@ -2580,6 +2589,6 @@
   "expiry_tonight_at_midnight": "আজ মধ্যরাতে",
   "error_ad_device_account_restricted_message": "এই ডিভাইসে বর্তমান অ্যাকাউন্টের বিজ্ঞাপন দেখার সুবিধা সাময়িকভাবে সীমিত করা হয়েছে।",
   "profile_photo_change": "প্রোফাইলের ছবি পরিবর্তন করুন",
-  "purchase_reward_blue_estimate": "Blue বোনাস (আনুমানিক)",
-  "wallet_blue_purchase_bonus": "Blue ক্রয় বোনাস"
+  "purchase_reward_blue_estimate": "ব্লু চেক আনুমানিক {amount}",
+  "wallet_blue_purchase_bonus": "ব্লু চেক কেনাকাটার বোনাস"
 }

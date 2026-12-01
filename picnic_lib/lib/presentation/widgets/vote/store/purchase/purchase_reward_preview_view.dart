@@ -66,7 +66,7 @@ class PurchaseRewardPreviewView extends StatelessWidget {
         if (preview.hasEventBonus)
           '${l10n.purchase_reward_event_bonus} ${plus(preview.eventBonus)}',
         if (preview.hasBlueBonus)
-          '${l10n.purchase_reward_blue_estimate} ${plus(preview.blueBonus)}',
+          l10n.purchase_reward_blue_estimate(plus(preview.blueBonus)),
       ].join(', '),
       excludeSemantics: true,
       child: Column(
@@ -159,7 +159,7 @@ class PurchaseRewardPreviewView extends StatelessWidget {
             Padding(
               padding: const EdgeInsets.only(top: 4),
               child: Text(
-                '${l10n.purchase_reward_blue_estimate} ${plus(preview.blueBonus)}',
+                l10n.purchase_reward_blue_estimate(plus(preview.blueBonus)),
                 key: const Key('purchase-blue-bonus'),
                 style: getTextStyle(AppTypo.caption12B, AppColors.point900),
               ),

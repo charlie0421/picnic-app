@@ -12,6 +12,33 @@ class AppLocalizationsZh extends AppLocalizations {
   String get blue_check_title => '蓝色认证';
 
   @override
+  String get blue_check_phone_status => '手机验证';
+
+  @override
+  String get blue_check_phone_complete => '已验证';
+
+  @override
+  String get blue_check_phone_incomplete => '未验证';
+
+  @override
+  String get blue_check_bonus_status => '购买奖励';
+
+  @override
+  String get blue_check_bonus_eligible => '符合条件';
+
+  @override
+  String get blue_check_bonus_ineligible => '不符合条件';
+
+  @override
+  String get blue_check_bonus_setup_needed => '需完善个人资料';
+
+  @override
+  String get blue_check_start_verification => '验证手机';
+
+  @override
+  String get blue_check_enter_profile => '填写个人资料';
+
+  @override
   String get blue_check_verified => '手机号已验证';
 
   @override
@@ -2078,10 +2105,12 @@ class AppLocalizationsZh extends AppLocalizations {
   String get profile_photo_change => '更换头像';
 
   @override
-  String get purchase_reward_blue_estimate => '蓝色奖励（预计）';
+  String purchase_reward_blue_estimate(String amount) {
+    return '蓝色认证预计 $amount';
+  }
 
   @override
-  String get wallet_blue_purchase_bonus => '蓝色购买奖励';
+  String get wallet_blue_purchase_bonus => '蓝色认证购买奖励';
 }
 
 /// The translations for Chinese, as used in China (`zh_CN`).
@@ -2090,6 +2119,33 @@ class AppLocalizationsZhCn extends AppLocalizationsZh {
 
   @override
   String get blue_check_title => '蓝色认证';
+
+  @override
+  String get blue_check_phone_status => '手机验证';
+
+  @override
+  String get blue_check_phone_complete => '已验证';
+
+  @override
+  String get blue_check_phone_incomplete => '未验证';
+
+  @override
+  String get blue_check_bonus_status => '购买奖励';
+
+  @override
+  String get blue_check_bonus_eligible => '符合条件';
+
+  @override
+  String get blue_check_bonus_ineligible => '不符合条件';
+
+  @override
+  String get blue_check_bonus_setup_needed => '需完善个人资料';
+
+  @override
+  String get blue_check_start_verification => '验证手机';
+
+  @override
+  String get blue_check_enter_profile => '填写个人资料';
 
   @override
   String get blue_check_verified => '手机号已验证';
@@ -4158,10 +4214,12 @@ class AppLocalizationsZhCn extends AppLocalizationsZh {
   String get profile_photo_change => '更换头像';
 
   @override
-  String get purchase_reward_blue_estimate => '蓝色奖励（预计）';
+  String purchase_reward_blue_estimate(String amount) {
+    return '蓝色认证预计 $amount';
+  }
 
   @override
-  String get wallet_blue_purchase_bonus => '蓝色购买奖励';
+  String get wallet_blue_purchase_bonus => '蓝色认证购买奖励';
 }
 
 /// The translations for Chinese, as used in Taiwan (`zh_TW`).
@@ -4170,6 +4228,33 @@ class AppLocalizationsZhTw extends AppLocalizationsZh {
 
   @override
   String get blue_check_title => '藍色認證';
+
+  @override
+  String get blue_check_phone_status => '手機驗證';
+
+  @override
+  String get blue_check_phone_complete => '已驗證';
+
+  @override
+  String get blue_check_phone_incomplete => '未驗證';
+
+  @override
+  String get blue_check_bonus_status => '購買獎勵';
+
+  @override
+  String get blue_check_bonus_eligible => '符合資格';
+
+  @override
+  String get blue_check_bonus_ineligible => '不符合資格';
+
+  @override
+  String get blue_check_bonus_setup_needed => '需補齊個人資料';
+
+  @override
+  String get blue_check_start_verification => '驗證手機';
+
+  @override
+  String get blue_check_enter_profile => '填寫個人資料';
 
   @override
   String get blue_check_verified => '手機號碼已驗證';
@@ -6239,8 +6324,10 @@ class AppLocalizationsZhTw extends AppLocalizationsZh {
   String get profile_photo_change => '更換頭像';
 
   @override
-  String get purchase_reward_blue_estimate => '藍色獎勵（預估）';
+  String purchase_reward_blue_estimate(String amount) {
+    return '藍色認證預計 $amount';
+  }
 
   @override
-  String get wallet_blue_purchase_bonus => '藍色購買獎勵';
+  String get wallet_blue_purchase_bonus => '藍色認證購買獎勵';
 }

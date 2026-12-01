@@ -46,7 +46,9 @@ http.Client? testWithdrawalHttpClient;
 class MyProfilePage extends ConsumerStatefulWidget {
   final String pageName = 'page_title_myprofile';
 
-  const MyProfilePage({super.key});
+  const MyProfilePage({super.key, this.openBlueCheck = false});
+
+  final bool openBlueCheck;
 
   @override
   ConsumerState<MyProfilePage> createState() => _SettingPageState();
@@ -91,7 +93,7 @@ class _SettingPageState extends ConsumerState<MyProfilePage> {
             const SizedBox(height: 4),
             buildValidationMsg(context),
             const SizedBox(height: 26),
-            const BlueCheckSection(),
+            BlueCheckSection(initiallyExpanded: widget.openBlueCheck),
             if (isSupabaseLoggedSafely)
               PicnicListItem(
                 leading: AppLocalizations.of(context).label_mypage_picnic_id,
