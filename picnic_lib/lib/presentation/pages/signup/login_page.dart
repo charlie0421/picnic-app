@@ -444,28 +444,11 @@ class _LoginScreenState extends ConsumerState<LoginPage> {
     host.popped.whenComplete(() => resetSignUpOf(_container, owner));
   }
 
-  void _closeForAgreedUser(
-    BuildContext navContext,
-    _LoginOrigin? origin,
-  ) async {
+  /// 이미 동의한 사용자의 로그인을 끝낸다. 로그인을 시작한 경로만 닫는다. 시트는 인증
+  /// 전에 이미 닫혔으므로 그 아래의 화면(상세 화면 등)은 닫지 않는다.
+  void _closeForAgreedUser(_LoginOrigin? origin) {
     _container.read(navigationInfoProvider.notifier).setResetStackMyPage();
-    final route = origin?.route;
-    if (route == null || !route.isActive) return;
-    if (!route.isCurrent) {
-      // 로그인하는 동안 다른 화면이 위에 열렸다. 그 화면은 닫지 않는다.
-      route.navigator?.removeRoute(route);
-      return;
-    }
-    // 이중 pop을 안전하게 처리 - 약간의 딜레이로 race condition 방지
-    if (navContext.mounted && Navigator.of(navContext).canPop()) {
-      Navigator.of(navContext).pop();
-      // 두 번째 pop 전에 프레임 대기
-      await Future.delayed(const Duration(milliseconds: 50));
-      final ctx2 = navigatorKey.currentContext;
-      if (ctx2 != null && ctx2.mounted && Navigator.of(ctx2).canPop()) {
-        Navigator.of(ctx2).pop();
-      }
-    }
+    closeSignUpHost(origin?.route);
   }
 
   /// 프로필 조회가 실패했다고 알리고 다시 시도할지 묻는다.
@@ -473,6 +456,11 @@ class _LoginScreenState extends ConsumerState<LoginPage> {
     final navContext = navigatorKey.currentContext;
     if (navContext == null || !navContext.mounted) return false;
     final l10n = AppLocalizations.of(navContext);
+    Route<dynamic>? dialog;
+    void answerWith(bool retry) {
+      if (ownsTop(owner, dialog)) dialog!.navigator!.pop(retry);
+    }
+
     final answer = showDialog<bool>(
       context: navContext,
       useRootNavigator: false,
@@ -481,17 +469,18 @@ class _LoginScreenState extends ConsumerState<LoginPage> {
         content: Text(l10n.message_error_occurred),
         actions: [
           TextButton(
-            onPressed: () => Navigator.of(context).pop(false),
+            onPressed: () => answerWith(false),
             child: Text(l10n.dialog_button_cancel),
           ),
           TextButton(
-            onPressed: () => Navigator.of(context).pop(true),
+            onPressed: () => answerWith(true),
             child: Text(l10n.label_retry),
           ),
         ],
       ),
     );
-    closeWithOwner(owner, topRouteOf(Navigator.of(navContext)));
+    dialog = topRouteOf(Navigator.of(navContext));
+    closeWithOwner(owner, dialog);
     return await answer ?? false;
   }
 
@@ -571,19 +560,19 @@ class _LoginScreenState extends ConsumerState<LoginPage> {
           case PostLoginAction.navigateToAgreementNoRecord:
             _openAgreement(Navigator.of(navContext), owner, origin);
           case PostLoginAction.showDeletedAccountDialog:
+            Route<dynamic>? dialog;
             showSimpleDialog(
               content: AppLocalizations.of(navContext).error_message_withdrawal,
               onOk: () {
-                if (owner.isCurrent) userInfo.logout();
-                final ctx = navigatorKey.currentContext;
-                if (ctx != null && ctx.mounted && Navigator.of(ctx).canPop()) {
-                  Navigator.of(ctx).pop();
-                }
+                if (!ownsTop(owner, dialog)) return;
+                userInfo.logout();
+                dialog!.navigator?.pop();
               },
             );
-            closeWithOwner(owner, topRouteOf(Navigator.of(navContext)));
+            dialog = topRouteOf(Navigator.of(navContext));
+            closeWithOwner(owner, dialog);
           case PostLoginAction.navigateToMyPage:
-            _closeForAgreedUser(navContext, origin);
+            _closeForAgreedUser(origin);
         }
       });
     } catch (e, s) {

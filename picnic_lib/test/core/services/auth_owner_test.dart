@@ -93,6 +93,21 @@ void main() {
     },
   );
 
+  test('without session ids, A to B to A is another owner', () async {
+    Future<void> become(String id) =>
+        supabase.auth.recoverSession(fakeSessionFor(id, withSessionId: false));
+    await become(_a);
+    final a = AuthOwner.capture(container);
+    await become(_a);
+    expect(await a.stillCurrent(), isTrue, reason: 'cannot be told apart');
+    await become(_b);
+    await Future<void>.delayed(const Duration(milliseconds: 10));
+    await become(_a);
+    await Future<void>.delayed(const Duration(milliseconds: 10));
+
+    expect(await a.stillCurrent(), isFalse);
+  });
+
   test('a disposed scope is never current', () async {
     await signIn(_a);
     final a = AuthOwner.capture(container);

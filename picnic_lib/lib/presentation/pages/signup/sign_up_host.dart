@@ -23,6 +23,11 @@ void closeWithOwner(AuthOwner owner, Route<dynamic>? route) {
   route.popped.whenComplete(cancel);
 }
 
+/// [owner] 가 유효하고 [dialog] 이 아직 맨 위에 있는가. 창의 버튼은 이것이 true 일 때만
+/// 동작한다. 저절로 닫힌 창의 늦은 누름(접근성 동작 등)이 다른 화면을 닫지 않게 한다.
+bool ownsTop(AuthOwner owner, Route<dynamic>? dialog) =>
+    owner.isCurrent && (dialog?.isCurrent ?? false);
+
 /// 가입 스택이 [owner] 의 동의 화면이면 로그인 화면으로 되돌린다. 다른 로그인이 이미
 /// 연 동의 화면은 건드리지 않는다.
 void resetSignUpOf(ProviderContainer container, AuthOwner owner) {

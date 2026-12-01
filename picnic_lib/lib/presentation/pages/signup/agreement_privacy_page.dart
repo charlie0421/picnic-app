@@ -68,7 +68,7 @@ class _AgreementPrivacyPageState extends ConsumerState<AgreementPrivacyPage> {
   }
 
   void _showStored(ModalRoute<dynamic>? host, DateTime? storedAt) {
-    var confirmed = false;
+    Route<dynamic>? dialog;
     showSimpleDialog(
       title: AppLocalizations.of(context).title_dialog_success,
       contentWidget: Column(
@@ -86,29 +86,29 @@ class _AgreementPrivacyPageState extends ConsumerState<AgreementPrivacyPage> {
         ],
       ),
       onOk: () {
-        if (confirmed) return;
-        confirmed = true;
+        if (!ownsTop(_owner, dialog)) return;
         // 결과 창을 닫고, 이 동의 화면의 경로만 닫는다.
-        navigatorKey.currentState?.pop();
+        dialog!.navigator?.pop();
         resetSignUpOf(_container, _owner);
         closeSignUpHost(host);
       },
     );
-    closeWithOwner(_owner, topRouteOf(navigatorKey.currentState));
+    dialog = topRouteOf(navigatorKey.currentState);
+    closeWithOwner(_owner, dialog);
   }
 
   void _showFailed() {
-    var confirmed = false;
+    Route<dynamic>? dialog;
     showSimpleDialog(
       title: AppLocalizations.of(context).title_dialog_error,
       content: AppLocalizations.of(context).message_agreement_fail,
       onOk: () {
-        if (confirmed) return;
-        confirmed = true;
-        navigatorKey.currentState?.pop();
+        if (!ownsTop(_owner, dialog)) return;
+        dialog!.navigator?.pop();
       },
     );
-    closeWithOwner(_owner, topRouteOf(navigatorKey.currentState));
+    dialog = topRouteOf(navigatorKey.currentState);
+    closeWithOwner(_owner, dialog);
   }
 
   @override

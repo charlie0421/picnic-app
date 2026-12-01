@@ -304,8 +304,14 @@ void tearDownMockSupabase() {
 }
 
 /// [userId] 로 로그인된 세션의 JSON. `auth.recoverSession` 으로 계정을 바꿀 때 쓴다.
-String fakeSessionFor(String userId) => jsonEncode({
-  'access_token': _createFakeJwt(userId, sessionId: 'other-${++_signIns}'),
+String fakeSessionFor(
+  String userId, {
+  bool withSessionId = true,
+}) => jsonEncode({
+  'access_token': _createFakeJwt(
+    userId,
+    sessionId: withSessionId ? 'other-${++_signIns}' : null,
+  ),
   'token_type': 'bearer',
   'expires_in': 3600,
   'refresh_token': 'fake-refresh-$userId',
