@@ -26,6 +26,15 @@ final class _AuthTransitions {
   final SupabaseClient? client;
   int count = 0;
 
+  /// 마지막으로 관측한 계정.
+  String? current;
+
+  void observe(String? userId) {
+    if (userId == current) return;
+    current = userId;
+    count++;
+  }
+
   /// 컨테이너와 함께 폐기되면 true. 이 tracker 로 잡은 소유자는 무효가 된다.
   bool disposed = false;
 }
@@ -34,13 +43,10 @@ final _authTransitionsProvider = Provider<_AuthTransitions>((ref) {
   final client = _authClient();
   final tracker = _AuthTransitions(client);
   if (client == null) return tracker;
-  var current = client.auth.currentUser?.id;
+  tracker.current = client.auth.currentUser?.id;
   final events = client.auth.onAuthStateChange.listen(
     (state) {
-      final next = state.session?.user.id;
-      if (next == current) return;
-      current = next;
-      tracker.count++;
+      tracker.observe(state.session?.user.id);
     },
     // 인증 오류에는 세션 정보가 담길 수 있다. 기록하지 않고 마지막 상태를 유지한다.
     onError: (Object _, StackTrace _) {},
@@ -63,6 +69,9 @@ final class AuthOwner {
       container.invalidate(_authTransitionsProvider);
       tracker = container.read(_authTransitionsProvider);
     }
+    // 로그인 직후에는 세션이 이미 바뀌었지만 그 이벤트가 아직 오지 않았다. 지금 반영해
+    // 두지 않으면 곧 도착할 자기 로그인의 이벤트가 이 소유자를 무효로 만든다.
+    tracker.observe(tracker.client?.auth.currentUser?.id);
     return AuthOwner._(
       tracker,
       tracker.client?.auth.currentUser?.id,
@@ -79,6 +88,9 @@ final class AuthOwner {
   /// 비교에만 쓴다. 세션 내용은 읽거나 기록하지 않는다.
   final Object? _session;
   final int _count;
+
+  /// 이 소유자를 잡은 ProviderScope 가 폐기됐는지. 폐기됐으면 그 컨테이너를 읽지 않는다.
+  bool get isScopeDisposed => _tracker.disposed;
 
   /// 같은 클라이언트에서, 관측된 전환 없이, 같은 사용자가 로그인해 있는지.
   /// tracker 가 폐기됐으면(컨테이너 폐기 포함) 언제나 false.

@@ -2,7 +2,6 @@ import 'package:flutter/material.dart';
 import 'package:flutter_markdown/flutter_markdown.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_svg/flutter_svg.dart';
-import 'package:overlay_loading_progress/overlay_loading_progress.dart';
 import 'package:picnic_lib/core/services/agreement_service.dart';
 import 'package:picnic_lib/core/services/auth/auth_owner.dart';
 import 'package:picnic_lib/core/utils/date.dart';
@@ -16,6 +15,7 @@ import 'package:picnic_lib/presentation/providers/navigation_provider.dart';
 import 'package:picnic_lib/presentation/providers/policy_provider.dart';
 import 'package:picnic_lib/presentation/providers/user_info_provider.dart';
 import 'package:picnic_lib/presentation/widgets/error.dart';
+import 'package:picnic_lib/presentation/widgets/ui/pulse_loading_indicator.dart';
 import 'package:picnic_lib/ui/style.dart';
 
 class AgreementPrivacyPage extends ConsumerStatefulWidget {
@@ -46,29 +46,28 @@ class _AgreementPrivacyPageState extends ConsumerState<AgreementPrivacyPage> {
     setState(() => _submitting = true);
     // 결과를 처리할 때 이 화면이 없을 수 있다. 닫을 경로를 지금 잡아 둔다.
     final host = ModalRoute.of(context);
-    OverlayLoadingProgress.start(context, barrierDismissible: false);
-    final AgreementResult result;
-    try {
-      result = await submitAgreement(_owner);
-    } finally {
-      OverlayLoadingProgress.stop();
-      if (mounted) setState(() => _submitting = false);
-    }
+    final outcome = await submitAgreement(_owner);
+    if (mounted) setState(() => _submitting = false);
+    if (_owner.isScopeDisposed) return;
 
-    switch (result) {
-      case AgreementResult.stored:
-      case AgreementResult.alreadyAgreed:
-        // 저장하는 동안 사용자가 화면을 떠났으면 안내 없이 끝낸다.
-        if (mounted && (host?.isActive ?? false)) _showStored(host);
-      case AgreementResult.failed:
-        if (mounted && (host?.isActive ?? false)) _showFailed();
-      case AgreementResult.accountChanged:
+    // 저장하는 동안 사용자가 화면을 떠났으면 안내 없이 끝낸다.
+    final onScreen = mounted && (host?.isActive ?? false);
+    switch (outcome.result) {
+      case AgreementResult.stored when _owner.isCurrent:
+        if (onScreen) _showStored(host, outcome.storedAt);
+      case AgreementResult.failed when _owner.isCurrent:
+        if (onScreen) _showFailed();
+      case AgreementResult.alreadyAgreed ||
+          AgreementResult.accountChanged ||
+          AgreementResult.stored ||
+          AgreementResult.failed:
+        // 이미 저장된 동의를 새 동의로 알리지 않는다.
         resetSignUpOf(_container, _owner);
         closeSignUpHost(host);
     }
   }
 
-  void _showStored(ModalRoute<dynamic>? host) {
+  void _showStored(ModalRoute<dynamic>? host, DateTime? storedAt) {
     var confirmed = false;
     showSimpleDialog(
       title: AppLocalizations.of(context).title_dialog_success,
@@ -81,7 +80,7 @@ class _AgreementPrivacyPageState extends ConsumerState<AgreementPrivacyPage> {
           ),
           const SizedBox(height: 10),
           Text(
-            formatCurrentTime(),
+            formatDateTimeSeconds(storedAt),
             style: getTextStyle(AppTypo.caption10SB, AppColors.grey500),
           ),
         ],
@@ -121,7 +120,15 @@ class _AgreementPrivacyPageState extends ConsumerState<AgreementPrivacyPage> {
     ref.watch(userInfoProvider);
 
     return asyncPolicyState.when(
-      data: (data) => _buildPrivacy(data),
+      data: (data) => Stack(
+        children: [
+          _buildPrivacy(data),
+          if (_submitting) ...[
+            const ModalBarrier(dismissible: false, color: Colors.black26),
+            const Center(child: LargePulseLoadingIndicator()),
+          ],
+        ],
+      ),
       error: (error, stackTrace) =>
           buildErrorView(context, error: error, stackTrace: stackTrace),
       loading: () => buildLoadingOverlay(),

@@ -65,7 +65,12 @@ class AuthService {
         supa.OAuthProvider.kakao: KakaoLogin(),
       };
 
-  Future<supa.User?> signInWithProvider(supa.OAuthProvider provider) async {
+  /// [onSignedIn] 은 세션이 생긴 직후, 다른 일을 기다리기 전에 불린다. 이 로그인의
+  /// 계정을 잡아 두는 데 쓴다. 뒤의 작업을 기다리는 동안 계정이 바뀔 수 있다.
+  Future<supa.User?> signInWithProvider(
+    supa.OAuthProvider provider, {
+    void Function()? onSignedIn,
+  }) async {
     try {
       if (await DeviceManager.isDeviceBanned()) {
         throw PicnicAuthExceptions.deviceBanned();
@@ -93,6 +98,7 @@ class AuthService {
       if (response.session == null || response.user == null) {
         throw PicnicAuthExceptions.invalidToken();
       }
+      onSignedIn?.call();
 
       await DeviceManager.registerDevice(response.user!.id);
 
@@ -226,6 +232,28 @@ class AuthService {
 
   // Private refresh method for internal use
   Future<bool> _refreshSession() => refreshSession();
+
+  /// 지금 세션만 로그아웃한다. 세션은 이 함수를 부른 턴에 지워진다. 그 뒤에 다른
+  /// 계정이 로그인했으면 남은 정리를 하지 않는다.
+  Future<void> signOutCurrentSession() async {
+    final session = supabase.auth.currentSession;
+    if (session == null) return;
+    final signedOut = supabase.auth.signOut();
+    try {
+      await signedOut;
+    } catch (e, s) {
+      logger.w('Sign out request failed', error: e, stackTrace: s);
+    }
+    if (supabase.auth.currentSession != null) return;
+    await _storageService.clearSession();
+    _sessionController.add(null);
+    if (supabase.auth.currentSession != null) return;
+    try {
+      await _logoutFromProvider(_getProviderFromSession(session));
+    } catch (e, s) {
+      logger.w('Social provider logout failed', error: e, stackTrace: s);
+    }
+  }
 
   Future<void> signOut() async {
     // Best-effort logout: 소셜 provider logout 이 unknown 에러로 실패해도

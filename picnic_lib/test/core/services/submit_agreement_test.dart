@@ -145,7 +145,9 @@ void main() {
   });
 
   test('stores the consent of the owner and reads it back', () async {
-    expect(await submitAgreement(await owner()), AgreementResult.stored);
+    final outcome = await submitAgreement(await owner());
+    expect(outcome.result, AgreementResult.stored);
+    expect(outcome.storedAt, DateTime.parse(_t1));
 
     expect(server.rows, {
       _a: {'id': _a, 'terms': _t1, 'privacy': _t1},
@@ -170,7 +172,7 @@ void main() {
     await submitAgreement(o);
     server.clock = _t2;
 
-    expect(await submitAgreement(o), AgreementResult.alreadyAgreed);
+    expect((await submitAgreement(o)).result, AgreementResult.alreadyAgreed);
     expect(server.rows[_a], {'id': _a, 'terms': _t1, 'privacy': _t1});
   });
 
@@ -179,19 +181,19 @@ void main() {
     () async {
       final o = await owner();
       server.readStatus = 500;
-      expect(await submitAgreement(o), AgreementResult.failed);
+      expect((await submitAgreement(o)).result, AgreementResult.failed);
       server
         ..readStatus = 200
         ..clock = _t2;
 
-      expect(await submitAgreement(o), AgreementResult.alreadyAgreed);
+      expect((await submitAgreement(o)).result, AgreementResult.alreadyAgreed);
       expect(server.rows[_a]!['terms'], _t1);
     },
   );
 
   test('nobody is logged in: sends nothing', () async {
     expect(
-      await submitAgreement(AuthOwner.capture(container)),
+      (await submitAgreement(AuthOwner.capture(container))).result,
       AgreementResult.accountChanged,
     );
     expect(server.requests, isEmpty);
@@ -201,7 +203,7 @@ void main() {
     final o = await owner();
     await signIn(_b);
 
-    expect(await submitAgreement(o), AgreementResult.accountChanged);
+    expect((await submitAgreement(o)).result, AgreementResult.accountChanged);
     expect(server.requests, isEmpty);
   });
 
@@ -210,7 +212,7 @@ void main() {
     await signIn(_b);
     await signIn(_a);
 
-    expect(await submitAgreement(o), AgreementResult.accountChanged);
+    expect((await submitAgreement(o)).result, AgreementResult.accountChanged);
     expect(server.requests, isEmpty);
   });
 
@@ -218,7 +220,7 @@ void main() {
     final o = await owner();
     server.afterWrite = () => signIn(_b);
 
-    expect(await submitAgreement(o), AgreementResult.accountChanged);
+    expect((await submitAgreement(o)).result, AgreementResult.accountChanged);
     expect(server.rows.keys, [_a]);
   });
 
@@ -228,7 +230,7 @@ void main() {
       testSupabaseClient!.auth.signOut(scope: SignOutScope.local);
       return row;
     };
-    expect(await submitAgreement(o), AgreementResult.accountChanged);
+    expect((await submitAgreement(o)).result, AgreementResult.accountChanged);
   });
 
   final failures = <String, void Function(_Server s)>{
@@ -258,7 +260,7 @@ void main() {
     test('fails when $name', () async {
       final o = await owner();
       arrange(server);
-      expect(await submitAgreement(o), AgreementResult.failed);
+      expect((await submitAgreement(o)).result, AgreementResult.failed);
     });
   }
 
@@ -267,7 +269,7 @@ void main() {
     server
       ..dropWrites = true
       ..onRepresentation = (_) => [];
-    expect(await submitAgreement(o), AgreementResult.failed);
+    expect((await submitAgreement(o)).result, AgreementResult.failed);
   });
 
   for (final (name, fail) in [
@@ -323,7 +325,7 @@ void main() {
               password: 'x',
             );
             expect(
-              await submitAgreement(AuthOwner.capture(container)),
+              (await submitAgreement(AuthOwner.capture(container))).result,
               AgreementResult.failed,
             );
           },

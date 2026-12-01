@@ -45,7 +45,9 @@ class _AgreementTermsPageState extends ConsumerState<AgreementTermsPage> {
     }
     ref
         .read(navigationInfoProvider.notifier)
-        .setCurrentSignUpPage(AgreementPrivacyPage(owner: _owner));
+        .setCurrentSignUpPage(
+          AgreementPrivacyPage(key: ObjectKey(_owner), owner: _owner),
+        );
   }
 
   @override

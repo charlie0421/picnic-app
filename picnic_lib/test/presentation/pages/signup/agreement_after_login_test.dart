@@ -1259,8 +1259,11 @@ void main() {
 
     // 요청이 끝나지 않았어도 아래 화면을 누를 수 있다.
     expect(find.text('enter myPage').hitTestable(), findsOneWidget);
-    await app.tester.pump(const Duration(seconds: 20));
-    await app.settle();
+    // 저장과 조회가 각각 20초 걸린다.
+    for (var i = 0; i < 3; i++) {
+      await app.tester.pump(const Duration(seconds: 20));
+      await app.settle();
+    }
   });
 
   appTest('AG-04: a newer login retires the agreement page of an older one', (

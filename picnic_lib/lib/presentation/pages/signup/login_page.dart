@@ -406,22 +406,31 @@ class _LoginScreenState extends ConsumerState<LoginPage> {
     final reuseHost =
         isTop && context.findAncestorWidgetOfExactType<SignUpScreen>() != null;
 
-    final page = AgreementTermsPage(owner: owner);
+    final page = AgreementTermsPage(key: ObjectKey(owner), owner: owner);
     _container.read(navigationInfoProvider.notifier)
       ..setResetStackSignUp()
       ..setCurrentSignUpPage(page);
 
-    final Future<Object?> closed;
+    final Route<dynamic> host;
     if (reuseHost) {
-      closed = route.popped;
-    } else if (isTop) {
-      closed = navigator.pushReplacementNamed(SignUpScreen.routeName);
+      host = route;
     } else {
-      closed = navigator.pushNamed(SignUpScreen.routeName);
-      if (route != null && route.isActive) route.navigator?.removeRoute(route);
+      host = MaterialPageRoute<void>(
+        settings: const RouteSettings(name: SignUpScreen.routeName),
+        builder: (_) => const SignUpScreen(),
+      );
+      if (isTop) {
+        navigator.pushReplacement(host);
+      } else {
+        navigator.push(host);
+        if (route != null && route.isActive) {
+          route.navigator?.removeRoute(route);
+        }
+      }
     }
+    takeOverAgreementHost(_container, host);
     // 동의하지 않고 나가면 다음 가입은 로그인 화면에서 시작한다.
-    closed.whenComplete(() => resetSignUpOf(_container, owner));
+    host.popped.whenComplete(() => resetSignUpOf(_container, owner));
   }
 
   void _closeForAgreedUser(BuildContext navContext) async {
@@ -463,41 +472,32 @@ class _LoginScreenState extends ConsumerState<LoginPage> {
     }
   }
 
-  /// [user] 는 네이티브 로그인이 돌려준 계정이다. 동의 확인과 동의 화면은 끝까지 이
-  /// 계정의 것이다. 도중에 계정이 바뀌면 아무것도 하지 않는다.
-  Future<void> _handleSuccessfulLogin(User user, String provider) async {
+  /// [owner] 는 네이티브 로그인이 세션을 만든 순간의 계정이다. 동의 확인과 동의
+  /// 화면은 끝까지 이 계정의 것이다. 도중에 계정이 바뀌면 아무것도 하지 않는다.
+  Future<void> _handleSuccessfulLogin(AuthOwner? owner, String provider) async {
     try {
       await _rememberProvider(provider);
 
       await _executeWithLoading(() async {
-        // 세션 동기화 대기 - 시뮬레이터에서 특히 중요
-        // Supabase 세션이 메모리에 완전히 저장될 때까지 재시도
-        for (int retry = 0; retry < 5; retry++) {
-          if (supabase.auth.currentUser != null) break;
-          logger.d('Waiting for session sync... attempt ${retry + 1}');
-          await Future.delayed(const Duration(milliseconds: 200));
-        }
-
-        final owner = AuthOwner.capture(_container);
-        if (owner.userId == null) {
-          logger.e('Failed to get current user after retries');
+        final userId = owner?.userId;
+        if (owner == null || userId == null) {
+          logger.e('The login did not leave a session');
           throw Exception('Failed to get current user');
         }
-        if (owner.userId != user.id) {
+        if (!await owner.stillCurrent()) {
           logger.w('The account changed before the login was finished');
           return;
         }
 
         final userInfo = _container.read(userInfoProvider.notifier);
-        final read = await userInfo.readLoginProfile(user.id);
+        final read = await userInfo.readLoginProfile(userId);
         if (!await owner.stillCurrent()) {
           logger.w('The account changed while the profile was read');
           return;
         }
         if (!read.ok) {
           // 동의·탈퇴 여부를 모른다. 로그인을 실패로 끝내고 다시 시도하게 한다.
-          await userInfo.logout();
-          _showLoginFailed();
+          if (userInfo.logoutOwner(owner)) _showLoginFailed();
           return;
         }
 
@@ -522,7 +522,7 @@ class _LoginScreenState extends ConsumerState<LoginPage> {
             showSimpleDialog(
               content: AppLocalizations.of(navContext).error_message_withdrawal,
               onOk: () {
-                if (owner.isCurrent) userInfo.logout();
+                if (!owner.isScopeDisposed) userInfo.logoutOwner(owner);
                 final ctx = navigatorKey.currentContext;
                 if (ctx != null && ctx.mounted && Navigator.of(ctx).canPop()) {
                   Navigator.of(ctx).pop();
@@ -565,11 +565,13 @@ class _LoginScreenState extends ConsumerState<LoginPage> {
                   } else {
                     _showLoginLoadingOverlay();
                     try {
+                      AuthOwner? owner;
                       final user = await _authService.signInWithProvider(
                         OAuthProvider.apple,
+                        onSignedIn: () => owner = AuthOwner.capture(_container),
                       );
                       if (user != null) {
-                        await _handleSuccessfulLogin(user, 'apple');
+                        await _handleSuccessfulLogin(owner, 'apple');
                       }
                     } finally {
                       _hideLoginLoadingOverlay();
@@ -668,11 +670,13 @@ class _LoginScreenState extends ConsumerState<LoginPage> {
                   }
                   _showLoginLoadingOverlay();
                   try {
+                    AuthOwner? owner;
                     final user = await _authService.signInWithProvider(
                       OAuthProvider.google,
+                      onSignedIn: () => owner = AuthOwner.capture(_container),
                     );
                     if (user != null) {
-                      await _handleSuccessfulLogin(user, 'google');
+                      await _handleSuccessfulLogin(owner, 'google');
                     }
                   } finally {
                     _hideLoginLoadingOverlay();
@@ -778,11 +782,13 @@ class _LoginScreenState extends ConsumerState<LoginPage> {
                   } else {
                     _showLoginLoadingOverlay();
                     try {
+                      AuthOwner? owner;
                       final user = await _authService.signInWithProvider(
                         OAuthProvider.kakao,
+                        onSignedIn: () => owner = AuthOwner.capture(_container),
                       );
                       if (user != null) {
-                        await _handleSuccessfulLogin(user, 'kakao');
+                        await _handleSuccessfulLogin(owner, 'kakao');
                       }
                     } finally {
                       _hideLoginLoadingOverlay();

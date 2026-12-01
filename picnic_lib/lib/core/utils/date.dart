@@ -22,13 +22,16 @@ String formatTimeAgo(BuildContext context, DateTime timestamp) {
   }
 }
 
-String formatCurrentTime() {
-  var now = DateTime.now();
+String formatCurrentTime() => formatDateTimeSeconds(DateTime.now());
+
+/// [time] 을 기기의 시간대로 초까지 쓴다. 없으면 빈 글이다.
+String formatDateTimeSeconds(DateTime? time) {
+  if (time == null) return '';
   var formatter = DateFormat(
     'yyyy-MM-dd HH:mm:ss',
     Localizations.localeOf(navigatorKey.currentContext!).languageCode,
   );
-  return formatter.format(now);
+  return formatter.format(time.toLocal());
 }
 
 String formatDateTimeYYYYMMDD(DateTime dateTime) {

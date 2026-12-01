@@ -20,11 +20,14 @@ enum AgreementResult {
 /// (PICNIC-3353).
 ///
 /// 처음 저장된 시각을 덮어쓰지 않는다. 확인에 실패한 뒤 다시 시도하면 이미 저장된
-/// 행을 읽어 [AgreementResult.alreadyAgreed] 가 된다.
-Future<AgreementResult> submitAgreement(AuthOwner owner) async {
+/// 행을 읽어 [AgreementResult.alreadyAgreed] 가 된다. `storedAt` 은 저장된 동의
+/// 시각이고 [AgreementResult.stored] 일 때만 있다.
+Future<({AgreementResult result, DateTime? storedAt})> submitAgreement(
+  AuthOwner owner,
+) async {
   final userId = owner.userId;
   if (userId == null || !await owner.stillCurrent()) {
-    return AgreementResult.accountChanged;
+    return _result(AgreementResult.accountChanged);
   }
   try {
     final written = await supabase
@@ -35,35 +38,45 @@ Future<AgreementResult> submitAgreement(AuthOwner owner) async {
           ignoreDuplicates: true,
         )
         .select('id,terms,privacy');
-    if (!await owner.stillCurrent()) return AgreementResult.accountChanged;
+    if (!await owner.stillCurrent()) {
+      return _result(AgreementResult.accountChanged);
+    }
 
     final stored = await supabase
         .from('user_agreement')
         .select('id,terms,privacy')
         .eq('id', userId)
         .maybeSingle();
-    if (!await owner.stillCurrent()) return AgreementResult.accountChanged;
+    if (!await owner.stillCurrent()) {
+      return _result(AgreementResult.accountChanged);
+    }
 
     if (!_isAgreementOf(userId, stored)) {
       logger.e('User agreement was not stored');
-      return AgreementResult.failed;
+      return _result(AgreementResult.failed);
     }
     // ignoreDuplicates: 이미 행이 있으면 아무 행도 돌려주지 않는다.
-    if (written.isEmpty) return AgreementResult.alreadyAgreed;
+    if (written.isEmpty) return _result(AgreementResult.alreadyAgreed);
 
     final row = written.length == 1 ? written.single : null;
     if (!_isAgreementOf(userId, row) ||
         row!['terms'] != stored!['terms'] ||
         row['privacy'] != stored['privacy']) {
       logger.e('User agreement differs from what was written');
-      return AgreementResult.failed;
+      return _result(AgreementResult.failed);
     }
-    return AgreementResult.stored;
+    return (
+      result: AgreementResult.stored,
+      storedAt: DateTime.tryParse('${stored['terms']}'),
+    );
   } catch (e, s) {
     logger.e('Error setting user agreement', error: e, stackTrace: s);
-    return AgreementResult.failed;
+    return _result(AgreementResult.failed);
   }
 }
+
+({AgreementResult result, DateTime? storedAt}) _result(AgreementResult r) =>
+    (result: r, storedAt: null);
 
 bool _isAgreementOf(String userId, Map<String, dynamic>? row) =>
     row != null &&

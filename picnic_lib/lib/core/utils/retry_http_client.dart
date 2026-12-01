@@ -213,11 +213,11 @@ class RetryHttpClient extends http.BaseClient {
         response.stream.handleError((error, stackTrace) {
           logger.e(
             'Stream error during response processing',
-            error: error,
+            error: _forLog(error),
             stackTrace: stackTrace,
           );
           throw NetworkError(
-            'Stream processing error: $error',
+            'Stream processing error: ${_forLog(error)}',
             isRetryable: true,
           );
         }).timeout(
@@ -281,7 +281,9 @@ Headers: ${error is ClientException ? _forLog(error.uri) : 'N/A'}
     Exception? lastException,
     http.BaseRequest request,
   ) {
-    final errorMessage = lastException?.toString() ?? 'Unknown network error';
+    final errorMessage = lastException == null
+        ? 'Unknown network error'
+        : _forLog(lastException);
     final errorBytes = utf8.encode('{"error": "$errorMessage"}');
 
     return http.StreamedResponse(
