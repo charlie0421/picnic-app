@@ -3,22 +3,26 @@ import 'package:flutter_markdown/flutter_markdown.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_svg/flutter_svg.dart';
 import 'package:overlay_loading_progress/overlay_loading_progress.dart';
+import 'package:picnic_lib/core/services/agreement_service.dart';
+import 'package:picnic_lib/core/services/auth/auth_owner.dart';
 import 'package:picnic_lib/core/utils/date.dart';
-import 'package:picnic_lib/core/utils/logger.dart';
 import 'package:picnic_lib/core/utils/ui.dart';
 import 'package:picnic_lib/data/models/policy.dart';
 import 'package:picnic_lib/l10n/app_localizations.dart';
 import 'package:picnic_lib/presentation/common/navigator_key.dart';
 import 'package:picnic_lib/presentation/dialogs/simple_dialog.dart';
+import 'package:picnic_lib/presentation/pages/signup/sign_up_host.dart';
 import 'package:picnic_lib/presentation/providers/navigation_provider.dart';
 import 'package:picnic_lib/presentation/providers/policy_provider.dart';
 import 'package:picnic_lib/presentation/providers/user_info_provider.dart';
 import 'package:picnic_lib/presentation/widgets/error.dart';
 import 'package:picnic_lib/ui/style.dart';
-import 'package:sentry_flutter/sentry_flutter.dart';
 
 class AgreementPrivacyPage extends ConsumerStatefulWidget {
-  const AgreementPrivacyPage({super.key});
+  const AgreementPrivacyPage({super.key, this.owner});
+
+  /// 이 동의 화면을 연 계정. 없으면 화면이 열린 시점의 로그인 계정이다.
+  final AuthOwner? owner;
 
   @override
   ConsumerState<AgreementPrivacyPage> createState() =>
@@ -26,9 +30,84 @@ class AgreementPrivacyPage extends ConsumerStatefulWidget {
 }
 
 class _AgreementPrivacyPageState extends ConsumerState<AgreementPrivacyPage> {
+  late final ProviderContainer _container;
+  late final AuthOwner _owner;
+  bool _submitting = false;
+
   @override
   void initState() {
     super.initState();
+    _container = ProviderScope.containerOf(context, listen: false);
+    _owner = widget.owner ?? AuthOwner.capture(_container);
+  }
+
+  Future<void> _submit() async {
+    if (_submitting) return;
+    setState(() => _submitting = true);
+    // 결과를 처리할 때 이 화면이 없을 수 있다. 닫을 경로를 지금 잡아 둔다.
+    final host = ModalRoute.of(context);
+    OverlayLoadingProgress.start(context, barrierDismissible: false);
+    final AgreementResult result;
+    try {
+      result = await submitAgreement(_owner);
+    } finally {
+      OverlayLoadingProgress.stop();
+      if (mounted) setState(() => _submitting = false);
+    }
+
+    switch (result) {
+      case AgreementResult.stored:
+      case AgreementResult.alreadyAgreed:
+        // 저장하는 동안 사용자가 화면을 떠났으면 안내 없이 끝낸다.
+        if (mounted && (host?.isActive ?? false)) _showStored(host);
+      case AgreementResult.failed:
+        if (mounted && (host?.isActive ?? false)) _showFailed();
+      case AgreementResult.accountChanged:
+        resetSignUpOf(_container, _owner);
+        closeSignUpHost(host);
+    }
+  }
+
+  void _showStored(ModalRoute<dynamic>? host) {
+    var confirmed = false;
+    showSimpleDialog(
+      title: AppLocalizations.of(context).title_dialog_success,
+      contentWidget: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Text(
+            AppLocalizations.of(context).message_agreement_success,
+            style: getTextStyle(AppTypo.body16R, AppColors.grey900),
+          ),
+          const SizedBox(height: 10),
+          Text(
+            formatCurrentTime(),
+            style: getTextStyle(AppTypo.caption10SB, AppColors.grey500),
+          ),
+        ],
+      ),
+      onOk: () {
+        if (confirmed) return;
+        confirmed = true;
+        // 결과 창을 닫고, 이 동의 화면의 경로만 닫는다.
+        navigatorKey.currentState?.pop();
+        resetSignUpOf(_container, _owner);
+        closeSignUpHost(host);
+      },
+    );
+  }
+
+  void _showFailed() {
+    var confirmed = false;
+    showSimpleDialog(
+      title: AppLocalizations.of(context).title_dialog_error,
+      content: AppLocalizations.of(context).message_agreement_fail,
+      onOk: () {
+        if (confirmed) return;
+        confirmed = true;
+        navigatorKey.currentState?.pop();
+      },
+    );
   }
 
   @override
@@ -130,91 +209,7 @@ class _AgreementPrivacyPageState extends ConsumerState<AgreementPrivacyPage> {
             crossAxisAlignment: CrossAxisAlignment.center,
             children: [
               ElevatedButton(
-                onPressed: () async {
-                  try {
-                    OverlayLoadingProgress.start(context);
-
-                    bool ret = await ref.read(setAgreementProvider.future);
-                    logger.i(ret);
-                    if (ret == true) {
-                      WidgetsBinding.instance.addPostFrameCallback((_) {
-                        showSimpleDialog(
-                          title: AppLocalizations.of(
-                            context,
-                          ).title_dialog_success,
-                          contentWidget: Column(
-                            mainAxisSize: MainAxisSize.min,
-                            children: [
-                              Text(
-                                AppLocalizations.of(
-                                  context,
-                                ).message_agreement_success,
-                                style: getTextStyle(
-                                  AppTypo.body16R,
-                                  AppColors.grey900,
-                                ),
-                              ),
-                              const SizedBox(height: 10),
-                              Text(
-                                formatCurrentTime(),
-                                style: getTextStyle(
-                                  AppTypo.caption10SB,
-                                  AppColors.grey500,
-                                ),
-                              ),
-                            ],
-                          ),
-                          onOk: () {
-                            navigationInfoNotifier.setResetStackSignUp();
-                            final navContext = navigatorKey.currentContext;
-                            if (navContext != null && navContext.mounted) {
-                              Navigator.of(navContext).pop();
-                              Navigator.of(navContext).pop();
-                            }
-                          },
-                        );
-                      });
-                    } else {
-                      WidgetsBinding.instance.addPostFrameCallback((_) {
-                        showSimpleDialog(
-                          title: AppLocalizations.of(
-                            context,
-                          ).title_dialog_error,
-                          content: AppLocalizations.of(
-                            context,
-                          ).message_agreement_fail,
-                          onOk: () {
-                            final navContext = navigatorKey.currentContext;
-                            if (navContext != null && navContext.mounted) {
-                              Navigator.of(navContext).pop();
-                            }
-                          },
-                        );
-                      });
-                    }
-                  } catch (e, s) {
-                    logger.e('error', error: e, stackTrace: s);
-                    Sentry.captureException(e, stackTrace: s);
-
-                    WidgetsBinding.instance.addPostFrameCallback((_) {
-                      showSimpleDialog(
-                        title: AppLocalizations.of(context).title_dialog_error,
-                        content: AppLocalizations.of(
-                          context,
-                        ).message_agreement_fail,
-                        onOk: () {
-                          final navContext = navigatorKey.currentContext;
-                          if (navContext != null && navContext.mounted) {
-                            Navigator.of(navContext).pop();
-                          }
-                        },
-                      );
-                    });
-                    rethrow;
-                  } finally {
-                    OverlayLoadingProgress.stop();
-                  }
-                },
+                onPressed: _submitting ? null : _submit,
                 child: Text(
                   AppLocalizations.of(context).label_button_agreement,
                   style: getTextStyle(AppTypo.body16B, AppColors.grey00),

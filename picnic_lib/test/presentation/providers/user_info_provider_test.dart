@@ -111,30 +111,6 @@ void main() {
     });
   });
 
-  group('setAgreement provider', () {
-    late ProviderContainer container;
-
-    setUp(() {
-      setupMockSupabase({
-        'user_agreement': [],
-      });
-      container = ProviderContainer();
-    });
-
-    tearDown(() {
-      container.dispose();
-      tearDownMockSupabase();
-    });
-
-    test('setAgreementProvider is defined', () {
-      expect(setAgreementProvider, isNotNull);
-    });
-
-    test('returns false when user is not logged in', () async {
-      final result = await container.read(setAgreementProvider.future);
-      expect(result, false);
-    });
-  });
 
   group('agreement provider', () {
     late ProviderContainer container;

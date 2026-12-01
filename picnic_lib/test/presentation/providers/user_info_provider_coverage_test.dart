@@ -293,35 +293,6 @@ void main() {
     });
   });
 
-  group('setAgreement - authenticated', () {
-    late ProviderContainer container;
-
-    setUp(() async {
-      await setupMockSupabaseWithAuth(
-        {
-          'user_agreement': [
-            {
-              'id': 'test-user-id',
-              'terms': 'now',
-              'privacy': 'now',
-            },
-          ],
-        },
-        userId: 'test-user-id',
-      );
-      container = ProviderContainer();
-    });
-
-    tearDown(() {
-      container.dispose();
-      tearDownMockSupabase();
-    });
-
-    test('returns true on success', () async {
-      final result = await container.read(setAgreementProvider.future);
-      expect(result, isA<bool>());
-    });
-  });
 
   group('agreement - authenticated', () {
     late ProviderContainer container;

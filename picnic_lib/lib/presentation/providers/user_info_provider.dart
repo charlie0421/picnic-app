@@ -14,6 +14,9 @@ import 'package:supabase_flutter/supabase_flutter.dart'
 
 part '../../generated/providers/user_info_provider.g.dart';
 
+const _profileColumns =
+    'id,avatar_url,star_candy,nickname,email,star_candy_bonus,is_admin,is_super_admin,birth_date,gender,birth_time,deleted_at,user_agreement(id,terms,privacy)';
+
 @Riverpod(keepAlive: true)
 class UserInfo extends _$UserInfo {
   StreamSubscription? _configSubscription;
@@ -35,6 +38,32 @@ class UserInfo extends _$UserInfo {
     return profile;
   }
 
+  /// 로그인한 계정 [userId] 의 프로필. [getUserProfiles] 와 달리 조회 실패를
+  /// "프로필 없음"과 구분한다. 실패한 조회로 동의 화면을 띄우지 않기 위해서다
+  /// (PICNIC-3353).
+  Future<({bool ok, UserProfilesModel? profile})> readLoginProfile(
+    String userId,
+  ) async {
+    try {
+      final response = await supabase
+          .from('user_profiles')
+          .select(_profileColumns)
+          .eq('id', userId)
+          .maybeSingle();
+      final profile = response == null
+          ? null
+          : UserProfilesModel.fromJson(response);
+      if (profile != null && supabase.auth.currentUser?.id == userId) {
+        state = AsyncValue.data(profile);
+      }
+      return (ok: true, profile: profile);
+    } catch (e, s) {
+      logger.e('Error reading the login profile', error: e, stackTrace: s);
+      Sentry.captureException(e, stackTrace: s);
+      return (ok: false, profile: null);
+    }
+  }
+
   Future<UserProfilesModel?> getUserProfiles() async {
     if (!isSupabaseLoggedSafely) {
       logger.i('User is not logged in');
@@ -46,9 +75,7 @@ class UserInfo extends _$UserInfo {
       // read authoritative balances from walletSummaryProvider.
       final response = await supabase
           .from('user_profiles')
-          .select(
-            'id,avatar_url,star_candy,nickname,email,star_candy_bonus,is_admin,is_super_admin,birth_date,gender,birth_time,deleted_at,user_agreement(id,terms,privacy)',
-          )
+          .select(_profileColumns)
           .eq('id', supabase.auth.currentUser!.id)
           .maybeSingle();
 
@@ -293,56 +320,6 @@ bool _isSignedInAs(Object client, String userId) {
     // 클라이언트가 더 이상 없다.
     return false;
   }
-}
-
-@riverpod
-Future<bool> setAgreement(Ref ref) async {
-  logger.i('Setting user agreement');
-  if (!isSupabaseLoggedSafely) {
-    logger.w('Cannot set agreement: user not logged in');
-    return false;
-  }
-  try {
-    final userId = supabase.auth.currentUser!.id;
-    await supabase.auth.refreshSession();
-    final written = await supabase.from('user_agreement').upsert({
-      'id': userId,
-      'terms': 'now',
-      'privacy': 'now',
-    }).select('id,terms,privacy');
-
-    // 저장한 값을 다시 읽어 같을 때만 성공이다(PICNIC-3353).
-    final stored = await supabase
-        .from('user_agreement')
-        .select('id,terms,privacy')
-        .eq('id', userId)
-        .maybeSingle();
-
-    if (!_isStoredAgreement(userId, written, stored) ||
-        supabase.auth.currentUser?.id != userId) {
-      logger.e('User agreement was not stored');
-      return false;
-    }
-
-    logger.i('User agreement set successfully');
-    return true;
-  } catch (e, s) {
-    logger.e('Error setting user agreement', error: e, stackTrace: s);
-    return false;
-  }
-}
-
-bool _isStoredAgreement(
-  String userId,
-  List<Map<String, dynamic>> written,
-  Map<String, dynamic>? stored,
-) {
-  if (written.length != 1 || stored == null) return false;
-  return stored['id'] == userId &&
-      stored['terms'] != null &&
-      stored['privacy'] != null &&
-      stored['terms'] == written.single['terms'] &&
-      stored['privacy'] == written.single['privacy'];
 }
 
 @riverpod

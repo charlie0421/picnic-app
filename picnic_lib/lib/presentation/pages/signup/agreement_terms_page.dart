@@ -2,10 +2,12 @@ import 'package:flutter/material.dart';
 import 'package:flutter_markdown/flutter_markdown.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_svg/flutter_svg.dart';
+import 'package:picnic_lib/core/services/auth/auth_owner.dart';
 import 'package:picnic_lib/core/utils/ui.dart';
 import 'package:picnic_lib/data/models/policy.dart';
 import 'package:picnic_lib/l10n/app_localizations.dart';
 import 'package:picnic_lib/presentation/pages/signup/agreement_privacy_page.dart';
+import 'package:picnic_lib/presentation/pages/signup/sign_up_host.dart';
 import 'package:picnic_lib/presentation/providers/navigation_provider.dart';
 import 'package:picnic_lib/presentation/providers/policy_provider.dart';
 import 'package:picnic_lib/presentation/providers/user_info_provider.dart';
@@ -13,16 +15,37 @@ import 'package:picnic_lib/presentation/widgets/error.dart';
 import 'package:picnic_lib/ui/style.dart';
 
 class AgreementTermsPage extends ConsumerStatefulWidget {
-  const AgreementTermsPage({super.key});
+  const AgreementTermsPage({super.key, this.owner});
+
+  /// 이 동의 화면을 연 계정. 없으면 화면이 열린 시점의 로그인 계정이다.
+  final AuthOwner? owner;
 
   @override
   ConsumerState<AgreementTermsPage> createState() => _AgreementTermsPageState();
 }
 
 class _AgreementTermsPageState extends ConsumerState<AgreementTermsPage> {
+  late final AuthOwner _owner;
+
   @override
   void initState() {
     super.initState();
+    _owner =
+        widget.owner ??
+        AuthOwner.capture(ProviderScope.containerOf(context, listen: false));
+  }
+
+  void _next() {
+    if (!_owner.isCurrent) {
+      // 화면을 연 계정이 아니다. 다른 계정의 동의로 이어지지 않게 닫는다.
+      final host = ModalRoute.of(context);
+      ref.read(navigationInfoProvider.notifier).setResetStackSignUp();
+      closeSignUpHost(host);
+      return;
+    }
+    ref
+        .read(navigationInfoProvider.notifier)
+        .setCurrentSignUpPage(AgreementPrivacyPage(owner: _owner));
   }
 
   @override
@@ -123,9 +146,7 @@ class _AgreementTermsPageState extends ConsumerState<AgreementTermsPage> {
             crossAxisAlignment: CrossAxisAlignment.center,
             children: [
               ElevatedButton(
-                onPressed: () => navigationInfoNotifier.setCurrentSignUpPage(
-                  const AgreementPrivacyPage(),
-                ),
+                onPressed: _next,
                 child: Text(
                   AppLocalizations.of(context).label_button_agreement,
                   style: getTextStyle(AppTypo.body16B, AppColors.grey00),

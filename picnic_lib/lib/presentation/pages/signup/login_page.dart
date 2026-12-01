@@ -11,6 +11,7 @@ import 'package:picnic_lib/presentation/pages/signup/login_page_helper.dart';
 import 'package:picnic_lib/core/constatns/constants.dart';
 import 'package:picnic_lib/core/errors/anti_abuse_exception.dart';
 import 'package:picnic_lib/core/errors/auth_exception.dart';
+import 'package:picnic_lib/core/services/auth/auth_owner.dart';
 import 'package:picnic_lib/core/services/auth/auth_service.dart';
 import 'package:picnic_lib/presentation/widgets/anti_abuse/rate_limited_dialog.dart';
 import 'package:picnic_lib/core/utils/logger.dart';
@@ -20,6 +21,7 @@ import 'package:picnic_lib/presentation/common/custom_pagination.dart';
 import 'package:picnic_lib/presentation/common/navigator_key.dart';
 import 'package:picnic_lib/presentation/dialogs/simple_dialog.dart';
 import 'package:picnic_lib/presentation/pages/signup/agreement_terms_page.dart';
+import 'package:picnic_lib/presentation/pages/signup/sign_up_host.dart';
 import 'package:picnic_lib/presentation/providers/app_setting_provider.dart';
 import 'package:picnic_lib/presentation/providers/navigation_provider.dart';
 import 'package:picnic_lib/presentation/providers/user_info_provider.dart';
@@ -378,69 +380,126 @@ class _LoginScreenState extends ConsumerState<LoginPage> {
     );
   }
 
-  /// 이 화면의 경로가 열려 있는가. 닫히는 애니메이션 중에는 mounted 여도 아니다.
-  bool get _isOnScreen =>
-      mounted && (ModalRoute.of(context)?.isActive ?? false);
+  /// 최근 로그인 방식의 표시용 저장. 실패해도 로그인과 동의 확인은 계속한다.
+  Future<void> _rememberProvider(String provider) async {
+    try {
+      const storage = FlutterSecureStorage();
+      await storage.write(key: 'last_provider', value: provider);
+    } catch (e) {
+      logger.w('SecureStorage write failed (last_provider): $e');
+    }
+    if (mounted) setState(() => lastProvider = provider);
+  }
 
-  /// 동의 화면을 연다.
+  /// [owner] 의 동의 화면을 지금 보이는 화면 위에 연다.
   ///
   /// 로그인 시트는 인증 전에 이미 닫혔다. 여기서 또 닫으면 동의 화면을 담을 가입
-  /// 화면이 닫혀 동의 화면이 보이지 않는다(PICNIC-3353).
-  void _openAgreement(NavigatorState navigator) {
-    final onScreen = _isOnScreen;
-    final hostedBySignUp =
-        onScreen &&
-        context.findAncestorWidgetOfExactType<SignUpScreen>() != null;
-    final replaceSelf =
-        onScreen && (ModalRoute.of(context)?.isCurrent ?? false);
+  /// 화면이 닫혀 동의 화면이 보이지 않는다(PICNIC-3353). 이 로그인 화면이 가장 위의
+  /// 가입 화면 안에 있을 때만 그대로 쓰고, 아니면 가입 화면을 새로 연 뒤 이 로그인
+  /// 화면의 경로를 없앤다.
+  void _openAgreement(NavigatorState navigator, AuthOwner owner) {
+    final route = mounted ? ModalRoute.of(context) : null;
+    final isTop =
+        route != null &&
+        route.isCurrent &&
+        identical(route.navigator, navigator);
+    final reuseHost =
+        isTop && context.findAncestorWidgetOfExactType<SignUpScreen>() != null;
 
+    final page = AgreementTermsPage(owner: owner);
     _container.read(navigationInfoProvider.notifier)
       ..setResetStackSignUp()
-      ..setCurrentSignUpPage(const AgreementTermsPage());
-    if (hostedBySignUp) return;
+      ..setCurrentSignUpPage(page);
 
-    // 가입 화면 밖에서 열린 로그인 화면(커뮤니티 홈)이거나, 로그인을 기다리는
-    // 동안 사용자가 화면을 떠났다. 동의 화면을 담을 가입 화면을 새로 연다.
-    if (replaceSelf) {
-      navigator.pushReplacementNamed(SignUpScreen.routeName);
+    final Future<Object?> closed;
+    if (reuseHost) {
+      closed = route.popped;
+    } else if (isTop) {
+      closed = navigator.pushReplacementNamed(SignUpScreen.routeName);
     } else {
-      navigator.pushNamed(SignUpScreen.routeName);
+      closed = navigator.pushNamed(SignUpScreen.routeName);
+      if (route != null && route.isActive) route.navigator?.removeRoute(route);
+    }
+    // 동의하지 않고 나가면 다음 가입은 로그인 화면에서 시작한다.
+    closed.whenComplete(() => resetSignUpOf(_container, owner));
+  }
+
+  void _closeForAgreedUser(BuildContext navContext) async {
+    _container.read(navigationInfoProvider.notifier).setResetStackMyPage();
+    final route = mounted ? ModalRoute.of(context) : null;
+    if (route == null || !route.isActive) return;
+    if (!route.isCurrent) {
+      // 로그인하는 동안 다른 화면이 위에 열렸다. 그 화면은 닫지 않는다.
+      route.navigator?.removeRoute(route);
+      return;
+    }
+    // 이중 pop을 안전하게 처리 - 약간의 딜레이로 race condition 방지
+    if (navContext.mounted && Navigator.of(navContext).canPop()) {
+      Navigator.of(navContext).pop();
+      // 두 번째 pop 전에 프레임 대기
+      await Future.delayed(const Duration(milliseconds: 50));
+      final ctx2 = navigatorKey.currentContext;
+      if (ctx2 != null && ctx2.mounted && Navigator.of(ctx2).canPop()) {
+        Navigator.of(ctx2).pop();
+      }
     }
   }
 
-  Future<void> _handleSuccessfulLogin([String? provider]) async {
+  void _showLoginFailed() {
+    _hideLoginLoadingOverlay();
+    final navContext = navigatorKey.currentContext;
+    if (navContext != null && navContext.mounted) {
+      showSimpleDialog(
+        type: DialogType.error,
+        title: AppLocalizations.of(navContext).error_title,
+        content: AppLocalizations.of(navContext).error_message_login_failed,
+        onOk: () {
+          final ctx = navigatorKey.currentContext;
+          if (ctx != null && ctx.mounted && Navigator.of(ctx).canPop()) {
+            Navigator.of(ctx).pop();
+          }
+        },
+      );
+    }
+  }
+
+  /// [user] 는 네이티브 로그인이 돌려준 계정이다. 동의 확인과 동의 화면은 끝까지 이
+  /// 계정의 것이다. 도중에 계정이 바뀌면 아무것도 하지 않는다.
+  Future<void> _handleSuccessfulLogin(User user, String provider) async {
     try {
-      // 로그인 성공 시 사용한 provider 저장
-      if (provider != null) {
-        const storage = FlutterSecureStorage();
-        await storage.write(key: 'last_provider', value: provider);
-        // 상태 즉시 업데이트
-        if (mounted) {
-          setState(() {
-            lastProvider = provider;
-          });
-        }
-      }
+      await _rememberProvider(provider);
 
       await _executeWithLoading(() async {
         // 세션 동기화 대기 - 시뮬레이터에서 특히 중요
         // Supabase 세션이 메모리에 완전히 저장될 때까지 재시도
-        User? user;
         for (int retry = 0; retry < 5; retry++) {
-          user = supabase.auth.currentUser;
-          if (user != null) break;
+          if (supabase.auth.currentUser != null) break;
           logger.d('Waiting for session sync... attempt ${retry + 1}');
           await Future.delayed(const Duration(milliseconds: 200));
         }
 
-        if (user == null) {
+        final owner = AuthOwner.capture(_container);
+        if (owner.userId == null) {
           logger.e('Failed to get current user after retries');
           throw Exception('Failed to get current user');
         }
+        if (owner.userId != user.id) {
+          logger.w('The account changed before the login was finished');
+          return;
+        }
 
-        final userProfile = await _container
-            .read(userInfoProvider.notifier)
-            .getUserProfiles();
+        final userInfo = _container.read(userInfoProvider.notifier);
+        final read = await userInfo.readLoginProfile(user.id);
+        if (!await owner.stillCurrent()) {
+          logger.w('The account changed while the profile was read');
+          return;
+        }
+        if (!read.ok) {
+          // 동의·탈퇴 여부를 모른다. 로그인을 실패로 끝내고 다시 시도하게 한다.
+          await userInfo.logout();
+          _showLoginFailed();
+          return;
+        }
 
         // Navigator 컨텍스트 사전 확인
         final navContext = navigatorKey.currentContext;
@@ -450,27 +509,20 @@ class _LoginScreenState extends ConsumerState<LoginPage> {
         }
 
         final action = LoginPageHelper.determinePostLoginAction(
-          profileExists: userProfile != null,
-          isDeleted: userProfile?.deletedAt != null,
-          hasAgreement: userProfile?.userAgreement != null,
+          profileExists: read.profile != null,
+          isDeleted: read.profile?.deletedAt != null,
+          hasAgreement: read.profile?.userAgreement != null,
         );
-
-        final needsAgreement =
-            action == PostLoginAction.navigateToAgreement ||
-            action == PostLoginAction.navigateToAgreementNoRecord;
-
-        // 화면을 떠난 뒤에는 동의 화면만 연다. 아래의 닫기는 다른 화면을 닫는다.
-        if (!needsAgreement && !_isOnScreen) return;
 
         switch (action) {
           case PostLoginAction.navigateToAgreement:
           case PostLoginAction.navigateToAgreementNoRecord:
-            _openAgreement(Navigator.of(navContext));
+            _openAgreement(Navigator.of(navContext), owner);
           case PostLoginAction.showDeletedAccountDialog:
             showSimpleDialog(
               content: AppLocalizations.of(navContext).error_message_withdrawal,
               onOk: () {
-                ref.read(userInfoProvider.notifier).logout();
+                if (owner.isCurrent) userInfo.logout();
                 final ctx = navigatorKey.currentContext;
                 if (ctx != null && ctx.mounted && Navigator.of(ctx).canPop()) {
                   Navigator.of(ctx).pop();
@@ -478,36 +530,12 @@ class _LoginScreenState extends ConsumerState<LoginPage> {
               },
             );
           case PostLoginAction.navigateToMyPage:
-            ref.read(navigationInfoProvider.notifier).setResetStackMyPage();
-            // 이중 pop을 안전하게 처리 - 약간의 딜레이로 race condition 방지
-            if (navContext.mounted && Navigator.of(navContext).canPop()) {
-              Navigator.of(navContext).pop();
-              // 두 번째 pop 전에 프레임 대기
-              await Future.delayed(const Duration(milliseconds: 50));
-              final ctx2 = navigatorKey.currentContext;
-              if (ctx2 != null && ctx2.mounted && Navigator.of(ctx2).canPop()) {
-                Navigator.of(ctx2).pop();
-              }
-            }
+            _closeForAgreedUser(navContext);
         }
       });
     } catch (e, s) {
       logger.e('Login flow error', error: e, stackTrace: s);
-      _hideLoginLoadingOverlay();
-      final navContext = navigatorKey.currentContext;
-      if (navContext != null && navContext.mounted) {
-        showSimpleDialog(
-          type: DialogType.error,
-          title: AppLocalizations.of(navContext).error_title,
-          content: AppLocalizations.of(navContext).error_message_login_failed,
-          onOk: () {
-            final ctx = navigatorKey.currentContext;
-            if (ctx != null && ctx.mounted && Navigator.of(ctx).canPop()) {
-              Navigator.of(ctx).pop();
-            }
-          },
-        );
-      }
+      _showLoginFailed();
       // rethrow 제거 - 에러 다이얼로그로 이미 사용자에게 알림
     }
   }
@@ -541,7 +569,7 @@ class _LoginScreenState extends ConsumerState<LoginPage> {
                         OAuthProvider.apple,
                       );
                       if (user != null) {
-                        await _handleSuccessfulLogin('apple');
+                        await _handleSuccessfulLogin(user, 'apple');
                       }
                     } finally {
                       _hideLoginLoadingOverlay();
@@ -644,7 +672,7 @@ class _LoginScreenState extends ConsumerState<LoginPage> {
                       OAuthProvider.google,
                     );
                     if (user != null) {
-                      await _handleSuccessfulLogin('google');
+                      await _handleSuccessfulLogin(user, 'google');
                     }
                   } finally {
                     _hideLoginLoadingOverlay();
@@ -754,7 +782,7 @@ class _LoginScreenState extends ConsumerState<LoginPage> {
                         OAuthProvider.kakao,
                       );
                       if (user != null) {
-                        await _handleSuccessfulLogin('kakao');
+                        await _handleSuccessfulLogin(user, 'kakao');
                       }
                     } finally {
                       _hideLoginLoadingOverlay();

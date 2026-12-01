@@ -1,0 +1,34 @@
+import 'package:flutter/widgets.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:picnic_lib/core/services/auth/auth_owner.dart';
+import 'package:picnic_lib/presentation/pages/signup/agreement_privacy_page.dart';
+import 'package:picnic_lib/presentation/pages/signup/agreement_terms_page.dart';
+import 'package:picnic_lib/presentation/providers/navigation_provider.dart';
+
+/// 가입 스택이 [owner] 의 동의 화면이면 로그인 화면으로 되돌린다. 다른 로그인이 이미
+/// 연 동의 화면은 건드리지 않는다.
+void resetSignUpOf(ProviderContainer container, AuthOwner owner) {
+  final page = container
+      .read(navigationInfoProvider)
+      .signUpNavigationStack
+      ?.peek();
+  final pageOwner = switch (page) {
+    AgreementTermsPage(:final owner) => owner,
+    AgreementPrivacyPage(:final owner) => owner,
+    _ => null,
+  };
+  if (identical(pageOwner, owner)) {
+    container.read(navigationInfoProvider.notifier).setResetStackSignUp();
+  }
+}
+
+/// [host] 경로만 닫는다. 위에 다른 화면이 있으면 그 화면은 그대로 둔다.
+void closeSignUpHost(Route<dynamic>? host) {
+  final navigator = host?.navigator;
+  if (host == null || navigator == null || !host.isActive) return;
+  if (host.isCurrent) {
+    navigator.pop();
+  } else {
+    navigator.removeRoute(host);
+  }
+}

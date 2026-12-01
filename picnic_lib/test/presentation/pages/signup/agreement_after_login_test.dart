@@ -5,6 +5,7 @@
 // 응답, 플랫폼 채널(보안 저장소·연결 상태). 운영에는 접속하지 않는다.
 // ignore_for_file: depend_on_referenced_packages
 import 'dart:async';
+import 'dart:convert';
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -19,6 +20,7 @@ import 'package:picnic_lib/navigation_stack.dart';
 import 'package:picnic_lib/l10n/app_localizations.dart';
 import 'package:picnic_lib/presentation/common/navigator_key.dart';
 import 'package:picnic_lib/presentation/dialogs/require_login_dialog.dart';
+import 'package:picnic_lib/presentation/dialogs/simple_dialog.dart';
 import 'package:picnic_lib/presentation/pages/signup/agreement_privacy_page.dart';
 import 'package:picnic_lib/presentation/pages/signup/agreement_terms_page.dart';
 import 'package:picnic_lib/presentation/pages/signup/login_page.dart';
@@ -26,6 +28,7 @@ import 'package:picnic_lib/presentation/providers/navigation_provider.dart';
 import 'package:picnic_lib/presentation/screens/signup/signup_screen.dart';
 import 'package:picnic_lib/supabase_options.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import 'package:supabase_flutter/supabase_flutter.dart' show SignOutScope;
 
 import '../../../helpers/host_app_asset_bundle.dart';
 import '../../../helpers/ignore_image_errors.dart';
@@ -36,12 +39,16 @@ import '../../../helpers/test_app.dart';
 import '../../../helpers/test_environment.dart';
 
 const _userId = '00000000-0000-4000-8000-000000000001';
+const _other = '00000000-0000-4000-8000-00000000000b';
 
 class _FakeGoogle extends GoogleSignInPlatform {
   int calls = 0;
 
   /// 값이 있으면 로그인이 이 시점까지 끝나지 않는다.
   Completer<void>? gate;
+
+  /// 값이 있으면 로그인이 이 오류로 끝난다.
+  Object? error;
 
   @override
   Future<void> init(InitParameters params) async {}
@@ -60,6 +67,7 @@ class _FakeGoogle extends GoogleSignInPlatform {
   ) async {
     calls++;
     await gate?.future;
+    if (error case final e?) throw e;
     return const AuthenticationResults(
       user: GoogleSignInUserData(email: 'qa@example.com', id: 'fake'),
       authenticationTokens: AuthenticationTokenData(idToken: 'fake-id-token'),
@@ -140,6 +148,11 @@ Map<String, dynamic> _policy(String type, String language) => {
   'version': '',
   'created_at': '2024-05-19T00:00:00Z',
 };
+
+final _policies = [
+  for (final t in ['terms', 'privacy'])
+    for (final l in ['ko', 'en']) _policy(t, l),
+];
 
 enum _Entry { myPage, requireLoginDialog, communityHome }
 
@@ -290,6 +303,42 @@ class _App {
     await tester.tap(find.text('Login with Google'));
   }
 
+  Future<void> openAgreement(_Entry entry) async {
+    await openLogin(entry);
+    await tapGoogle();
+    await until(() => agreementVisible, 'agreement page');
+    await settle();
+  }
+
+  Future<void> openPrivacy() async {
+    await tester.tap(find.text(l.label_button_agreement).hitTestable());
+    await until(
+      () =>
+          find.byType(AgreementPrivacyPage).hitTestable().evaluate().isNotEmpty,
+      'privacy page',
+    );
+    await settle();
+  }
+
+  Future<void> agreeToTheEnd() async {
+    await openPrivacy();
+    await tester.tap(find.text(l.label_button_agreement).hitTestable());
+    await until(
+      () => find.text(l.message_agreement_success).evaluate().isNotEmpty,
+      'success dialog',
+    );
+    await settle();
+    await tester.tap(find.text(l.dialog_button_ok).last);
+    await settle();
+  }
+
+  Future<void> push(String name) => navigatorKey.currentState!.push(
+    MaterialPageRoute<void>(
+      settings: RouteSettings(name: name),
+      builder: (_) => Scaffold(body: Text(name)),
+    ),
+  );
+
   Future<void> close() async {
     await tester.pumpWidget(const SizedBox());
     await settle();
@@ -302,6 +351,7 @@ void main() {
 
   late _FakeGoogle google;
   final errors = <String>[];
+  final statusCodes = <String, int>{};
 
   void channel(String name, Object? Function(MethodCall) reply) {
     final messenger =
@@ -374,6 +424,7 @@ void main() {
       tester.view.devicePixelRatio = 3;
       addTearDown(tester.view.reset);
       errors.clear();
+      statusCodes.clear();
       final previous = FlutterError.onError;
       FlutterError.onError = (d) {
         if (d.library == 'image resource service' ||
@@ -382,21 +433,22 @@ void main() {
         }
         errors.add(d.exceptionAsString());
       };
-      setupMockSupabase({
-        'user_profiles': [_profile(agreed: agreed)],
-        'user_agreement': [
-          {
-            'id': _userId,
-            'terms': '2026-12-01T00:00:00Z',
-            'privacy': '2026-12-01T00:00:00Z',
-          },
-        ],
-        'policy': [
-          for (final t in ['terms', 'privacy'])
-            for (final l in ['ko', 'en']) _policy(t, l),
-        ],
-        'device_bans': <dynamic>[],
-      }, userId: _userId);
+      setupMockSupabase(
+        {
+          'user_profiles': [_profile(agreed: agreed)],
+          'user_agreement': [
+            {
+              'id': _userId,
+              'terms': '2026-12-01T00:00:00Z',
+              'privacy': '2026-12-01T00:00:00Z',
+            },
+          ],
+          'policy': _policies,
+          'device_bans': <dynamic>[],
+        },
+        userId: _userId,
+        tableStatusCodes: statusCodes,
+      );
       final app = _App(tester);
       try {
         await app.start();
@@ -455,7 +507,9 @@ void main() {
         () => find.text(app.l.message_agreement_success).evaluate().isNotEmpty,
         'success dialog',
       );
-      expect(_agreementWrites(), hasLength(1));
+      expect(_agreementWrites(), [
+        {'id': _userId, 'terms': 'now', 'privacy': 'now'},
+      ]);
 
       await app.settle();
       await app.tester.tap(find.text(app.l.dialog_button_ok).last);
@@ -504,13 +558,19 @@ void main() {
       await app.openLogin(_Entry.myPage);
       await app.tapGoogle();
       await app.until(() => google.calls == 1, 'google login is pending');
+      tableResponseDelays['user_profiles'] = const Duration(milliseconds: 20);
       google.gate!.complete();
-      // 닫히는 애니메이션(300ms)이 끝나지 않게 시계를 거의 흘리지 않고 로그인을 마친다.
       navigatorKey.currentState!.pop();
-      for (var i = 0; i < 60 && supabase.auth.currentUser == null; i++) {
+      // 시계를 거의 흘리지 않고 로그인과 프로필 조회를 마친다(닫힘은 300ms).
+      for (var i = 0; i < 280 && app.routes.stack.length < 2; i++) {
         await app.turn(1);
       }
-      expect(find.byType(LoginPage), findsOneWidget, reason: 'still closing');
+      expect(
+        find.byType(SignUpScreen, skipOffstage: false),
+        findsNWidgets(2),
+        reason:
+            'the agreement page opened while the old screen was still closing',
+      );
       await app.settle();
 
       expect(app.agreementVisible, isTrue);
@@ -689,7 +749,7 @@ void main() {
       await app.until(() => app.agreementVisible, 'agreement page');
       await app.settle();
       // 동의 화면이 열려 있는 동안 다른 계정으로 바뀐다.
-      final other = fakeSessionFor('00000000-0000-4000-8000-00000000000b');
+      final other = fakeSessionFor(_other);
       await app.tester.runAsync(() => supabase.auth.recoverSession(other));
       expect(supabase.auth.currentUser!.id, isNot(_userId));
 
@@ -702,10 +762,286 @@ void main() {
       expect(_agreementWrites(), isEmpty);
     },
   );
+
+  appTest('AF-01: a login that another account overtook opens nothing', (
+    app,
+  ) async {
+    tableResponseDelays['user_profiles'] = const Duration(seconds: 2);
+    await app.openLogin(_Entry.myPage);
+    await app.tapGoogle();
+    await app.until(() => supabase.auth.currentUser != null, 'logged in');
+    await app.tester.runAsync(
+      () => supabase.auth.recoverSession(fakeSessionFor(_other)),
+    );
+    await app.settle();
+
+    expect(app.agreementVisible, isFalse);
+    expect(app.signUpStack.peek(), isA<LoginPage>());
+  });
+
+  appTest(
+    'AF-01: A to B to A is not the account that opened the agreement page',
+    (app) async {
+      await app.openAgreement(_Entry.myPage);
+      await app.tester.runAsync(
+        () => supabase.auth.recoverSession(fakeSessionFor(_other)),
+      );
+      await app.settle();
+      await app.tester.runAsync(
+        () => supabase.auth.recoverSession(fakeSessionFor(_userId)),
+      );
+      await app.settle();
+      await app.tester.tap(
+        find.text(app.l.label_button_agreement).hitTestable(),
+      );
+      await app.settle();
+
+      expect(_agreementWrites(), isEmpty);
+      expect(app.routes.stack, ['/']);
+    },
+  );
+
+  appTest(
+    'AF-01: a logout before the last step writes nothing and closes the page',
+    (app) async {
+      await app.openAgreement(_Entry.myPage);
+      await app.openPrivacy();
+      await app.tester.runAsync(
+        () => supabase.auth.signOut(scope: SignOutScope.local),
+      );
+      await app.settle();
+      await app.tester.tap(
+        find.text(app.l.label_button_agreement).hitTestable(),
+      );
+      await app.settle();
+
+      expect(_agreementWrites(), isEmpty);
+      expect(app.routes.stack, ['/']);
+      expect(app.signUpStack.peek(), isA<LoginPage>());
+    },
+  );
+
+  appTest(
+    'AF-02: a failed profile read ends the login and says so',
+    agreed: true,
+    (app) async {
+      setupMockSupabase(
+        {},
+        userId: _userId,
+        tableStatusCodes: {'user_profiles': 500},
+      );
+      await app.openLogin(_Entry.myPage);
+      await app.tapGoogle();
+      await app.until(
+        () => find.text(app.l.error_message_login_failed).evaluate().isNotEmpty,
+        'login failed dialog',
+      );
+      await app.settle();
+
+      expect(supabase.auth.currentUser, isNull);
+      expect(_agreementWrites(), isEmpty);
+    },
+  );
+
+  appTest('a user without a profile row is sent to the agreement page', (
+    app,
+  ) async {
+    setupMockSupabase({
+      'user_profiles': <dynamic>[],
+      'policy': _policies,
+    }, userId: _userId);
+    await app.openAgreement(_Entry.myPage);
+
+    expect(app.routes.stack, ['/', SignUpScreen.routeName]);
+  });
+
+  appTest(
+    'a withdrawn user is told and logged out, and never sees the agreement page',
+    (app) async {
+      setupMockSupabase({
+        'user_profiles': [
+          {..._profile(agreed: false), 'deleted_at': '2026-01-01T00:00:00Z'},
+        ],
+      }, userId: _userId);
+      await app.openLogin(_Entry.myPage);
+      await app.tapGoogle();
+      await app.until(
+        () => find.text(app.l.error_message_withdrawal).evaluate().isNotEmpty,
+        'withdrawal dialog',
+      );
+      await app.settle();
+      expect(app.agreementVisible, isFalse);
+
+      await app.tester.tap(find.text(app.l.dialog_button_ok).last);
+      await app.settle();
+      expect(supabase.auth.currentUser, isNull);
+    },
+  );
+
+  appTest('a cancelled login changes nothing', (app) async {
+    google.error = PlatformException(code: 'canceled');
+    await app.openLogin(_Entry.myPage);
+    await app.tapGoogle();
+    await app.until(() => google.calls == 1, 'google login was tried');
+    await app.settle();
+
+    expect(supabase.auth.currentUser, isNull);
+    expect(app.agreementVisible, isFalse);
+    expect(app.signUpStack.peek(), isA<LoginPage>());
+  });
+
+  for (final entry in [_Entry.myPage, _Entry.communityHome]) {
+    appTest(
+      'AF-03: ${entry.name}: only the page that covered the login is left under the agreement page',
+      (app) async {
+        tableResponseDelays['user_profiles'] = const Duration(seconds: 2);
+        await app.openLogin(entry);
+        await app.tapGoogle();
+        await app.until(() => supabase.auth.currentUser != null, 'logged in');
+        unawaited(app.push('deep link'));
+        await app.until(() => app.agreementVisible, 'agreement page');
+        await app.settle();
+        expect(app.routes.stack, ['/', 'deep link', SignUpScreen.routeName]);
+        expect(app.communityReturned, entry == _Entry.communityHome ? 1 : 0);
+
+        await app.agreeToTheEnd();
+        expect(app.routes.stack, ['/', 'deep link']);
+        expect(_agreementWrites(), hasLength(1));
+      },
+    );
+  }
+
+  appTest('AF-03: the agreement page is visible above a dialog', (app) async {
+    tableResponseDelays['user_profiles'] = const Duration(seconds: 2);
+    await app.openLogin(_Entry.myPage);
+    await app.tapGoogle();
+    await app.until(() => supabase.auth.currentUser != null, 'logged in');
+    showSimpleDialog(content: 'something else');
+    await app.settle();
+
+    expect(app.agreementVisible, isTrue);
+  });
+
+  appTest(
+    'an agreed user keeps the page that covered the login',
+    agreed: true,
+    (app) async {
+      tableResponseDelays['user_profiles'] = const Duration(seconds: 2);
+      await app.openLogin(_Entry.myPage);
+      await app.tapGoogle();
+      await app.until(() => supabase.auth.currentUser != null, 'logged in');
+      unawaited(app.push('deep link'));
+      await app.settle();
+
+      expect(app.routes.stack, ['/', 'deep link']);
+    },
+  );
+
+  appTest(
+    'AF-06: leaving during the write stores the row once and shows nothing',
+    (app) async {
+      await app.openAgreement(_Entry.myPage);
+      await app.openPrivacy();
+      tableResponseDelays['user_agreement'] = const Duration(seconds: 1);
+      await app.tester.tap(
+        find.text(app.l.label_button_agreement).hitTestable(),
+      );
+      await app.turn();
+      navigatorKey.currentState!.pop();
+      await app.settle();
+
+      expect(_agreementWrites(), hasLength(1));
+      expect(find.text(app.l.message_agreement_success), findsNothing);
+      expect(app.routes.stack, ['/']);
+    },
+  );
+
+  appTest(
+    'AF-06: the result dialog above a deep link closes only itself and the agreement page',
+    (app) async {
+      await app.openAgreement(_Entry.myPage);
+      await app.openPrivacy();
+      tableResponseDelays['user_agreement'] = const Duration(seconds: 1);
+      await app.tester.tap(
+        find.text(app.l.label_button_agreement).hitTestable(),
+      );
+      await app.turn();
+      unawaited(app.push('deep link'));
+      await app.until(
+        () => find.text(app.l.message_agreement_success).evaluate().isNotEmpty,
+        'success dialog',
+      );
+      await app.settle();
+      await app.tester.tap(find.text(app.l.dialog_button_ok).last);
+      await app.settle();
+
+      expect(app.routes.stack, ['/', 'deep link']);
+    },
+  );
+
+  appTest('AF-07: agreeing twice quickly writes once and shows one result', (
+    app,
+  ) async {
+    await app.openAgreement(_Entry.myPage);
+    await app.openPrivacy();
+    tableResponseDelays['user_agreement'] = const Duration(seconds: 1);
+    final agree = find.text(app.l.label_button_agreement);
+    final where = app.tester.getCenter(agree.hitTestable());
+    await app.tester.tapAt(where);
+    await app.tester.tapAt(where);
+    await app.turn();
+    // 로딩 표시의 바깥을 눌러도 닫히지 않는다.
+    await app.tester.tapAt(const Offset(5, 5));
+    await app.turn();
+    await app.tester.tapAt(where);
+    await app.settle();
+
+    expect(_agreementWrites(), hasLength(1));
+    expect(find.text(app.l.message_agreement_success), findsOneWidget);
+    expect(app.routes.stack, ['/', SignUpScreen.routeName, 'RawDialogRoute']);
+  });
+
+  appTest('a failed write says so, keeps the page, and can be tried again', (
+    app,
+  ) async {
+    await app.openAgreement(_Entry.myPage);
+    await app.openPrivacy();
+    statusCodes['user_agreement'] = 500;
+    await app.tester.tap(find.text(app.l.label_button_agreement).hitTestable());
+    await app.until(
+      () => find.text(app.l.message_agreement_fail).evaluate().isNotEmpty,
+      'failure dialog',
+    );
+    await app.settle();
+    expect(find.text(app.l.message_agreement_success), findsNothing);
+    await app.tester.tap(find.text(app.l.dialog_button_ok).last);
+    await app.settle();
+    expect(app.routes.stack, ['/', SignUpScreen.routeName]);
+
+    statusCodes.clear();
+    await app.tester.tap(find.text(app.l.label_button_agreement).hitTestable());
+    await app.until(
+      () => find.text(app.l.message_agreement_success).evaluate().isNotEmpty,
+      'success dialog',
+    );
+  });
+
+  appTest(
+    'leaving the agreement page starts the next sign-up at the login page',
+    (app) async {
+      await app.openAgreement(_Entry.myPage);
+      navigatorKey.currentState!.pop();
+      await app.settle();
+
+      expect(app.signUpStack.length, 1);
+      expect(app.signUpStack.peek(), isA<LoginPage>());
+    },
+  );
 }
 
-/// `user_agreement` 에 쓴 요청. 조회(GET)와 구분하려고 upsert 의 on_conflict 또는
-/// 요청 방법을 본다.
-List<Uri> _agreementWrites() => capturedMockWrites
-    .where((r) => r.path.endsWith('/rest/v1/user_agreement'))
-    .toList();
+/// `user_agreement` 에 쓴 요청의 본문. 조회(GET)는 들어 있지 않다.
+List<Map<String, dynamic>> _agreementWrites() => [
+  for (final r in capturedMockWrites)
+    if (r.url.path.endsWith('/rest/v1/user_agreement'))
+      (jsonDecode(r.body) as Map).cast<String, dynamic>(),
+];

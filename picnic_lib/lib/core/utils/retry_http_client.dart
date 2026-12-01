@@ -141,7 +141,7 @@ class RetryHttpClient extends http.BaseClient {
     for (int attempt = 1; attempt <= attemptsAllowed; attempt++) {
       try {
         if (attempt > 1) {
-          logger.d('Request attempt $attempt/$maxAttempts to ${request.url}');
+          logger.d('Request attempt $attempt/$maxAttempts to ${_forLog(request.url)}');
         }
 
         final copiedRequest = await _copyRequest(request);
@@ -164,7 +164,7 @@ class RetryHttpClient extends http.BaseClient {
       }
     }
 
-    logger.e('All retry attempts failed for ${request.url}');
+    logger.e('All retry attempts failed for ${_forLog(request.url)}');
     return _createErrorResponse(lastException, request);
   }
 
@@ -225,7 +225,7 @@ class RetryHttpClient extends http.BaseClient {
           onTimeout: (sink) {
             logger.e(
               'Response body stalled: no data for '
-              '${bodyInactivityTimeout.inSeconds}s from ${request.url}',
+              '${bodyInactivityTimeout.inSeconds}s from ${_forLog(request.url)}',
             );
             sink.addError(
               NetworkError(
@@ -247,7 +247,7 @@ class RetryHttpClient extends http.BaseClient {
     } on TimeoutException {
       rethrow;
     } catch (e, s) {
-      logger.e('Error sending request', error: e, stackTrace: s);
+      logger.e('Error sending request', error: _forLog(e), stackTrace: s);
       if (e is SocketException || e.toString().contains('connection')) {
         throw NetworkError('Network connection error: $e', isRetryable: true);
       }
@@ -255,14 +255,18 @@ class RetryHttpClient extends http.BaseClient {
     }
   }
 
+  /// 로그에 쓸 글. URL 의 조건(`?id=eq.<계정 ID>`)을 지운다(PICNIC-3353).
+  static String _forLog(Object? value) =>
+      '$value'.replaceAll(RegExp(r'\?[^\s,)\]]+'), '?…');
+
   String _createDetailedErrorLog(Exception error, int attempt, Uri url) {
     return '''
 Attempt $attempt failed:
-URL: $url
+URL: ${_forLog(url)}
 Error Type: ${error.runtimeType}
-Error Message: $error
+Error Message: ${_forLog(error)}
 Timestamp: ${DateTime.now().toIso8601String()}
-Headers: ${error is ClientException ? error.uri : 'N/A'}
+Headers: ${error is ClientException ? _forLog(error.uri) : 'N/A'}
 ''';
   }
 
