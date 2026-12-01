@@ -15,7 +15,10 @@ import 'package:flutter_screenutil/flutter_screenutil.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:google_sign_in_platform_interface/google_sign_in_platform_interface.dart';
 import 'package:picnic_lib/core/config/environment.dart';
+import 'package:picnic_lib/core/errors/anti_abuse_exception.dart';
+import 'package:picnic_lib/core/services/auth/auth_service.dart';
 import 'package:picnic_lib/core/utils/route_manager.dart';
+import 'package:picnic_lib/data/models/common/social_login_result.dart';
 import 'package:picnic_lib/navigation_stack.dart';
 import 'package:picnic_lib/l10n/app_localizations.dart';
 import 'package:picnic_lib/presentation/common/navigator_key.dart';
@@ -28,7 +31,8 @@ import 'package:picnic_lib/presentation/providers/navigation_provider.dart';
 import 'package:picnic_lib/presentation/screens/signup/signup_screen.dart';
 import 'package:picnic_lib/supabase_options.dart';
 import 'package:shared_preferences/shared_preferences.dart';
-import 'package:supabase_flutter/supabase_flutter.dart' show SignOutScope;
+import 'package:supabase_flutter/supabase_flutter.dart'
+    show OAuthProvider, SignOutScope;
 
 import '../../../helpers/host_app_asset_bundle.dart';
 import '../../../helpers/ignore_image_errors.dart';
@@ -293,14 +297,17 @@ class _App {
     await settle();
   }
 
-  Future<void> tapGoogle() async {
+  bool profileRequested() => capturedMockRequests.any(
+    (u) => u.path.endsWith('/rest/v1/user_profiles'),
+  );
+
+  Future<void> tapGoogle() => tapLogin('Login with Google');
+
+  Future<void> tapLogin(String label) async {
     await tester.tap(find.byType(ElevatedButton).first);
-    await until(
-      () => find.text('Login with Google').evaluate().isNotEmpty,
-      'login sheet',
-    );
+    await until(() => find.text(label).evaluate().isNotEmpty, 'login sheet');
     await settle();
-    await tester.tap(find.text('Login with Google'));
+    await tester.tap(find.text(label));
   }
 
   Future<void> openAgreement(_Entry entry) async {
@@ -352,8 +359,13 @@ void main() {
   late _FakeGoogle google;
   final errors = <String>[];
   final statusCodes = <String, int>{};
+  final secureStore = <String, String>{};
 
-  void channel(String name, Object? Function(MethodCall) reply) {
+  /// 값이 있으면 저장된 세션의 읽기·쓰기가 이 시점까지 끝나지 않는다.
+  Completer<void>? storageReadGate;
+  Completer<void>? storageWriteGate;
+
+  void channel(String name, FutureOr<Object?> Function(MethodCall) reply) {
     final messenger =
         TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
     messenger.setMockMethodCallHandler(
@@ -392,12 +404,23 @@ void main() {
     SharedPreferences.setMockInitialValues({});
     google = _FakeGoogle();
     GoogleSignInPlatform.instance = google;
-    final store = <String, String>{};
-    channel('plugins.it_nomads.com/flutter_secure_storage', (c) {
+    secureStore.clear();
+    storageReadGate = null;
+    storageWriteGate = null;
+    AuthService.testLoginProviders = null;
+    channel('plugins.it_nomads.com/flutter_secure_storage', (c) async {
       final a = (c.arguments as Map?)?.cast<String, dynamic>() ?? {};
-      if (c.method == 'write') store[a['key'] as String] = a['value'] as String;
-      if (c.method == 'read') return store[a['key']];
-      if (c.method == 'containsKey') return store.containsKey(a['key']);
+      final key = a['key'];
+      if (c.method == 'write') {
+        if (key == 'session') await storageWriteGate?.future;
+        secureStore[key as String] = a['value'] as String;
+      }
+      if (c.method == 'delete') secureStore.remove(key);
+      if (c.method == 'read') {
+        if (key == 'session') await storageReadGate?.future;
+        return secureStore[key];
+      }
+      if (c.method == 'containsKey') return secureStore.containsKey(key);
       return null;
     });
     channel('dev.fluttercommunity.plus/connectivity', (c) => ['wifi']);
@@ -769,7 +792,7 @@ void main() {
     tableResponseDelays['user_profiles'] = const Duration(seconds: 2);
     await app.openLogin(_Entry.myPage);
     await app.tapGoogle();
-    await app.until(() => supabase.auth.currentUser != null, 'logged in');
+    await app.until(app.profileRequested, 'profile request');
     await app.tester.runAsync(
       () => supabase.auth.recoverSession(fakeSessionFor(_other)),
     );
@@ -1037,6 +1060,292 @@ void main() {
       expect(app.signUpStack.peek(), isA<LoginPage>());
     },
   );
+
+  // ---- 재확인 AF/AG ----
+
+  appTest(
+    'AG-01: a failed login of one account does not log out the account that came next',
+    (app) async {
+      statusCodes['user_profiles'] = 500;
+      await app.openLogin(_Entry.myPage);
+      storageReadGate = Completer<void>();
+      await app.tapGoogle();
+      await app.until(
+        () => find.text(app.l.error_message_login_failed).evaluate().isNotEmpty,
+        'login failed dialog',
+      );
+      // A 의 로그아웃이 보안 저장소를 기다리는 동안 B 가 로그인한다.
+      nextSignInUserId = _other;
+      await app.tester.runAsync(
+        () => supabase.auth.signInWithPassword(
+          email: 'b@test.com',
+          password: 'x',
+        ),
+      );
+      secureStore['session'] = 'session of B';
+      storageReadGate!.complete();
+      storageReadGate = null;
+      await app.settle();
+
+      expect(supabase.auth.currentUser?.id, _other);
+      expect(secureStore['session'], 'session of B');
+    },
+  );
+
+  appTest(
+    'AG-01: a failed login says nothing when another account has logged in',
+    (app) async {
+      tableResponseDelays['user_profiles'] = const Duration(seconds: 2);
+      statusCodes['user_profiles'] = 500;
+      await app.openLogin(_Entry.myPage);
+      await app.tapGoogle();
+      await app.until(app.profileRequested, 'profile request');
+      nextSignInUserId = _other;
+      await app.tester.runAsync(
+        () => supabase.auth.signInWithPassword(
+          email: 'b@test.com',
+          password: 'x',
+        ),
+      );
+      await app.settle();
+
+      expect(find.text(app.l.error_message_login_failed), findsNothing);
+      expect(supabase.auth.currentUser?.id, _other);
+    },
+  );
+
+  appTest(
+    'AG-01: confirming the withdrawal of one account does not log out the next account',
+    (app) async {
+      setupMockSupabase({
+        'user_profiles': [
+          {..._profile(agreed: false), 'deleted_at': '2026-01-01T00:00:00Z'},
+        ],
+      }, userId: _userId);
+      await app.openLogin(_Entry.myPage);
+      await app.tapGoogle();
+      await app.until(
+        () => find.text(app.l.error_message_withdrawal).evaluate().isNotEmpty,
+        'withdrawal dialog',
+      );
+      await app.settle();
+      storageReadGate = Completer<void>();
+      await app.tester.tap(find.text(app.l.dialog_button_ok).last);
+      await app.turn();
+      nextSignInUserId = _other;
+      await app.tester.runAsync(
+        () => supabase.auth.signInWithPassword(
+          email: 'b@test.com',
+          password: 'x',
+        ),
+      );
+      storageReadGate!.complete();
+      storageReadGate = null;
+      await app.settle();
+
+      expect(supabase.auth.currentUser?.id, _other);
+    },
+  );
+
+  appTest(
+    'AF-01: a login is not continued by a new session of the same account',
+    (app) async {
+      storageWriteGate = Completer<void>();
+      await app.openLogin(_Entry.myPage);
+      await app.tapGoogle();
+      await app.until(() => supabase.auth.currentUser != null, 'logged in');
+      await app.settle();
+      await app.tester.runAsync(
+        () => supabase.auth.signOut(scope: SignOutScope.local),
+      );
+      await app.settle();
+      await app.tester.runAsync(
+        () => supabase.auth.signInWithPassword(
+          email: 'a@test.com',
+          password: 'x',
+        ),
+      );
+      await app.settle();
+      storageWriteGate!.complete();
+      storageWriteGate = null;
+      await app.settle();
+
+      expect(app.agreementVisible, isFalse);
+    },
+  );
+
+  for (final (name, raw) in [
+    ('malformed', '{not json'),
+    ('empty', ''),
+    ('not a list', '{}'),
+    ('null', 'null'),
+  ]) {
+    appTest('AF-02: a $name profile body is a failure, not an absent profile', (
+      app,
+    ) async {
+      rawTableBodies['user_profiles'] = raw;
+      await app.openLogin(_Entry.myPage);
+      await app.tapGoogle();
+      await app.until(
+        () => find.text(app.l.error_message_login_failed).evaluate().isNotEmpty,
+        'login failed dialog',
+      );
+      await app.settle();
+
+      expect(app.agreementVisible, isFalse);
+    });
+  }
+
+  appTest('AF-05: an existing consent is not reported as a new one', (
+    app,
+  ) async {
+    await app.openAgreement(_Entry.myPage);
+    await app.openPrivacy();
+    rawTableBodies['POST:user_agreement'] = '[]';
+    await app.tester.tap(find.text(app.l.label_button_agreement).hitTestable());
+    await app.settle();
+
+    expect(find.text(app.l.message_agreement_success), findsNothing);
+    expect(app.routes.stack, ['/']);
+  });
+
+  appTest('AF-05: the shown time is the stored time', (app) async {
+    await app.openAgreement(_Entry.myPage);
+    await app.openPrivacy();
+    await app.tester.tap(find.text(app.l.label_button_agreement).hitTestable());
+    await app.until(
+      () => find.text(app.l.message_agreement_success).evaluate().isNotEmpty,
+      'success dialog',
+    );
+    final local = DateTime.utc(2026, 12).toLocal();
+    String two(int v) => v.toString().padLeft(2, '0');
+    expect(
+      find.text(
+        '${local.year}-${two(local.month)}-${two(local.day)} ${two(local.hour)}:${two(local.minute)}:${two(local.second)}',
+      ),
+      findsOneWidget,
+    );
+  });
+
+  appTest(
+    'AG-02: disposing the scope while the consent is being written throws nothing',
+    (app) async {
+      await app.openAgreement(_Entry.myPage);
+      await app.openPrivacy();
+      tableResponseDelays['user_agreement'] = const Duration(seconds: 1);
+      await app.tester.tap(
+        find.text(app.l.label_button_agreement).hitTestable(),
+      );
+      await app.turn();
+      await app.tester.pumpWidget(const SizedBox());
+      await app.settle();
+
+      expect(_agreementWrites(), hasLength(1));
+    },
+  );
+
+  appTest('AG-03: the loading indicator does not outlive the page', (
+    app,
+  ) async {
+    await app.openAgreement(_Entry.myPage);
+    await app.openPrivacy();
+    tableResponseDelays['user_agreement'] = const Duration(seconds: 20);
+    await app.tester.tap(find.text(app.l.label_button_agreement).hitTestable());
+    await app.turn();
+    navigatorKey.currentState!.pop();
+    for (var i = 0; i < 10; i++) {
+      await app.turn(100);
+    }
+
+    // 요청이 끝나지 않았어도 아래 화면을 누를 수 있다.
+    expect(find.text('enter myPage').hitTestable(), findsOneWidget);
+    await app.tester.pump(const Duration(seconds: 20));
+    await app.settle();
+  });
+
+  appTest('AG-04: a newer login retires the agreement page of an older one', (
+    app,
+  ) async {
+    google.gate = Completer<void>();
+    await app.openLogin(_Entry.myPage);
+    await app.tapGoogle();
+    await app.until(() => google.calls == 1, 'first login is pending');
+    final first = google.gate!;
+    navigatorKey.currentState!.pop();
+    await app.settle();
+    google.gate = Completer<void>();
+    await app.openLogin(_Entry.communityHome);
+    await app.tapGoogle();
+    await app.until(() => google.calls == 2, 'second login is pending');
+    final second = google.gate!;
+
+    first.complete();
+    await app.until(() => app.agreementVisible, 'first agreement page');
+    await app.settle();
+    nextSignInUserId = _other;
+    rawTableBodies['user_profiles'] = jsonEncode([
+      {..._profile(agreed: false), 'id': _other},
+    ]);
+    rawTableBodies['user_agreement'] = jsonEncode([
+      {
+        'id': _other,
+        'terms': '2026-12-01T00:00:00Z',
+        'privacy': '2026-12-01T00:00:00Z',
+      },
+    ]);
+    second.complete();
+    await app.until(
+      () => supabase.auth.currentUser?.id == _other,
+      'second logged in',
+    );
+    await app.settle();
+
+    expect(app.agreementVisible, isTrue);
+    expect(app.routes.stack, ['/', SignUpScreen.routeName]);
+    await app.agreeToTheEnd();
+    expect(app.routes.stack, ['/']);
+    expect(_agreementWrites().map((w) => w['id']), [_other]);
+  });
+
+  appTest('a rate-limited login shows its dialog and nothing else', (
+    app,
+  ) async {
+    AuthService.testLoginProviders = {
+      OAuthProvider.google: _FakeLogin(error: AntiAbuseException('signup')),
+    };
+    await app.openLogin(_Entry.myPage);
+    await app.tapGoogle();
+    await app.settle();
+
+    expect(supabase.auth.currentUser, isNull);
+    expect(app.agreementVisible, isFalse);
+    expect(app.routes.stack.last, isNot(SignUpScreen.routeName));
+  });
+
+  appTest('Kakao: the agreement page is visible after the login', (app) async {
+    AuthService.testLoginProviders = {OAuthProvider.kakao: _FakeLogin()};
+    await app.openLogin(_Entry.myPage);
+    await app.tapLogin('Login with Kakao');
+    await app.until(() => supabase.auth.currentUser != null, 'logged in');
+    await app.settle();
+
+    expect(app.agreementVisible, isTrue);
+  });
+}
+
+class _FakeLogin implements SocialLogin {
+  _FakeLogin({this.error});
+
+  final Object? error;
+
+  @override
+  Future<SocialLoginResult> login() async {
+    if (error case final e?) throw e;
+    return const SocialLoginResult(idToken: 'fake');
+  }
+
+  @override
+  Future<void> logout() async {}
 }
 
 /// `user_agreement` 에 쓴 요청의 본문. 조회(GET)는 들어 있지 않다.

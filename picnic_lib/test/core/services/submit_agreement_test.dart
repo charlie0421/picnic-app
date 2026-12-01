@@ -1,4 +1,5 @@
 // PICNIC-3353: 약관 동의는 저장한 값을 다시 읽어 확인한 뒤에만 성공이다.
+import 'dart:async';
 import 'dart:convert';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -7,6 +8,7 @@ import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:picnic_lib/core/services/agreement_service.dart';
 import 'package:picnic_lib/core/services/auth/auth_owner.dart';
+import 'package:picnic_lib/core/utils/retry_http_client.dart';
 import 'package:picnic_lib/supabase_options.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
@@ -267,4 +269,83 @@ void main() {
       ..onRepresentation = (_) => [];
     expect(await submitAgreement(o), AgreementResult.failed);
   });
+
+  for (final (name, fail) in [
+    (
+      'a transport error',
+      (Uri u) async => throw http.ClientException('connection closed', u),
+    ),
+    (
+      'an error in the body stream',
+      (Uri u) async => http.StreamedResponse(
+        Stream<List<int>>.error(http.ClientException('connection reset', u)),
+        200,
+        headers: {'content-type': 'application/json'},
+      ),
+    ),
+  ]) {
+    test(
+      'AF-12: $name of the read-back does not put the account id in the log',
+      () async {
+        final o = await owner();
+        final inner = testSupabaseClient!;
+        testSupabaseClient = null;
+        final client = SupabaseClient(
+          'http://localhost:54321',
+          'test-anon-key',
+          httpClient: RetryHttpClient(
+            _Fake((r) async {
+              if (r.url.path.contains('user_agreement') && r.method == 'GET') {
+                return fail(r.url);
+              }
+              final full = await server.handle(
+                http.Request(r.method, r.url)
+                  ..headers.addAll(r.headers)
+                  ..bodyBytes = await r.finalize().toBytes(),
+              );
+              return http.StreamedResponse(
+                Stream.value(full.bodyBytes),
+                full.statusCode,
+                request: r,
+                headers: full.headers,
+              );
+            }),
+          ),
+          authOptions: const AuthClientOptions(autoRefreshToken: false),
+        );
+        testSupabaseClient = client;
+        addTearDown(inner.dispose);
+        final lines = <String>[];
+        await runZoned(
+          () async {
+            await client.auth.signInWithPassword(
+              email: 'a@example.com',
+              password: 'x',
+            );
+            expect(
+              await submitAgreement(AuthOwner.capture(container)),
+              AgreementResult.failed,
+            );
+          },
+          zoneSpecification: ZoneSpecification(
+            print: (_, _, _, l) => lines.add(l),
+          ),
+        );
+
+        expect(o.userId, _a);
+        expect(lines, isNotEmpty);
+        expect(lines.where((l) => l.contains(_a)), isEmpty);
+      },
+    );
+  }
+}
+
+class _Fake extends http.BaseClient {
+  _Fake(this.reply);
+
+  final Future<http.StreamedResponse> Function(http.BaseRequest) reply;
+
+  @override
+  Future<http.StreamedResponse> send(http.BaseRequest request) =>
+      reply(request);
 }

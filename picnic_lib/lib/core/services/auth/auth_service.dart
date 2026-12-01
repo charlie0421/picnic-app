@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:convert';
 
+import 'package:flutter/foundation.dart' show visibleForTesting;
 import 'package:picnic_lib/core/errors/auth_exception.dart';
 import 'package:picnic_lib/core/services/auth/auth_service_helper.dart';
 import 'package:picnic_lib/core/services/auth/social_login/apple_login.dart';
@@ -51,7 +52,12 @@ class AuthService {
        _networkService = networkService ?? NetworkConnectivityService(),
        _loginProviders = loginProviders ?? _createDefaultLoginProviders();
 
+  /// 테스트에서 소셜 로그인을 대신한다. 테스트 뒤에 null 로 되돌린다.
+  @visibleForTesting
+  static Map<supa.OAuthProvider, SocialLogin>? testLoginProviders;
+
   static Map<supa.OAuthProvider, SocialLogin> _createDefaultLoginProviders() =>
+      testLoginProviders ??
       {
         // Google 로그인 재활성화 - 플랫폼별 권장 설정 적용
         supa.OAuthProvider.google: GoogleLogin(),

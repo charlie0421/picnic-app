@@ -49,6 +49,13 @@ final Map<String, List<int>> functionStatusQueues = {};
 /// [setupMockSupabase] 와 [tearDownMockSupabase] 가 비운다.
 final Map<String, Duration> tableResponseDelays = {};
 
+/// 테이블별 REST 응답 본문을 그대로(200) 돌려준다. 깨진 본문·빈 본문을 만들 때 쓴다.
+/// `'POST:user_agreement'` 처럼 요청 방법을 붙인 키가 먼저다.
+final Map<String, String> rawTableBodies = {};
+
+/// 값이 있으면 로그인 응답의 사용자를 이 값으로 바꾼다(다른 계정의 로그인).
+String? nextSignInUserId;
+
 /// Supabase 테스트용 Mock HTTP 응답 설정
 ///
 /// 사용법:
@@ -105,6 +112,8 @@ void _setupClient(Map<String, dynamic> tableResponses, {
   capturedMockWrites.clear();
   functionStatusQueues.clear();
   tableResponseDelays.clear();
+  rawTableBodies.clear();
+  nextSignInUserId = null;
 
   final mockClient = MockClient((request) async {
     final uri = request.url;
@@ -121,12 +130,14 @@ void _setupClient(Map<String, dynamic> tableResponses, {
         if (path.contains('/token') || path.contains('/user')) {
           return http.Response(
             jsonEncode({
-              'access_token': fakeJwt,
+              'access_token': nextSignInUserId == null
+                  ? fakeJwt
+                  : _createFakeJwt(nextSignInUserId!),
               'token_type': 'bearer',
               'expires_in': 3600,
               'refresh_token': 'fake-refresh-token',
               'user': {
-                'id': userId,
+                'id': nextSignInUserId ?? userId,
                 'email': 'test@test.com',
                 'aud': 'authenticated',
                 'role': 'authenticated',
@@ -194,6 +205,18 @@ void _setupClient(Map<String, dynamic> tableResponses, {
       final delay = tableResponseDelays[tableName];
       if (delay != null) {
         await Future<void>.delayed(delay);
+      }
+
+      final raw =
+          rawTableBodies['${request.method}:$tableName'] ??
+          rawTableBodies[tableName];
+      if (raw != null) {
+        return http.Response(
+          raw,
+          200,
+          request: request,
+          headers: {'content-type': 'application/json'},
+        );
       }
 
       // Check if this table should return an error status code
@@ -271,6 +294,8 @@ void tearDownMockSupabase() {
   capturedMockWrites.clear();
   functionStatusQueues.clear();
   tableResponseDelays.clear();
+  rawTableBodies.clear();
+  nextSignInUserId = null;
 }
 
 /// [userId] 로 로그인된 세션의 JSON. `auth.recoverSession` 으로 계정을 바꿀 때 쓴다.
