@@ -577,7 +577,7 @@ class VoteDetailPageState extends ConsumerState<VoteDetailPage>
               .value!
               .title,
         ),
-        '${Environment.appLinkPrefix}/vote/detail/${widget.voteId}',
+        voteShareUrl(widget.voteId),
       ),
       onStart: () {
         _loadingKey.currentState?.show();
