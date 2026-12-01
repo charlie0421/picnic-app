@@ -236,11 +236,15 @@ void main() {
 
         built.listener.handlePurchaseUpdates([_pendingPurchase()]);
         await built.listener.pendingHeadlessWork;
-        await Future<void>.delayed(const Duration(milliseconds: 50));
 
         final queue = await queuedReceipts();
         expect(queue, hasLength(1));
         expect(queue.single['receipt'], 'pending-token');
+        final flushWait = Stopwatch()..start();
+        while (pendingIntakeRequests() == 0 &&
+            flushWait.elapsed < const Duration(seconds: 5)) {
+          await Future<void>.delayed(const Duration(milliseconds: 10));
+        }
         expect(pendingIntakeRequests(), 1);
         expect(built.verification.verifications, 0);
         expect(built.plugin.completed, 0);
