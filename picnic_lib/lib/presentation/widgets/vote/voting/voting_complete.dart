@@ -410,7 +410,7 @@ class _VotingCompleteDialogState extends ConsumerState<VotingCompleteDialog> {
                                 '#Picnic #Vote #PicnicApp #${voteTitle.replaceAll(' ', '')}',
                             downloadLink: await createShareLink(
                               getLocaleTextFromJson(widget.voteModel.title),
-                              '${Environment.appLinkPrefix}/vote/detail/${widget.voteModel.id}',
+                              voteShareUrl(widget.voteModel.id),
                             ),
                             onStart: () {
                               OverlayLoadingProgress.start(
