@@ -83,7 +83,7 @@ bool _isHttpsLink(String value) {
 }
 
 /// The web origin that redirects `/vote/detail/{id}` to its vote page.
-const _voteDetailWebOrigin = 'https://www.picnic.fan';
+final _voteDetailWeb = Uri.parse('https://www.picnic.fan');
 
 /// The destination of a shared vote: the `\$desktop_url` of its Branch link.
 ///
@@ -94,9 +94,13 @@ const _voteDetailWebOrigin = 'https://www.picnic.fan';
 /// 404 for it. Do not change the path to `/vote/{id}`; the app cannot open it.
 String voteShareUrl(int voteId) {
   final web = Uri.tryParse(Environment.webDomain);
+  // Uri.origin throws for an address without an http(s) scheme or a host.
   final hasRedirect =
-      web != null && web.hasAuthority && web.origin == _voteDetailWebOrigin;
-  final base = hasRedirect ? _voteDetailWebOrigin : Environment.appLinkPrefix;
+      web != null &&
+      web.scheme == _voteDetailWeb.scheme &&
+      web.host == _voteDetailWeb.host &&
+      web.port == _voteDetailWeb.port;
+  final base = hasRedirect ? _voteDetailWeb.origin : Environment.appLinkPrefix;
   return '$base/vote/detail/$voteId';
 }
 

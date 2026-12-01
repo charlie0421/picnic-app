@@ -1,6 +1,9 @@
+import 'dart:convert';
 import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
+import 'package:http/http.dart' as http;
+import 'package:http/testing.dart';
 import 'package:picnic_lib/core/config/environment.dart';
 import 'package:picnic_lib/core/utils/deeplink.dart';
 
@@ -46,6 +49,12 @@ void main() {
     'www.picnic.fan',
     'test.example.com',
     '',
+    // Uri.origin throws for these; a share must not stop.
+    '//www.picnic.fan',
+    'ftp://www.picnic.fan',
+    'https:///vote',
+    'https://www.picnic.fan:8443',
+    ':::',
   ]) {
     test('keeps the app link host for web domain "$web"', () {
       config(web: web, appLink: 'https://applink.ttja.net');
@@ -63,21 +72,85 @@ void main() {
     }
   });
 
-  test('every vote share uses voteShareUrl', () {
-    // A share handler that builds the address itself sends desktop browsers
-    // to the Branch host again.
-    final offenders = <String>[];
-    var users = 0;
-    for (final entity in Directory('lib').listSync(recursive: true)) {
-      if (entity is! File || !entity.path.endsWith('.dart')) continue;
-      if (entity.path.endsWith('core/utils/deeplink.dart')) continue;
-      final source = entity.readAsStringSync();
-      if (RegExp(r'appLinkPrefix\}?/vote/detail').hasMatch(source)) {
-        offenders.add(entity.path);
-      }
-      users += 'voteShareUrl('.allMatches(source).length;
-    }
-    expect(offenders, isEmpty);
-    expect(users, 4);
+  test('the Branch request carries the address as its desktop URL', () async {
+    Environment.initTestConfig({
+      'app': {
+        'web_domain': 'https://www.picnic.fan',
+        'app_link_prefix': 'https://applink.picnic.fan',
+      },
+      'api_keys': {'branch': 'key'},
+    });
+    final bodies = <Map<String, dynamic>>[];
+    final link = await http.runWithClient(
+      () => createShareLink('title', voteShareUrl(348)),
+      () => MockClient((request) async {
+        bodies.add(jsonDecode(request.body) as Map<String, dynamic>);
+        return http.Response('{"url":"https://applink.picnic.fan/x"}', 200);
+      }),
+    );
+
+    expect(link, 'https://applink.picnic.fan/x');
+    expect(
+      (bodies.single['data'] as Map)[r'$desktop_url'],
+      'https://www.picnic.fan/vote/detail/348',
+    );
   });
+
+  // A share handler that builds the address itself sends desktop browsers to
+  // the Branch host again. Comments do not count as a use.
+  for (final entry in {
+    'pages/vote/vote_detail_page.dart': 'widget.voteId',
+    'widgets/vote/home_featured_vote_card.dart': 'widget.vote.id',
+    'widgets/vote/list/vote_info_card.dart': 'widget.vote.id',
+    'widgets/vote/voting/voting_complete.dart': 'widget.voteModel.id',
+  }.entries) {
+    test('${entry.key} shares voteShareUrl(${entry.value})', () {
+      final source = _code(File('lib/presentation/${entry.key}'));
+      final calls = 'createShareLink('.allMatches(source).toList();
+      expect(calls, hasLength(1));
+      final arguments = _arguments(source, calls.single.end);
+      expect(
+        arguments.last.replaceAll(RegExp(r'\s+'), ''),
+        'voteShareUrl(${entry.value})',
+      );
+    });
+  }
+
+  test('no other file builds a vote share address', () {
+    final offenders = <String>[
+      for (final entity in Directory('lib').listSync(recursive: true))
+        if (entity is File &&
+            entity.path.endsWith('.dart') &&
+            !entity.path.endsWith('core/utils/deeplink.dart') &&
+            _code(entity).contains('appLinkPrefix') &&
+            _code(entity).contains('/vote/detail'))
+          entity.path,
+    ];
+    expect(offenders, isEmpty);
+  });
+}
+
+String _code(File file) => file
+    .readAsStringSync()
+    .replaceAll(RegExp(r'/\*.*?\*/', dotAll: true), '')
+    .replaceAll(RegExp(r'^\s*//.*$', multiLine: true), '');
+
+/// The top-level arguments of the call whose `(` ends at [start].
+List<String> _arguments(String source, int start) {
+  final arguments = <String>[];
+  var depth = 0;
+  var from = start;
+  for (var i = start; i < source.length; i++) {
+    final c = source[i];
+    if ('([{'.contains(c)) depth++;
+    if (')]}'.contains(c) && depth-- == 0) {
+      arguments.add(source.substring(from, i));
+      break;
+    }
+    if (c == ',' && depth == 0) {
+      arguments.add(source.substring(from, i));
+      from = i + 1;
+    }
+  }
+  return arguments.where((a) => a.trim().isNotEmpty).toList();
 }
