@@ -1,5 +1,14 @@
 {
   "blue_check_title": "Blue Check",
+  "blue_check_phone_status": "การยืนยันเบอร์โทรศัพท์",
+  "blue_check_phone_complete": "ยืนยันแล้ว",
+  "blue_check_phone_incomplete": "ยังไม่ยืนยัน",
+  "blue_check_bonus_status": "โบนัสการซื้อ",
+  "blue_check_bonus_eligible": "มีสิทธิ์",
+  "blue_check_bonus_ineligible": "ไม่มีสิทธิ์",
+  "blue_check_bonus_setup_needed": "ต้องกรอกข้อมูลโปรไฟล์",
+  "blue_check_start_verification": "ยืนยันเบอร์โทรศัพท์",
+  "blue_check_enter_profile": "กรอกข้อมูลโปรไฟล์",
   "blue_check_verified": "ยืนยันหมายเลขโทรศัพท์แล้ว",
   "blue_check_benefit_setup": "กรอกข้อมูลโปรไฟล์ที่ขาดเพื่อรับสิทธิประโยชน์ เครื่องหมายยืนยันและสิทธิ์รับประโยชน์พิจารณาแยกกัน",
   "blue_check_privacy": "เราใช้หมายเลขโทรศัพท์เพื่อส่ง SMS ยืนยันและป้องกันการใช้งานในทางที่ผิด",
@@ -2584,6 +2593,6 @@
   "expiry_tonight_at_midnight": "เที่ยงคืนคืนนี้",
   "error_ad_device_account_restricted_message": "การเข้าถึงโฆษณาของบัญชีนี้บนอุปกรณ์นี้ถูกจำกัดชั่วคราว",
   "profile_photo_change": "เปลี่ยนรูปโปรไฟล์",
-  "purchase_reward_blue_estimate": "โบนัส Blue (โดยประมาณ)",
-  "wallet_blue_purchase_bonus": "โบนัสการซื้อ Blue"
+  "purchase_reward_blue_estimate": "Blue Check ประมาณ {amount}",
+  "wallet_blue_purchase_bonus": "โบนัสการซื้อ Blue Check"
 }

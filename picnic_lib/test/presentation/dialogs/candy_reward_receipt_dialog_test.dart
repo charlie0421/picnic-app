@@ -164,7 +164,7 @@ void main() {
     );
     expect(find.text('합계 138'), findsOneWidget);
     expect(find.text('기본 25'), findsOneWidget);
-    expect(find.text('블루 구매 보너스 113'), findsOneWidget);
+    expect(find.text('블루체크 구매 보너스 113'), findsOneWidget);
     expect(find.text('구매 후 보유 190'), findsOneWidget);
     expect(tester.takeException(), isNull);
   });

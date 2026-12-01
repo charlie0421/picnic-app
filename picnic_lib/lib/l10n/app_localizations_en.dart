@@ -12,6 +12,33 @@ class AppLocalizationsEn extends AppLocalizations {
   String get blue_check_title => 'Blue Check';
 
   @override
+  String get blue_check_phone_status => 'Phone verification';
+
+  @override
+  String get blue_check_phone_complete => 'Verified';
+
+  @override
+  String get blue_check_phone_incomplete => 'Not verified';
+
+  @override
+  String get blue_check_bonus_status => 'Purchase bonus';
+
+  @override
+  String get blue_check_bonus_eligible => 'Eligible';
+
+  @override
+  String get blue_check_bonus_ineligible => 'Not eligible';
+
+  @override
+  String get blue_check_bonus_setup_needed => 'Profile setup needed';
+
+  @override
+  String get blue_check_start_verification => 'Verify phone';
+
+  @override
+  String get blue_check_enter_profile => 'Enter profile details';
+
+  @override
   String get blue_check_verified => 'Phone verified';
 
   @override
@@ -2198,8 +2225,10 @@ class AppLocalizationsEn extends AppLocalizations {
   String get profile_photo_change => 'Change profile photo';
 
   @override
-  String get purchase_reward_blue_estimate => 'Blue bonus (estimated)';
+  String purchase_reward_blue_estimate(String amount) {
+    return 'Blue Check $amount estimated';
+  }
 
   @override
-  String get wallet_blue_purchase_bonus => 'Blue purchase bonus';
+  String get wallet_blue_purchase_bonus => 'Blue Check purchase bonus';
 }

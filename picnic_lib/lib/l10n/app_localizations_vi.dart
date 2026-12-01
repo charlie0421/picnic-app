@@ -12,6 +12,33 @@ class AppLocalizationsVi extends AppLocalizations {
   String get blue_check_title => 'Blue Check';
 
   @override
+  String get blue_check_phone_status => 'Xác minh số điện thoại';
+
+  @override
+  String get blue_check_phone_complete => 'Đã xác minh';
+
+  @override
+  String get blue_check_phone_incomplete => 'Chưa xác minh';
+
+  @override
+  String get blue_check_bonus_status => 'Thưởng mua hàng';
+
+  @override
+  String get blue_check_bonus_eligible => 'Đủ điều kiện';
+
+  @override
+  String get blue_check_bonus_ineligible => 'Chưa đủ điều kiện';
+
+  @override
+  String get blue_check_bonus_setup_needed => 'Cần bổ sung thông tin hồ sơ';
+
+  @override
+  String get blue_check_start_verification => 'Xác minh điện thoại';
+
+  @override
+  String get blue_check_enter_profile => 'Nhập thông tin hồ sơ';
+
+  @override
   String get blue_check_verified => 'Đã xác minh số điện thoại';
 
   @override
@@ -2203,8 +2230,10 @@ class AppLocalizationsVi extends AppLocalizations {
   String get profile_photo_change => 'Thay đổi ảnh hồ sơ';
 
   @override
-  String get purchase_reward_blue_estimate => 'Thưởng Blue (ước tính)';
+  String purchase_reward_blue_estimate(String amount) {
+    return 'Blue Check dự kiến $amount';
+  }
 
   @override
-  String get wallet_blue_purchase_bonus => 'Thưởng mua hàng Blue';
+  String get wallet_blue_purchase_bonus => 'Thưởng mua hàng Blue Check';
 }

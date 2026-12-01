@@ -1,5 +1,14 @@
 {
   "blue_check_title": "ブルーチェック",
+  "blue_check_phone_status": "携帯電話の認証",
+  "blue_check_phone_complete": "認証済み",
+  "blue_check_phone_incomplete": "未認証",
+  "blue_check_bonus_status": "購入ボーナス",
+  "blue_check_bonus_eligible": "対象",
+  "blue_check_bonus_ineligible": "対象外",
+  "blue_check_bonus_setup_needed": "プロフィール設定が必要",
+  "blue_check_start_verification": "携帯電話を認証",
+  "blue_check_enter_profile": "プロフィール情報を入力",
   "blue_check_verified": "電話番号認証済み",
   "blue_check_benefit_setup": "特典に必要な未入力のプロフィール情報を入力してください。認証バッジと特典の対象条件は別です。",
   "blue_check_privacy": "電話番号は認証SMSの送信と不正利用の防止に使用します。",
@@ -2640,6 +2649,6 @@
   "expiry_tonight_at_midnight": "今夜0時",
   "error_ad_device_account_restricted_message": "この端末での現在のアカウントによる広告の利用は、一時的に制限されています。",
   "profile_photo_change": "プロフィール写真を変更",
-  "purchase_reward_blue_estimate": "ブルーボーナス（見込み）",
-  "wallet_blue_purchase_bonus": "ブルー購入ボーナス"
+  "purchase_reward_blue_estimate": "ブルーチェック {amount} の見込み",
+  "wallet_blue_purchase_bonus": "ブルーチェック購入ボーナス"
 }
