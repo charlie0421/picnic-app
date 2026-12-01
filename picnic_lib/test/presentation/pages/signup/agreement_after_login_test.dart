@@ -839,10 +839,6 @@ void main() {
         () => supabase.auth.recoverSession(fakeSessionFor(_userId)),
       );
       await app.settle();
-      await app.tester.tap(
-        find.text(app.l.label_button_agreement).hitTestable(),
-      );
-      await app.settle();
 
       expect(_agreementWrites(), isEmpty);
       expect(app.routes.stack, ['/']);
@@ -856,10 +852,6 @@ void main() {
       await app.openPrivacy();
       await app.tester.runAsync(
         () => supabase.auth.signOut(scope: SignOutScope.local),
-      );
-      await app.settle();
-      await app.tester.tap(
-        find.text(app.l.label_button_agreement).hitTestable(),
       );
       await app.settle();
 
@@ -1324,9 +1316,7 @@ void main() {
     );
     await app.settle();
     statusCodes.clear();
-    await app.tapRetry();
-    await app.settle();
-
+    expect(app.retryShown(), isFalse);
     expect(app.agreementVisible, isFalse);
   });
 
@@ -1550,6 +1540,119 @@ void main() {
 
     expect(app.retryShown(), isFalse);
     expect(app.routes.stack, ['/', SignUpScreen.routeName, 'deep link']);
+  });
+
+  // ---- 5차: 소유자가 끝나면 그 소유자가 연 것은 모두 닫힌다 ----
+
+  final endings = <String, Future<void> Function(_App)>{
+    'another account': (app) async {
+      nextSignInUserId = _other;
+      await app.tester.runAsync(
+        () => supabase.auth.signInWithPassword(
+          email: 'b@test.com',
+          password: 'x',
+        ),
+      );
+    },
+    'a new login of the same account': (app) => app.tester.runAsync(
+      () =>
+          supabase.auth.signInWithPassword(email: 'a@test.com', password: 'x'),
+    ),
+    'a logout': (app) => app.tester.runAsync(() => supabase.auth.signOut()),
+  };
+  for (final MapEntry(key: ending, value: end) in endings.entries) {
+    appTest('$ending closes the agreement page and keeps the page above it', (
+      app,
+    ) async {
+      await app.openAgreement(_Entry.myPage);
+      unawaited(app.push('deep link'));
+      await app.settle();
+      await end(app);
+      await app.settle();
+
+      expect(app.routes.stack, ['/', 'deep link']);
+      expect(app.signUpStack.peek(), isA<LoginPage>());
+    });
+
+    appTest('$ending closes the withdrawal notice', (app) async {
+      rawTableBodies['user_profiles'] = jsonEncode([
+        {..._profile(agreed: false), 'deleted_at': '2026-01-01T00:00:00Z'},
+      ]);
+      await app.openLogin(_Entry.myPage);
+      await app.tapGoogle();
+      await app.until(
+        () => find.text(app.l.error_message_withdrawal).evaluate().isNotEmpty,
+        'withdrawal dialog',
+      );
+      await app.settle();
+      await end(app);
+      await app.settle();
+
+      expect(find.text(app.l.error_message_withdrawal), findsNothing);
+      expect(app.routes.stack, ['/', SignUpScreen.routeName]);
+    });
+
+    appTest('$ending closes the result of the consent', (app) async {
+      await app.openAgreement(_Entry.myPage);
+      await app.openPrivacy();
+      await app.tester.tap(
+        find.text(app.l.label_button_agreement).hitTestable(),
+      );
+      await app.until(
+        () => find.text(app.l.message_agreement_success).evaluate().isNotEmpty,
+        'success dialog',
+      );
+      await app.settle();
+      await end(app);
+      await app.settle();
+
+      expect(find.text(app.l.message_agreement_success), findsNothing);
+      expect(app.routes.stack, ['/']);
+    });
+
+    appTest('$ending closes the notice of a failed consent', (app) async {
+      await app.openAgreement(_Entry.myPage);
+      await app.openPrivacy();
+      statusCodes['user_agreement'] = 500;
+      await app.tester.tap(
+        find.text(app.l.label_button_agreement).hitTestable(),
+      );
+      await app.until(
+        () => find.text(app.l.message_agreement_fail).evaluate().isNotEmpty,
+        'failure dialog',
+      );
+      await app.settle();
+      await end(app);
+      await app.settle();
+
+      expect(find.text(app.l.message_agreement_fail), findsNothing);
+      expect(app.routes.stack, ['/']);
+    });
+
+    appTest('$ending closes a covered retry dialog and nothing else', (
+      app,
+    ) async {
+      statusCodes['user_profiles'] = 500;
+      await app.openLogin(_Entry.myPage);
+      await app.tapGoogle();
+      await app.until(app.retryShown, 'retry dialog');
+      await app.settle();
+      unawaited(app.push('deep link'));
+      await app.settle();
+      await end(app);
+      await app.settle();
+
+      expect(app.routes.stack, ['/', SignUpScreen.routeName, 'deep link']);
+    });
+  }
+
+  appTest('a token refresh closes nothing', (app) async {
+    await app.openAgreement(_Entry.myPage);
+    await app.tester.runAsync(() => supabase.auth.refreshSession());
+    await app.settle();
+
+    expect(app.agreementVisible, isTrue);
+    expect(app.routes.stack, ['/', SignUpScreen.routeName]);
   });
 }
 

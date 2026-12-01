@@ -33,7 +33,7 @@ final class UserInfoProvider
   UserInfo create() => UserInfo();
 }
 
-String _$userInfoHash() => r'29fa9852515164a7fb5e6d97b98387dd1f165111';
+String _$userInfoHash() => r'e24281cd34d85bc55c5be50d630ae5e4b0f2bd64';
 
 abstract class _$UserInfo extends $AsyncNotifier<UserProfilesModel?> {
   FutureOr<UserProfilesModel?> build();

@@ -5,25 +5,22 @@ import 'package:picnic_lib/presentation/pages/signup/agreement_privacy_page.dart
 import 'package:picnic_lib/presentation/pages/signup/agreement_terms_page.dart';
 import 'package:picnic_lib/presentation/providers/navigation_provider.dart';
 
-/// 지금 열려 있는 동의 화면의 경로. 가입 화면들은 하나의 스택을 함께 그리므로 동의
-/// 화면은 한 번에 하나만 둔다.
-final class _AgreementHost {
-  Route<dynamic>? route;
+/// 지금 가장 위에 있는 경로. 방금 연 창의 경로를 얻을 때 쓴다.
+Route<dynamic>? topRouteOf(NavigatorState? navigator) {
+  Route<dynamic>? top;
+  navigator?.popUntil((route) {
+    top = route;
+    return true;
+  });
+  return top;
 }
 
-final _agreementHostProvider = Provider<_AgreementHost>(
-  (ref) => _AgreementHost(),
-  name: 'agreementHost',
-);
-
-/// [route] 를 동의 화면의 경로로 삼고, 먼저 열려 있던 동의 화면의 경로를 닫는다.
-void takeOverAgreementHost(ProviderContainer container, Route<dynamic> route) {
-  final host = container.read(_agreementHostProvider);
-  final previous = host.route;
-  host.route = route;
-  if (previous != null && !identical(previous, route)) {
-    closeSignUpHost(previous);
-  }
+/// [route] 를 [owner] 의 것으로 둔다. 소유자가 끝나면 [route] 만 닫는다. 소유자가 연
+/// 화면과 창은 모두 이 함수로 닫는다(PICNIC-3353).
+void closeWithOwner(AuthOwner owner, Route<dynamic>? route) {
+  if (route == null) return;
+  final cancel = owner.whenEnded(() => closeSignUpHost(route));
+  route.popped.whenComplete(cancel);
 }
 
 /// 가입 스택이 [owner] 의 동의 화면이면 로그인 화면으로 되돌린다. 다른 로그인이 이미

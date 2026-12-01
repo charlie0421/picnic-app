@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:convert';
 
+import 'package:picnic_lib/core/services/auth/auth_owner.dart';
 import 'package:picnic_lib/core/services/auth/auth_service.dart';
 import 'package:picnic_lib/core/utils/logger.dart';
 import 'package:picnic_lib/data/models/user_profiles.dart';
@@ -38,12 +39,14 @@ class UserInfo extends _$UserInfo {
     return profile;
   }
 
-  /// 로그인한 계정 [userId] 의 프로필. [getUserProfiles] 와 달리 조회 실패를
+  /// 로그인한 [owner] 의 프로필. [getUserProfiles] 와 달리 조회 실패를
   /// "프로필 없음"과 구분한다. 실패한 조회로 동의 화면을 띄우지 않기 위해서다
   /// (PICNIC-3353).
   Future<({bool ok, UserProfilesModel? profile})> readLoginProfile(
-    String userId,
+    AuthOwner owner,
   ) async {
+    final userId = owner.userId;
+    if (userId == null) return (ok: false, profile: null);
     try {
       // maybeSingle() 은 깨진 본문과 빈 본문도 null 로 만든다. 목록으로 읽어 빈
       // 목록일 때만 "없음"으로 본다.
@@ -57,7 +60,8 @@ class UserInfo extends _$UserInfo {
       final profile = rows.isEmpty
           ? null
           : UserProfilesModel.fromJson(rows.single);
-      if (profile != null && supabase.auth.currentUser?.id == userId) {
+      // 옛 로그인의 늦은 응답이 새 로그인의 프로필을 덮어쓰지 않게 한다.
+      if (profile != null && owner.isCurrent) {
         state = AsyncValue.data(profile);
       }
       return (ok: true, profile: profile);

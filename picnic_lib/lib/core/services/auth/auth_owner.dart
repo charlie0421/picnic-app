@@ -39,6 +39,23 @@ final class _AuthTransitions {
 
   /// 컨테이너와 함께 폐기되면 true. 이 tracker 로 잡은 소유자는 무효가 된다.
   bool disposed = false;
+
+  /// 소유자가 끝나기를 기다리는 일.
+  final Set<_WhenEnded> waiting = {};
+
+  void runEnded() {
+    for (final w in waiting.toList()) {
+      if (w.owner.isCurrent || !waiting.remove(w)) continue;
+      w.action();
+    }
+  }
+}
+
+final class _WhenEnded {
+  _WhenEnded(this.owner, this.action);
+
+  final AuthOwner owner;
+  final void Function() action;
 }
 
 final _authTransitionsProvider = Provider<_AuthTransitions>((ref) {
@@ -48,13 +65,16 @@ final _authTransitionsProvider = Provider<_AuthTransitions>((ref) {
   tracker.current = client.auth.currentUser?.id;
   final events = client.auth.onAuthStateChange.listen(
     (state) {
-      tracker.observe(state.session?.user.id);
+      tracker
+        ..observe(state.session?.user.id)
+        ..runEnded();
     },
     // 인증 오류에는 세션 정보가 담길 수 있다. 기록하지 않고 마지막 상태를 유지한다.
     onError: (Object _, StackTrace _) {},
   );
   ref.onDispose(() {
     tracker.disposed = true;
+    tracker.waiting.clear();
     events.cancel();
   });
   return tracker;
@@ -111,6 +131,14 @@ final class AuthOwner {
   /// 세션 ID 가 없는 토큰은 비교할 수 없다. 그때는 계정과 전환 횟수로만 판단한다.
   bool _isSameLogin(String? sessionId) =>
       sessionId == null || _sessionId == null || sessionId == _sessionId;
+
+  /// 이 소유자가 끝나면(로그아웃, 다른 계정, 같은 계정의 새 로그인) [action] 을 한 번
+  /// 부른다. 토큰 갱신은 끝이 아니다. 돌려준 함수를 부르면 기다리지 않는다.
+  void Function() whenEnded(void Function() action) {
+    final entry = _WhenEnded(this, action);
+    _tracker.waiting.add(entry);
+    return () => _tracker.waiting.remove(entry);
+  }
 
   /// 확인 이후 세션 인스턴스가 바뀌었는지. 같은 계정의 토큰 갱신도, 이벤트가
   /// 아직 전달되지 않은 계정 전환도 여기서는 같아 보인다.

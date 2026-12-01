@@ -102,4 +102,72 @@ void main() {
     expect(await a.stillCurrent(), isFalse);
     container = ProviderContainer();
   });
+
+  group('whenEnded', () {
+    late AuthOwner owner;
+    var calls = 0;
+    late void Function() cancel;
+
+    setUp(() async {
+      calls = 0;
+      await signIn(_a);
+      owner = AuthOwner.capture(container);
+      cancel = owner.whenEnded(() => calls++);
+    });
+
+    Future<void> events() =>
+        Future<void>.delayed(const Duration(milliseconds: 10));
+
+    test('a token refresh does not end the owner', () async {
+      await supabase.auth.refreshSession();
+      await events();
+      expect(calls, 0);
+    });
+
+    test('a logout ends it once', () async {
+      await supabase.auth.signOut();
+      await events();
+      await signIn(_a);
+      await events();
+      expect(calls, 1);
+    });
+
+    test('another account ends it', () async {
+      await signIn(_b);
+      await events();
+      expect(calls, 1);
+    });
+
+    test('a new login of the same account ends it', () async {
+      await signIn(_a);
+      await events();
+      expect(calls, 1);
+    });
+
+    test('a cancelled wait is not called', () async {
+      cancel();
+      await signIn(_b);
+      await events();
+      expect(calls, 0);
+    });
+
+    test('a disposed scope calls nothing', () async {
+      container.dispose();
+      await signIn(_b);
+      await events();
+      expect(calls, 0);
+      container = ProviderContainer();
+    });
+
+    test('an action that ends another wait does not call it twice', () async {
+      var other = 0;
+      late void Function() cancelOther;
+      owner.whenEnded(() => cancelOther());
+      cancelOther = owner.whenEnded(() => other++);
+      await signIn(_b);
+      await events();
+      expect(calls, 1);
+      expect(other, 0);
+    });
+  });
 }

@@ -94,6 +94,7 @@ class _AgreementPrivacyPageState extends ConsumerState<AgreementPrivacyPage> {
         closeSignUpHost(host);
       },
     );
+    closeWithOwner(_owner, topRouteOf(navigatorKey.currentState));
   }
 
   void _showFailed() {
@@ -107,6 +108,7 @@ class _AgreementPrivacyPageState extends ConsumerState<AgreementPrivacyPage> {
         navigatorKey.currentState?.pop();
       },
     );
+    closeWithOwner(_owner, topRouteOf(navigatorKey.currentState));
   }
 
   @override

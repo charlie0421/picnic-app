@@ -439,7 +439,7 @@ class _LoginScreenState extends ConsumerState<LoginPage> {
         }
       }
     }
-    takeOverAgreementHost(_container, host);
+    closeWithOwner(owner, host);
     // 동의하지 않고 나가면 다음 가입은 로그인 화면에서 시작한다.
     host.popped.whenComplete(() => resetSignUpOf(_container, owner));
   }
@@ -469,11 +469,11 @@ class _LoginScreenState extends ConsumerState<LoginPage> {
   }
 
   /// 프로필 조회가 실패했다고 알리고 다시 시도할지 묻는다.
-  Future<bool> _askRetry() async {
+  Future<bool> _askRetry(AuthOwner owner) async {
     final navContext = navigatorKey.currentContext;
     if (navContext == null || !navContext.mounted) return false;
     final l10n = AppLocalizations.of(navContext);
-    final retry = await showDialog<bool>(
+    final answer = showDialog<bool>(
       context: navContext,
       useRootNavigator: false,
       builder: (context) => AlertDialog(
@@ -491,7 +491,8 @@ class _LoginScreenState extends ConsumerState<LoginPage> {
         ],
       ),
     );
-    return retry ?? false;
+    closeWithOwner(owner, topRouteOf(Navigator.of(navContext)));
+    return await answer ?? false;
   }
 
   /// 네이티브 로그인을 하고, 로그인한 계정의 동의를 확인한다.
@@ -538,7 +539,7 @@ class _LoginScreenState extends ConsumerState<LoginPage> {
         }
 
         final userInfo = _container.read(userInfoProvider.notifier);
-        var read = await userInfo.readLoginProfile(userId);
+        var read = await userInfo.readLoginProfile(owner);
         if (!await owner.stillCurrent() || !owner.isCurrent) {
           logger.w('The account changed while the profile was read');
           return;
@@ -546,9 +547,9 @@ class _LoginScreenState extends ConsumerState<LoginPage> {
         // 실패한 조회로는 동의·탈퇴 여부를 모른다. 동의를 묻지 않고 다시 읽는다.
         // 그만두면 로그인은 그대로이고, 동의는 다음 로그인에서 묻는다.
         while (!read.ok) {
-          if (!await _askRetry()) return;
+          if (!await _askRetry(owner)) return;
           if (!await owner.stillCurrent() || !owner.isCurrent) return;
-          read = await userInfo.readLoginProfile(userId);
+          read = await userInfo.readLoginProfile(owner);
           if (!await owner.stillCurrent() || !owner.isCurrent) return;
         }
 
@@ -580,6 +581,7 @@ class _LoginScreenState extends ConsumerState<LoginPage> {
                 }
               },
             );
+            closeWithOwner(owner, topRouteOf(Navigator.of(navContext)));
           case PostLoginAction.navigateToMyPage:
             _closeForAgreedUser(navContext, origin);
         }
