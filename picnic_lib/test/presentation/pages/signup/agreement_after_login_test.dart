@@ -1,0 +1,605 @@
+// PICNIC-3353: 약관 기록이 없는 사용자가 로그인하면 동의 화면이 보이고 저장되는가.
+//
+// 화면 전환 코드(LoginPage, AuthService, GoogleLogin, NavigationInfo, SignUpScreen)는
+// 모두 실제 코드다. 대역은 세 가지뿐이다: 구글 로그인 플러그인, Supabase 의 HTTP
+// 응답, 플랫폼 채널(보안 저장소·연결 상태). 운영에는 접속하지 않는다.
+// ignore_for_file: depend_on_referenced_packages
+import 'dart:async';
+
+import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+import 'package:flutter_localizations/flutter_localizations.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_screenutil/flutter_screenutil.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:google_sign_in_platform_interface/google_sign_in_platform_interface.dart';
+import 'package:picnic_lib/core/config/environment.dart';
+import 'package:picnic_lib/core/utils/route_manager.dart';
+import 'package:picnic_lib/navigation_stack.dart';
+import 'package:picnic_lib/l10n/app_localizations.dart';
+import 'package:picnic_lib/presentation/common/navigator_key.dart';
+import 'package:picnic_lib/presentation/dialogs/require_login_dialog.dart';
+import 'package:picnic_lib/presentation/pages/signup/agreement_privacy_page.dart';
+import 'package:picnic_lib/presentation/pages/signup/agreement_terms_page.dart';
+import 'package:picnic_lib/presentation/pages/signup/login_page.dart';
+import 'package:picnic_lib/presentation/providers/navigation_provider.dart';
+import 'package:picnic_lib/presentation/screens/signup/signup_screen.dart';
+import 'package:picnic_lib/supabase_options.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+
+import '../../../helpers/host_app_asset_bundle.dart';
+import '../../../helpers/ignore_image_errors.dart';
+import '../../../helpers/load_test_fonts.dart';
+import '../../../helpers/mock_providers.dart';
+import '../../../helpers/mock_supabase.dart';
+import '../../../helpers/test_app.dart';
+import '../../../helpers/test_environment.dart';
+
+const _userId = '00000000-0000-4000-8000-000000000001';
+
+class _FakeGoogle extends GoogleSignInPlatform {
+  int calls = 0;
+
+  /// 값이 있으면 로그인이 이 시점까지 끝나지 않는다.
+  Completer<void>? gate;
+
+  @override
+  Future<void> init(InitParameters params) async {}
+
+  @override
+  Future<AuthenticationResults?>? attemptLightweightAuthentication(
+    AttemptLightweightAuthenticationParameters params,
+  ) => null;
+
+  @override
+  bool supportsAuthenticate() => true;
+
+  @override
+  Future<AuthenticationResults> authenticate(
+    AuthenticateParameters params,
+  ) async {
+    calls++;
+    await gate?.future;
+    return const AuthenticationResults(
+      user: GoogleSignInUserData(email: 'qa@example.com', id: 'fake'),
+      authenticationTokens: AuthenticationTokenData(idToken: 'fake-id-token'),
+    );
+  }
+
+  @override
+  bool authorizationRequiresUserInteraction() => false;
+
+  @override
+  Future<ClientAuthorizationTokenData?> clientAuthorizationTokensForScopes(
+    ClientAuthorizationTokensForScopesParameters params,
+  ) async => null;
+
+  @override
+  Future<ServerAuthorizationTokenData?> serverAuthorizationTokensForScopes(
+    ServerAuthorizationTokensForScopesParameters params,
+  ) async => null;
+
+  @override
+  Future<void> signOut(SignOutParams params) async {}
+
+  @override
+  Future<void> disconnect(DisconnectParams params) async {}
+}
+
+/// 화면 위에 쌓인 경로를 실제 Navigator 의 알림으로 따라간다.
+class _Routes extends NavigatorObserver {
+  final List<String> stack = [];
+
+  String _name(Route<dynamic>? r) =>
+      r?.settings.name ?? r.runtimeType.toString().split('<').first;
+
+  @override
+  void didPush(Route<dynamic> route, Route<dynamic>? previousRoute) =>
+      stack.add(_name(route));
+
+  @override
+  void didPop(Route<dynamic> route, Route<dynamic>? previousRoute) =>
+      stack.removeLast();
+
+  @override
+  void didRemove(Route<dynamic> route, Route<dynamic>? previousRoute) =>
+      stack.remove(_name(route));
+
+  @override
+  void didReplace({Route<dynamic>? newRoute, Route<dynamic>? oldRoute}) =>
+      stack[stack.lastIndexOf(_name(oldRoute))] = _name(newRoute);
+}
+
+Map<String, dynamic> _profile({required bool agreed}) => {
+  'id': _userId,
+  'avatar_url': null,
+  'star_candy': 0,
+  'nickname': 'qa',
+  'email': 'qa@example.com',
+  'star_candy_bonus': 0,
+  'is_admin': false,
+  'is_super_admin': false,
+  'birth_date': null,
+  'gender': null,
+  'birth_time': null,
+  'deleted_at': null,
+  'user_agreement': agreed
+      ? {
+          'id': _userId,
+          'terms': '2025-01-01T00:00:00Z',
+          'privacy': '2025-01-01T00:00:00Z',
+        }
+      : null,
+};
+
+Map<String, dynamic> _policy(String type, String language) => {
+  'id': '$type-$language',
+  'type': type,
+  'language': language,
+  'content': '$type $language body',
+  'version': '',
+  'created_at': '2024-05-19T00:00:00Z',
+};
+
+enum _Entry { myPage, requireLoginDialog, communityHome }
+
+/// 앱의 진입 호출을 그대로 하는 시험용 첫 화면과, 실제 로그인 화면을 다루는 도구.
+class _App {
+  _App(this.tester);
+
+  final WidgetTester tester;
+  final routes = _Routes();
+  late WidgetRef ref;
+  int communityReturned = 0;
+
+  NavigationStack get signUpStack =>
+      ref.read(navigationInfoProvider).signUpNavigationStack!;
+
+  bool get agreementVisible =>
+      find.byType(AgreementTermsPage).hitTestable().evaluate().isNotEmpty;
+
+  Future<void> turn([int ms = 50]) async {
+    await tester.runAsync(
+      () => Future<void>.delayed(const Duration(milliseconds: 10)),
+    );
+    await tester.pump(Duration(milliseconds: ms));
+  }
+
+  Future<void> until(bool Function() done, String what, {int max = 160}) async {
+    for (var i = 0; i < max && !done(); i++) {
+      await turn();
+    }
+    expect(done(), isTrue, reason: what);
+  }
+
+  Future<void> settle() async {
+    for (var i = 0; i < 40; i++) {
+      await turn(100);
+    }
+  }
+
+  Future<void> start() async {
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          ...defaultProviderOverrides(
+            loggedIn: false,
+            overrideNavigation: false,
+          ),
+        ],
+        child: ScreenUtilInit(
+          designSize: kLegacyTestDesignSize,
+          minTextAdapt: true,
+          child: MaterialApp(
+            navigatorKey: navigatorKey,
+            navigatorObservers: [routes],
+            locale: const Locale('ko'),
+            builder: (context, child) =>
+                DefaultAssetBundle(bundle: hostAppAssetBundle, child: child!),
+            localizationsDelegates: const [
+              AppLocalizations.delegate,
+              GlobalMaterialLocalizations.delegate,
+              GlobalWidgetsLocalizations.delegate,
+              GlobalCupertinoLocalizations.delegate,
+            ],
+            supportedLocales: AppLocalizations.supportedLocales,
+            routes: RouteManager.getCommonRoutes(),
+            home: Scaffold(
+              body: Consumer(
+                builder: (context, r, _) {
+                  ref = r;
+                  return Column(
+                    mainAxisAlignment: MainAxisAlignment.center,
+                    children: [
+                      for (final e in _Entry.values)
+                        TextButton(
+                          onPressed: () => _enter(context, e),
+                          child: Text('enter ${e.name}'),
+                        ),
+                      TextButton(
+                        onPressed: () => Navigator.of(context).push(
+                          MaterialPageRoute<void>(
+                            settings: const RouteSettings(name: 'detail'),
+                            builder: (_) => Scaffold(
+                              body: Center(
+                                child: TextButton(
+                                  onPressed: showRequireLoginDialog,
+                                  child: const Text('detail needs login'),
+                                ),
+                              ),
+                            ),
+                          ),
+                        ),
+                        child: const Text('open detail'),
+                      ),
+                    ],
+                  );
+                },
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+    await settle();
+  }
+
+  // my_page.dart, require_login_dialog.dart, community_home_page.dart 의 호출.
+  void _enter(BuildContext context, _Entry entry) {
+    switch (entry) {
+      case _Entry.myPage:
+        Navigator.of(context).pushNamed(SignUpScreen.routeName);
+      case _Entry.requireLoginDialog:
+        showRequireLoginDialog();
+      case _Entry.communityHome:
+        Navigator.push(
+          context,
+          MaterialPageRoute<void>(builder: (_) => const LoginPage()),
+        ).then((_) => communityReturned++);
+    }
+  }
+
+  AppLocalizations get l => AppLocalizations.of(navigatorKey.currentContext!);
+
+  Future<void> acceptLoginDialog() async {
+    await until(
+      () => find.text(l.dialog_content_login_required).evaluate().isNotEmpty,
+      'login required dialog',
+    );
+    await settle();
+    await tester.tap(find.text(l.dialog_button_ok).last);
+  }
+
+  Future<void> openLogin(_Entry entry) async {
+    await tester.tap(find.text('enter ${entry.name}'));
+    if (entry == _Entry.requireLoginDialog) await acceptLoginDialog();
+    await until(
+      () => find.byType(LoginPage).evaluate().isNotEmpty,
+      'login page',
+    );
+    await settle();
+  }
+
+  Future<void> tapGoogle() async {
+    await tester.tap(find.byType(ElevatedButton).first);
+    await until(
+      () => find.text('Login with Google').evaluate().isNotEmpty,
+      'login sheet',
+    );
+    await settle();
+    await tester.tap(find.text('Login with Google'));
+  }
+
+  Future<void> close() async {
+    await tester.pumpWidget(const SizedBox());
+    await settle();
+  }
+}
+
+void main() {
+  TestWidgetsFlutterBinding.ensureInitialized();
+  setUpAll(loadTestFonts);
+
+  late _FakeGoogle google;
+  final errors = <String>[];
+
+  void channel(String name, Object? Function(MethodCall) reply) {
+    final messenger =
+        TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+    messenger.setMockMethodCallHandler(
+      MethodChannel(name),
+      (c) async => reply(c),
+    );
+    addTearDown(
+      () => messenger.setMockMethodCallHandler(MethodChannel(name), null),
+    );
+  }
+
+  setUp(() {
+    initTestColors();
+    Environment.initTestConfig({
+      'supabase': {
+        'url': 'https://test.supabase.co',
+        'anon_key': 'test-anon-key',
+        'storage': {'url': 'https://t.supabase.co', 'anon_key': 'k'},
+      },
+      'storage': {'cdn_url': 'https://test-cdn.example.com'},
+      'logging': {
+        'level': 'off',
+        'image_load_warning_threshold_seconds': 10,
+        'image_load_error_threshold_seconds': 20,
+      },
+      'app': {
+        'web_domain': 'test.example.com',
+        'download_link': 'https://test.example.com',
+        'app_link_prefix': 'https://test.example.com',
+        'inapp_appname_prefix': 'test',
+      },
+      'auth': {
+        'google': {'server_client_id': 'test-server-client-id'},
+      },
+    });
+    SharedPreferences.setMockInitialValues({});
+    google = _FakeGoogle();
+    GoogleSignInPlatform.instance = google;
+    final store = <String, String>{};
+    channel('plugins.it_nomads.com/flutter_secure_storage', (c) {
+      final a = (c.arguments as Map?)?.cast<String, dynamic>() ?? {};
+      if (c.method == 'write') store[a['key'] as String] = a['value'] as String;
+      if (c.method == 'read') return store[a['key']];
+      if (c.method == 'containsKey') return store.containsKey(a['key']);
+      return null;
+    });
+    channel('dev.fluttercommunity.plus/connectivity', (c) => ['wifi']);
+    channel(
+      'dev.fluttercommunity.plus/package_info',
+      (c) => {
+        'appName': 'picnic',
+        'packageName': 'test',
+        'version': '1.0.0',
+        'buildNumber': '1',
+      },
+    );
+  });
+
+  tearDown(tearDownMockSupabase);
+
+  void appTest(
+    String name,
+    Future<void> Function(_App app) body, {
+    bool agreed = false,
+  }) {
+    testWidgets(name, (tester) async {
+      tester.view.physicalSize = const Size(393 * 3, 892 * 3);
+      tester.view.devicePixelRatio = 3;
+      addTearDown(tester.view.reset);
+      errors.clear();
+      final previous = FlutterError.onError;
+      FlutterError.onError = (d) {
+        if (d.library == 'image resource service' ||
+            isExpectedImageOrAssetError(d.exception)) {
+          return;
+        }
+        errors.add(d.exceptionAsString());
+      };
+      setupMockSupabase({
+        'user_profiles': [_profile(agreed: agreed)],
+        'user_agreement': [
+          {
+            'id': _userId,
+            'terms': '2026-12-01T00:00:00Z',
+            'privacy': '2026-12-01T00:00:00Z',
+          },
+        ],
+        'policy': [
+          for (final t in ['terms', 'privacy'])
+            for (final l in ['ko', 'en']) _policy(t, l),
+        ],
+        'device_bans': <dynamic>[],
+      }, userId: _userId);
+      final app = _App(tester);
+      try {
+        await app.start();
+        await body(app);
+        await app.close();
+      } finally {
+        FlutterError.onError = previous;
+      }
+      expect(errors, isEmpty);
+    });
+  }
+
+  for (final entry in _Entry.values) {
+    appTest('${entry.name}: the agreement page is visible after the login', (
+      app,
+    ) async {
+      await app.openLogin(entry);
+      await app.tapGoogle();
+      await app.until(() => supabase.auth.currentUser != null, 'logged in');
+      await app.settle();
+
+      expect(app.agreementVisible, isTrue);
+      expect(app.routes.stack, ['/', SignUpScreen.routeName]);
+    });
+
+    appTest('${entry.name}: agreeing stores the row and returns to the start', (
+      app,
+    ) async {
+      await app.openLogin(entry);
+      await app.tapGoogle();
+      await app.until(() => app.agreementVisible, 'agreement page');
+      await app.settle();
+
+      await app.tester.tap(
+        find.text(app.l.label_button_agreement).hitTestable(),
+      );
+      await app.until(
+        () => find
+            .byType(AgreementPrivacyPage)
+            .hitTestable()
+            .evaluate()
+            .isNotEmpty,
+        'privacy page',
+      );
+      await app.settle();
+      expect(
+        _agreementWrites(),
+        isEmpty,
+        reason: 'nothing is stored before the consent',
+      );
+
+      await app.tester.tap(
+        find.text(app.l.label_button_agreement).hitTestable(),
+      );
+      await app.until(
+        () => find.text(app.l.message_agreement_success).evaluate().isNotEmpty,
+        'success dialog',
+      );
+      expect(_agreementWrites(), hasLength(1));
+
+      await app.settle();
+      await app.tester.tap(find.text(app.l.dialog_button_ok).last);
+      await app.settle();
+      expect(app.routes.stack, ['/']);
+      expect(app.signUpStack.length, 1);
+      expect(app.signUpStack.peek(), isA<LoginPage>());
+    });
+  }
+
+  appTest('communityHome: the caller is told that the login page is gone', (
+    app,
+  ) async {
+    await app.openLogin(_Entry.communityHome);
+    await app.tapGoogle();
+    await app.until(() => app.agreementVisible, 'agreement page');
+    await app.settle();
+
+    expect(app.communityReturned, 1);
+  });
+
+  appTest(
+    'leaving the sign-up screen while the login is pending still shows the agreement page',
+    (app) async {
+      google.gate = Completer<void>();
+      await app.openLogin(_Entry.myPage);
+      await app.tapGoogle();
+      await app.until(() => google.calls == 1, 'google login is pending');
+      navigatorKey.currentState!.pop();
+      await app.settle();
+      expect(app.routes.stack, ['/']);
+
+      google.gate!.complete();
+      await app.until(() => supabase.auth.currentUser != null, 'logged in');
+      await app.settle();
+
+      expect(app.agreementVisible, isTrue);
+      expect(app.routes.stack, ['/', SignUpScreen.routeName]);
+    },
+  );
+
+  appTest(
+    'a login that ends while the sign-up screen is closing still shows the agreement page',
+    (app) async {
+      google.gate = Completer<void>();
+      await app.openLogin(_Entry.myPage);
+      await app.tapGoogle();
+      await app.until(() => google.calls == 1, 'google login is pending');
+      google.gate!.complete();
+      // 닫히는 애니메이션(300ms)이 끝나지 않게 시계를 거의 흘리지 않고 로그인을 마친다.
+      navigatorKey.currentState!.pop();
+      for (var i = 0; i < 60 && supabase.auth.currentUser == null; i++) {
+        await app.turn(1);
+      }
+      expect(find.byType(LoginPage), findsOneWidget, reason: 'still closing');
+      await app.settle();
+
+      expect(app.agreementVisible, isTrue);
+      expect(app.routes.stack, ['/', SignUpScreen.routeName]);
+    },
+  );
+
+  appTest('a second login does not pile up agreement pages', (app) async {
+    await app.openLogin(_Entry.myPage);
+    await app.tapGoogle();
+    await app.until(() => app.agreementVisible, 'agreement page');
+    await app.settle();
+    // 시스템 뒤로 가기로 동의하지 않고 나갔다가 다시 로그인한다.
+    navigatorKey.currentState!.pop();
+    await app.settle();
+    await app.openLogin(_Entry.communityHome);
+    await app.tapGoogle();
+    await app.until(() => app.agreementVisible, 'agreement page again');
+    await app.settle();
+
+    expect(app.signUpStack.length, 2);
+    expect(app.signUpStack.peek(), isA<AgreementTermsPage>());
+  });
+
+  appTest('detail page: the page under the sign-up screen is kept', (
+    app,
+  ) async {
+    await app.tester.tap(find.text('open detail'));
+    await app.until(
+      () => find.text('detail needs login').evaluate().isNotEmpty,
+      'detail',
+    );
+    await app.settle();
+    await app.tester.tap(find.text('detail needs login'));
+    await app.acceptLoginDialog();
+    await app.until(
+      () => find.byType(LoginPage).evaluate().isNotEmpty,
+      'login page',
+    );
+    await app.settle();
+    await app.tapGoogle();
+    await app.until(() => supabase.auth.currentUser != null, 'logged in');
+    await app.settle();
+
+    expect(app.agreementVisible, isTrue);
+    expect(app.routes.stack, ['/', 'detail', SignUpScreen.routeName]);
+  });
+
+  appTest(
+    'an agreed user who left while the login was pending keeps the page they are on',
+    agreed: true,
+    (app) async {
+      google.gate = Completer<void>();
+      await app.openLogin(_Entry.myPage);
+      await app.tapGoogle();
+      await app.until(() => google.calls == 1, 'google login is pending');
+      navigatorKey.currentState!.pop();
+      await app.settle();
+      await app.tester.tap(find.text('open detail'));
+      await app.settle();
+      google.gate!.complete();
+      await app.until(() => supabase.auth.currentUser != null, 'logged in');
+      await app.settle();
+
+      expect(app.agreementVisible, isFalse);
+      expect(app.routes.stack, ['/', 'detail']);
+    },
+  );
+
+  for (final entry in _Entry.values) {
+    appTest(
+      '${entry.name}: an agreed user never sees the agreement page',
+      agreed: true,
+      (app) async {
+        await app.openLogin(entry);
+        await app.tapGoogle();
+        await app.until(() => supabase.auth.currentUser != null, 'logged in');
+        await app.settle();
+
+        expect(app.agreementVisible, isFalse);
+        expect(app.routes.stack, ['/']);
+        expect(_agreementWrites(), isEmpty);
+      },
+    );
+  }
+}
+
+/// `user_agreement` 에 쓴 요청. 조회(GET)와 구분하려고 upsert 의 on_conflict 또는
+/// 요청 방법을 본다.
+List<Uri> _agreementWrites() => capturedMockWrites
+    .where((r) => r.path.endsWith('/rest/v1/user_agreement'))
+    .toList();

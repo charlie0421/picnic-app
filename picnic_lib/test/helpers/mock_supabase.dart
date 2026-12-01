@@ -30,6 +30,10 @@ String _createFakeJwt(String userId) {
 /// (예: `user_id=eq.<uid>`) 를 단언해서 와이어 레벨로 고정한다.
 final List<Uri> capturedMockRequests = [];
 
+/// [capturedMockRequests] 중 쓰기(POST·PATCH·PUT·DELETE)만. 저장이 실제로
+/// 요청됐는지(또는 요청되지 않았는지)를 단언할 때 쓴다.
+final List<Uri> capturedMockWrites = [];
+
 /// 함수 키별 상태코드 **큐**. 호출마다 앞에서 하나씩 소비하고, 비면
 /// [setupMockSupabase] 의 functionStatusCodes(고정값) → 200 순으로 폴백한다.
 ///
@@ -98,6 +102,7 @@ void _setupClient(Map<String, dynamic> tableResponses, {
 }) {
   final fakeJwt = userId != null ? _createFakeJwt(userId) : null;
   capturedMockRequests.clear();
+  capturedMockWrites.clear();
   functionStatusQueues.clear();
   tableResponseDelays.clear();
 
@@ -105,6 +110,9 @@ void _setupClient(Map<String, dynamic> tableResponses, {
     final uri = request.url;
     final path = uri.path;
     capturedMockRequests.add(uri);
+    if (request.method != 'GET' && request.method != 'HEAD') {
+      capturedMockWrites.add(uri);
+    }
 
     // Auth endpoints
     if (path.contains('/auth/')) {
@@ -260,6 +268,7 @@ void _setupClient(Map<String, dynamic> tableResponses, {
 void tearDownMockSupabase() {
   testSupabaseClient = null;
   capturedMockRequests.clear();
+  capturedMockWrites.clear();
   functionStatusQueues.clear();
   tableResponseDelays.clear();
 }

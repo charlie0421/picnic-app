@@ -33,7 +33,7 @@ final class UserInfoProvider
   UserInfo create() => UserInfo();
 }
 
-String _$userInfoHash() => r'2985637ac44a988a9ef84bbf6e1bc3cd5423d989';
+String _$userInfoHash() => r'59b9c3b87291d390f83b65c01746e2573e7f98e2';
 
 abstract class _$UserInfo extends $AsyncNotifier<UserProfilesModel?> {
   FutureOr<UserProfilesModel?> build();
@@ -86,7 +86,7 @@ final class SetAgreementProvider
   }
 }
 
-String _$setAgreementHash() => r'f3bc7175872263d3c9b9e06fb528e0e068516846';
+String _$setAgreementHash() => r'b35c70aeb93286828e9928c0c29656371dfe082c';
 
 @ProviderFor(agreement)
 const agreementProvider = AgreementProvider._();

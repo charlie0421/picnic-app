@@ -303,12 +303,26 @@ Future<bool> setAgreement(Ref ref) async {
     return false;
   }
   try {
+    final userId = supabase.auth.currentUser!.id;
     await supabase.auth.refreshSession();
-    await supabase.from('user_agreement').upsert({
-      'id': supabase.auth.currentUser!.id,
+    final written = await supabase.from('user_agreement').upsert({
+      'id': userId,
       'terms': 'now',
       'privacy': 'now',
-    }).select();
+    }).select('id,terms,privacy');
+
+    // 저장한 값을 다시 읽어 같을 때만 성공이다(PICNIC-3353).
+    final stored = await supabase
+        .from('user_agreement')
+        .select('id,terms,privacy')
+        .eq('id', userId)
+        .maybeSingle();
+
+    if (!_isStoredAgreement(userId, written, stored) ||
+        supabase.auth.currentUser?.id != userId) {
+      logger.e('User agreement was not stored');
+      return false;
+    }
 
     logger.i('User agreement set successfully');
     return true;
@@ -316,6 +330,19 @@ Future<bool> setAgreement(Ref ref) async {
     logger.e('Error setting user agreement', error: e, stackTrace: s);
     return false;
   }
+}
+
+bool _isStoredAgreement(
+  String userId,
+  List<Map<String, dynamic>> written,
+  Map<String, dynamic>? stored,
+) {
+  if (written.length != 1 || stored == null) return false;
+  return stored['id'] == userId &&
+      stored['terms'] != null &&
+      stored['privacy'] != null &&
+      stored['terms'] == written.single['terms'] &&
+      stored['privacy'] == written.single['privacy'];
 }
 
 @riverpod

@@ -23,6 +23,7 @@ import 'package:picnic_lib/presentation/pages/signup/agreement_terms_page.dart';
 import 'package:picnic_lib/presentation/providers/app_setting_provider.dart';
 import 'package:picnic_lib/presentation/providers/navigation_provider.dart';
 import 'package:picnic_lib/presentation/providers/user_info_provider.dart';
+import 'package:picnic_lib/presentation/screens/signup/signup_screen.dart';
 import 'package:picnic_lib/presentation/widgets/ui/loading_overlay_widgets.dart';
 import 'package:picnic_lib/presentation/widgets/ui/pulse_loading_indicator.dart';
 import 'package:picnic_lib/supabase_options.dart';
@@ -48,9 +49,13 @@ class _LoginScreenState extends ConsumerState<LoginPage> {
 
   String? lastProvider;
 
+  // 로그인을 기다리는 동안 사용자가 이 화면을 떠나면 ref 를 쓸 수 없다.
+  late final ProviderContainer _container;
+
   @override
   void initState() {
     super.initState();
+    _container = ProviderScope.containerOf(context, listen: false);
     WidgetsBinding.instance.addPostFrameCallback((_) async {
       try {
         const storage = FlutterSecureStorage();
@@ -373,6 +378,36 @@ class _LoginScreenState extends ConsumerState<LoginPage> {
     );
   }
 
+  /// 이 화면의 경로가 열려 있는가. 닫히는 애니메이션 중에는 mounted 여도 아니다.
+  bool get _isOnScreen =>
+      mounted && (ModalRoute.of(context)?.isActive ?? false);
+
+  /// 동의 화면을 연다.
+  ///
+  /// 로그인 시트는 인증 전에 이미 닫혔다. 여기서 또 닫으면 동의 화면을 담을 가입
+  /// 화면이 닫혀 동의 화면이 보이지 않는다(PICNIC-3353).
+  void _openAgreement(NavigatorState navigator) {
+    final onScreen = _isOnScreen;
+    final hostedBySignUp =
+        onScreen &&
+        context.findAncestorWidgetOfExactType<SignUpScreen>() != null;
+    final replaceSelf =
+        onScreen && (ModalRoute.of(context)?.isCurrent ?? false);
+
+    _container.read(navigationInfoProvider.notifier)
+      ..setResetStackSignUp()
+      ..setCurrentSignUpPage(const AgreementTermsPage());
+    if (hostedBySignUp) return;
+
+    // 가입 화면 밖에서 열린 로그인 화면(커뮤니티 홈)이거나, 로그인을 기다리는
+    // 동안 사용자가 화면을 떠났다. 동의 화면을 담을 가입 화면을 새로 연다.
+    if (replaceSelf) {
+      navigator.pushReplacementNamed(SignUpScreen.routeName);
+    } else {
+      navigator.pushNamed(SignUpScreen.routeName);
+    }
+  }
+
   Future<void> _handleSuccessfulLogin([String? provider]) async {
     try {
       // 로그인 성공 시 사용한 provider 저장
@@ -403,9 +438,7 @@ class _LoginScreenState extends ConsumerState<LoginPage> {
           throw Exception('Failed to get current user');
         }
 
-        if (!mounted) return;
-
-        final userProfile = await ref
+        final userProfile = await _container
             .read(userInfoProvider.notifier)
             .getUserProfiles();
 
@@ -422,15 +455,17 @@ class _LoginScreenState extends ConsumerState<LoginPage> {
           hasAgreement: userProfile?.userAgreement != null,
         );
 
+        final needsAgreement =
+            action == PostLoginAction.navigateToAgreement ||
+            action == PostLoginAction.navigateToAgreementNoRecord;
+
+        // 화면을 떠난 뒤에는 동의 화면만 연다. 아래의 닫기는 다른 화면을 닫는다.
+        if (!needsAgreement && !_isOnScreen) return;
+
         switch (action) {
           case PostLoginAction.navigateToAgreement:
           case PostLoginAction.navigateToAgreementNoRecord:
-            ref
-                .read(navigationInfoProvider.notifier)
-                .setCurrentSignUpPage(const AgreementTermsPage());
-            if (navContext.mounted && Navigator.of(navContext).canPop()) {
-              Navigator.of(navContext).pop();
-            }
+            _openAgreement(Navigator.of(navContext));
           case PostLoginAction.showDeletedAccountDialog:
             showSimpleDialog(
               content: AppLocalizations.of(navContext).error_message_withdrawal,
