@@ -734,6 +734,19 @@ workflows:
           else
             echo "Staging target selected; isolation is verified after config/dev.json is generated."
           fi
+      - name: Pin Android release JDK
+        script: |
+          set -euo pipefail
+          : "${JAVA_HOME:?Codemagic must select JDK 17 for the Android release}"
+          java_spec_version=$("$JAVA_HOME/bin/java" -XshowSettings:properties -version 2>&1 |
+            awk '$1 == "java.specification.version" && $2 == "=" { print $3 }')
+          if [ "$java_spec_version" != "17" ]; then
+            echo "Android release requires JDK 17, got $java_spec_version" >&2
+            exit 1
+          fi
+          # Flutter otherwise prefers Android Studio's JDK over JAVA_HOME.
+          # The Flutter SDK used by Shorebird reads these same builder settings.
+          flutter config --jdk-dir="$JAVA_HOME"
       - name: Run picnic_app release guard tests
         script: |
           set -e
