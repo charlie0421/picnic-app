@@ -26,6 +26,10 @@ List<dynamic> defaultProviderOverrides({
   /// portal stack. Tests that assert on navigation behaviour itself need the
   /// real notifier; [MockNavigationInfo] stubs `setPortal` out.
   bool overrideNavigation = true,
+
+  /// `false` keeps the real [UserInfo]: it watches the auth events and reads the
+  /// profile again when the account changes.
+  bool overrideUserInfo = true,
 }) {
   final nav = navigation ?? MockData.navigation();
   return [
@@ -34,8 +38,9 @@ List<dynamic> defaultProviderOverrides({
       navigationInfoProvider.overrideWith(() => MockNavigationInfo(nav)),
 
     // User Info (62 usages)
-    userInfoProvider.overrideWith(
-      () => MockUserInfo(loggedIn ? (userProfile ?? MockData.userProfile()) : null),
+    if (overrideUserInfo)
+      userInfoProvider.overrideWith(
+        () => MockUserInfo(loggedIn ? (userProfile ?? MockData.userProfile()) : null),
     ),
 
     // App Setting (32 usages)

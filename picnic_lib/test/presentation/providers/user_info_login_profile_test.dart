@@ -65,7 +65,12 @@ void main() {
       final reading = container
           .read(userInfoProvider.notifier)
           .readLoginProfile(owner);
-      await pause(20);
+      while (capturedMockRequests
+              .where((u) => u.path.endsWith('/user_profiles'))
+              .length <
+          2) {
+        await pause(5);
+      }
 
       // 같은 계정으로 다시 빌드된다. 이 빌드의 프로필이 더 새것이다.
       tableResponseDelays.clear();
@@ -75,7 +80,12 @@ void main() {
       expect(container.read(userInfoProvider).value?.nickname, 'first');
       final read = await reading;
 
-      expect(read.ok, isTrue, reason: 'the login still gets its own answer');
+      expect(read.ok, isTrue);
+      expect(
+        read.profile?.nickname,
+        'late',
+        reason: 'the login still gets its own answer',
+      );
       expect(container.read(userInfoProvider).value?.nickname, 'first');
     },
   );

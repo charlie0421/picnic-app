@@ -50,6 +50,11 @@ final Map<String, List<int>> functionStatusQueues = {};
 /// [setupMockSupabase] 와 [tearDownMockSupabase] 가 비운다.
 final Map<String, Duration> tableResponseDelays = {};
 
+/// 테이블 요청을 하나씩 붙잡는다. 몇 번째 요청인지(0부터)를 받아, 끝나면 응답한다.
+/// 돌려준 값이 400 이상이면 그 상태의 오류로 응답한다.
+final Map<String, Future<int?> Function(int index)> tableGates = {};
+final Map<String, int> _tableGateCounts = {};
+
 /// 테이블별 REST 응답 본문을 그대로(200) 돌려준다. 깨진 본문·빈 본문을 만들 때 쓴다.
 /// `'POST:user_agreement'` 처럼 요청 방법을 붙인 키가 먼저다.
 final Map<String, String> rawTableBodies = {};
@@ -116,6 +121,8 @@ void _setupClient(Map<String, dynamic> tableResponses, {
   functionStatusQueues.clear();
   tableResponseDelays.clear();
   rawTableBodies.clear();
+  tableGates.clear();
+  _tableGateCounts.clear();
   nextSignInUserId = null;
 
   final mockClient = MockClient((request) async {
@@ -217,6 +224,21 @@ void _setupClient(Map<String, dynamic> tableResponses, {
         await Future<void>.delayed(delay);
       }
 
+      final gate = tableGates[tableName];
+      if (gate != null) {
+        final index = _tableGateCounts[tableName] ?? 0;
+        _tableGateCounts[tableName] = index + 1;
+        final status = await gate(index);
+        if (status != null && status >= 400) {
+          return http.Response(
+            jsonEncode({'message': 'gate', 'code': 'PGRST000'}),
+            status,
+            request: request,
+            headers: {'content-type': 'application/json'},
+          );
+        }
+      }
+
       if (raw != null) {
         return http.Response(
           raw,
@@ -302,6 +324,8 @@ void tearDownMockSupabase() {
   functionStatusQueues.clear();
   tableResponseDelays.clear();
   rawTableBodies.clear();
+  tableGates.clear();
+  _tableGateCounts.clear();
   nextSignInUserId = null;
 }
 

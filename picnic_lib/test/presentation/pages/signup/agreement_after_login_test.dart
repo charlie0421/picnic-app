@@ -196,13 +196,14 @@ class _App {
     }
   }
 
-  Future<void> start() async {
+  Future<void> start({bool realUserInfo = false}) async {
     await tester.pumpWidget(
       ProviderScope(
         overrides: [
           ...defaultProviderOverrides(
             loggedIn: false,
             overrideNavigation: false,
+            overrideUserInfo: !realUserInfo,
           ),
         ],
         child: ScreenUtilInit(
@@ -226,6 +227,8 @@ class _App {
               body: Consumer(
                 builder: (context, r, _) {
                   ref = r;
+                  // 앱처럼 프로필을 지켜보는 화면이 있다.
+                  if (realUserInfo) r.watch(userInfoProvider);
                   return Column(
                     mainAxisAlignment: MainAxisAlignment.center,
                     children: [
@@ -466,6 +469,7 @@ void main() {
     String name,
     Future<void> Function(_App app) body, {
     bool agreed = false,
+    bool realUserInfo = false,
   }) {
     testWidgets(name, (tester) async {
       tester.view.physicalSize = const Size(393 * 3, 892 * 3);
@@ -499,7 +503,7 @@ void main() {
       );
       final app = _App(tester);
       try {
-        await app.start();
+        await app.start(realUserInfo: realUserInfo);
         await body(app);
         await app.close();
       } finally {
@@ -1843,6 +1847,120 @@ void main() {
       await app.settle();
 
       expect(app.routes.stack, ['/', 'detail']);
+    },
+  );
+
+  // ---- 실제 UserInfo(계정이 바뀌면 스스로 다시 읽는다)와 함께 ----
+
+  late List<Completer<int?>> reads;
+  void holdReads() {
+    reads = [];
+    tableGates['user_profiles'] = (i) {
+      final gate = Completer<int?>();
+      reads.add(gate);
+      return gate.future;
+    };
+  }
+
+  for (final rebuildFirst in [true, false]) {
+    final order = rebuildFirst
+        ? 'the rebuild answers first'
+        : 'the login answers first';
+    appTest(
+      'real UserInfo, $order: an agreed login ends with the profile',
+      agreed: true,
+      realUserInfo: true,
+      (app) async {
+        await app.openLogin(_Entry.myPage);
+        holdReads();
+        await app.tapGoogle();
+        await app.until(
+          () => reads.length == 2,
+          'the rebuild and the login read the profile',
+        );
+        for (final i in rebuildFirst ? [0, 1] : [1, 0]) {
+          reads[i].complete(null);
+          await app.settle();
+        }
+
+        expect(app.routes.stack, ['/']);
+        expect(app.agreementVisible, isFalse);
+        expect(app.ref.read(userInfoProvider).value?.id, _userId);
+      },
+    );
+
+    appTest(
+      'real UserInfo, $order: a login without consent ends on the agreement page',
+      realUserInfo: true,
+      (app) async {
+        await app.openLogin(_Entry.communityHome);
+        holdReads();
+        await app.tapGoogle();
+        await app.until(
+          () => reads.length == 2,
+          'the rebuild and the login read the profile',
+        );
+        for (final i in rebuildFirst ? [0, 1] : [1, 0]) {
+          reads[i].complete(null);
+          await app.settle();
+        }
+        expect(app.agreementVisible, isTrue);
+        expect(app.ref.read(userInfoProvider).value?.id, _userId);
+
+        tableGates.clear();
+        await app.agreeToTheEnd();
+        expect(app.routes.stack, ['/']);
+        expect(_agreementWrites(), hasLength(1));
+      },
+    );
+  }
+
+  appTest(
+    'real UserInfo: a failed rebuild does not hide the profile that the login read',
+    agreed: true,
+    realUserInfo: true,
+    (app) async {
+      await app.openLogin(_Entry.myPage);
+      holdReads();
+      await app.tapGoogle();
+      await app.until(
+        () => reads.length == 2,
+        'the rebuild and the login read the profile',
+      );
+      reads[0].complete(500);
+      await app.settle();
+      reads[1].complete(null);
+      await app.settle();
+
+      expect(app.routes.stack, ['/']);
+      expect(app.ref.read(userInfoProvider).value?.id, _userId);
+    },
+  );
+
+  appTest(
+    'real UserInfo: a failed login read offers a retry and keeps the profile of the rebuild',
+    agreed: true,
+    realUserInfo: true,
+    (app) async {
+      await app.openLogin(_Entry.myPage);
+      holdReads();
+      await app.tapGoogle();
+      await app.until(
+        () => reads.length == 2,
+        'the rebuild and the login read the profile',
+      );
+      reads[0].complete(null);
+      await app.settle();
+      reads[1].complete(500);
+      await app.until(app.retryShown, 'retry dialog');
+      await app.settle();
+      expect(app.ref.read(userInfoProvider).value?.id, _userId);
+
+      tableGates.clear();
+      await app.tapRetry();
+      await app.settle();
+      expect(app.routes.stack, ['/']);
+      expect(app.ref.read(userInfoProvider).value?.id, _userId);
     },
   );
 }
