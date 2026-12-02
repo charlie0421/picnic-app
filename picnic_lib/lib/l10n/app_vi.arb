@@ -31,6 +31,8 @@
   "blue_check_error_expired": "Mã đã hết hạn. Bắt đầu lại để yêu cầu mã mới.",
   "blue_check_error_code": "Mã không đúng. Kiểm tra SMS rồi thử lại.",
   "blue_check_error_limited": "Quá nhiều lần thử. Hãy chờ trước khi thử lại.",
+  "blue_check_error_phone_in_use": "Số điện thoại này đã được xác minh. Vui lòng dùng số khác.",
+  "blue_check_change_number": "Xác minh bằng số khác",
   "blue_check_error_unavailable": "Không thể xác nhận kết quả. Thử lại cùng yêu cầu hoặc bắt đầu lại sau thời gian chờ.",
   "@@locale": "vi",
   "achieve": "Đã đạt",

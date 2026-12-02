@@ -31,6 +31,8 @@
   "blue_check_error_expired": "El código ha caducado. Reinicia para solicitar otro.",
   "blue_check_error_code": "El código es incorrecto. Revisa el SMS y vuelve a intentarlo.",
   "blue_check_error_limited": "Demasiados intentos. Espera antes de volver a intentarlo.",
+  "blue_check_error_phone_in_use": "Este número ya está verificado. Usa otro número de teléfono.",
+  "blue_check_change_number": "Verificar con otro número",
   "blue_check_error_unavailable": "No pudimos confirmar el resultado. Reintenta la misma solicitud o reinicia tras el tiempo de espera.",
   "@@locale": "es",
   "achieve": "Logro",

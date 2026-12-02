@@ -31,6 +31,8 @@
   "blue_check_error_expired": "驗證碼已過期。請重新開始以取得新驗證碼。",
   "blue_check_error_code": "驗證碼不正確。請檢查簡訊後重試。",
   "blue_check_error_limited": "嘗試次數過多。請稍後重試。",
+  "blue_check_error_phone_in_use": "此號碼已通過驗證。請使用其他手機號碼驗證。",
+  "blue_check_change_number": "使用其他號碼驗證",
   "blue_check_error_unavailable": "無法確認結果。請重試同一請求，或等待後重新開始。",
   "@@locale": "zh_TW",
   "achieve": "成就",

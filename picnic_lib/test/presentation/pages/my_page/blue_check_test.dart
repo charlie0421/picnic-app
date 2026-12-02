@@ -236,6 +236,58 @@ void main() {
     await tester.pumpAndSettle();
   }
 
+  testWidgets('confirmed duplicate offers immediate number change only', (
+    tester,
+  ) async {
+    backend.startGate = Completer<http.Response>()
+      ..complete(backend.json({'code': 'BLUE_SMS_PHONE_IN_USE'}, 409));
+    await open(tester);
+    await send(tester);
+    expect(
+      find.text(
+        'This number is already verified. Please use a different phone number.',
+      ),
+      findsOneWidget,
+    );
+    expect(find.text('Verify with another number'), findsOneWidget);
+    expect(find.byKey(const Key('blue-retry')), findsNothing);
+    expect(find.byKey(const Key('blue-confirm')), findsNothing);
+    expect(backend.calls('/start'), hasLength(1));
+    await tap(tester, 'blue-restart');
+    await tester.pumpAndSettle();
+    final field = find.byKey(const Key('blue-phone'));
+    expect(tester.widget<TextFormField>(field).controller!.text, isEmpty);
+    backend.startGate = null;
+    await tester.enterText(field, '+821087654321');
+    await tap(tester, 'blue-send');
+    await tester.pumpAndSettle();
+    final attempts = backend
+        .calls('/start')
+        .map((r) => jsonDecode(r.body))
+        .toList();
+    expect(attempts, hasLength(2));
+    expect(attempts.last['request_id'], isNot(attempts.first['request_id']));
+    expect(find.byKey(const Key('blue-confirm')), findsOneWidget);
+  });
+
+  testWidgets('generic SMS limit keeps its cooldown and original message', (
+    tester,
+  ) async {
+    backend.startGate = Completer<http.Response>()
+      ..complete(backend.json({'code': 'BLUE_SMS_LIMITED'}, 429));
+    await open(tester);
+    await send(tester);
+    expect(
+      find.text('Too many attempts. Wait before trying again.'),
+      findsOneWidget,
+    );
+    expect(find.text('Verify with another number'), findsNothing);
+    final restart = tester.widget<OutlinedButton>(
+      find.byKey(const Key('blue-restart')),
+    );
+    expect(restart.onPressed, isNull);
+  });
+
   test(
     'F1 initial status recovery does not manufacture an action failure',
     () async {

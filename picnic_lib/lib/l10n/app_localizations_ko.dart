@@ -114,6 +114,13 @@ class AppLocalizationsKo extends AppLocalizations {
   String get blue_check_error_limited => '시도 횟수가 너무 많아요. 잠시 후 다시 시도해 주세요.';
 
   @override
+  String get blue_check_error_phone_in_use =>
+      '이미 인증된 번호예요. 다른 휴대폰 번호로 인증해 주세요.';
+
+  @override
+  String get blue_check_change_number => '다른 번호로 인증하기';
+
+  @override
   String get blue_check_error_unavailable =>
       '결과를 확인하지 못했어요. 같은 요청을 재시도하거나 대기 시간이 지나면 다시 시작해 주세요.';
 

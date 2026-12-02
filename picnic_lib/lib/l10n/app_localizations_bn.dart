@@ -118,6 +118,13 @@ class AppLocalizationsBn extends AppLocalizations {
       'অনেকবার চেষ্টা করা হয়েছে। আবার চেষ্টা করার আগে অপেক্ষা করুন।';
 
   @override
+  String get blue_check_error_phone_in_use =>
+      'এই নম্বরটি ইতিমধ্যে যাচাই করা হয়েছে। অন্য একটি মোবাইল নম্বর ব্যবহার করুন।';
+
+  @override
+  String get blue_check_change_number => 'অন্য নম্বর দিয়ে যাচাই করুন';
+
+  @override
   String get blue_check_error_unavailable =>
       'ফল নিশ্চিত করা যায়নি। একই অনুরোধ আবার চেষ্টা করুন অথবা অপেক্ষার সময় শেষে আবার শুরু করুন।';
 
@@ -2343,6 +2350,13 @@ class AppLocalizationsBnBd extends AppLocalizationsBn {
   @override
   String get blue_check_error_limited =>
       'অনেকবার চেষ্টা করা হয়েছে। আবার চেষ্টা করার আগে অপেক্ষা করুন।';
+
+  @override
+  String get blue_check_error_phone_in_use =>
+      'এই নম্বরটি ইতিমধ্যে যাচাই করা হয়েছে। অন্য একটি মোবাইল নম্বর ব্যবহার করুন।';
+
+  @override
+  String get blue_check_change_number => 'অন্য নম্বর দিয়ে যাচাই করুন';
 
   @override
   String get blue_check_error_unavailable =>

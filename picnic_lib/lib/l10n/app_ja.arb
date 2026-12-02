@@ -31,6 +31,8 @@
   "blue_check_error_expired": "コードの有効期限が切れました。やり直して新しいコードを取得してください。",
   "blue_check_error_code": "コードが正しくありません。SMSを確認して再入力してください。",
   "blue_check_error_limited": "試行回数が多すぎます。しばらくしてから再試行してください。",
+  "blue_check_error_phone_in_use": "この電話番号はすでに認証されています。別の電話番号で認証してください。",
+  "blue_check_change_number": "別の電話番号で認証する",
   "blue_check_error_unavailable": "結果を確認できませんでした。同じリクエストを再試行するか、待機時間後にやり直してください。",
   "achieve": "達成",
   "@achieve": {

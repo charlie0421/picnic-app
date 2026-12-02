@@ -31,6 +31,8 @@
   "blue_check_error_expired": "验证码已过期。请重新开始以获取新验证码。",
   "blue_check_error_code": "验证码不正确。请检查短信后重试。",
   "blue_check_error_limited": "尝试次数过多。请稍后重试。",
+  "blue_check_error_phone_in_use": "此号码已通过验证。请使用其他手机号码验证。",
+  "blue_check_change_number": "使用其他号码验证",
   "blue_check_error_unavailable": "无法确认结果。请重试同一请求，或等待后重新开始。",
   "@@locale": "zh",
   "ad_close_confirm_title": "要关闭广告吗？",

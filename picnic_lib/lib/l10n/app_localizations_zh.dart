@@ -109,6 +109,12 @@ class AppLocalizationsZh extends AppLocalizations {
   String get blue_check_error_limited => '尝试次数过多。请稍后重试。';
 
   @override
+  String get blue_check_error_phone_in_use => '此号码已通过验证。请使用其他手机号码验证。';
+
+  @override
+  String get blue_check_change_number => '使用其他号码验证';
+
+  @override
   String get blue_check_error_unavailable => '无法确认结果。请重试同一请求，或等待后重新开始。';
 
   @override
@@ -2218,6 +2224,12 @@ class AppLocalizationsZhCn extends AppLocalizationsZh {
   String get blue_check_error_limited => '尝试次数过多。请稍后重试。';
 
   @override
+  String get blue_check_error_phone_in_use => '此号码已通过验证。请使用其他手机号码验证。';
+
+  @override
+  String get blue_check_change_number => '使用其他号码验证';
+
+  @override
   String get blue_check_error_unavailable => '无法确认结果。请重试同一请求，或等待后重新开始。';
 
   @override
@@ -4325,6 +4337,12 @@ class AppLocalizationsZhTw extends AppLocalizationsZh {
 
   @override
   String get blue_check_error_limited => '嘗試次數過多。請稍後重試。';
+
+  @override
+  String get blue_check_error_phone_in_use => '此號碼已通過驗證。請使用其他手機號碼驗證。';
+
+  @override
+  String get blue_check_change_number => '使用其他號碼驗證';
 
   @override
   String get blue_check_error_unavailable => '無法確認結果。請重試同一請求，或等待後重新開始。';

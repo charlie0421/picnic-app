@@ -31,6 +31,8 @@
   "blue_check_error_expired": "This code has expired. Restart to request a new code.",
   "blue_check_error_code": "That code is incorrect. Check the SMS and try again.",
   "blue_check_error_limited": "Too many attempts. Wait before trying again.",
+  "blue_check_error_phone_in_use": "This number is already verified. Please use a different phone number.",
+  "blue_check_change_number": "Verify with another number",
   "blue_check_error_unavailable": "We could not confirm the result. Retry the same request, or restart after the waiting period.",
   "@blue_check_expires": {
     "description": "Blue Check countdown in seconds.",
