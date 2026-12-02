@@ -31,6 +31,8 @@
   "blue_check_error_expired": "Nag-expire na ang code. Magsimula ulit para humingi ng bago.",
   "blue_check_error_code": "Mali ang code. Suriin ang SMS at subukan ulit.",
   "blue_check_error_limited": "Masyadong maraming pagsubok. Maghintay bago subukan ulit.",
+  "blue_check_error_phone_in_use": "Na-verify na ang numerong ito. Gumamit ng ibang numero ng telepono.",
+  "blue_check_change_number": "Gumamit ng ibang numero",
   "blue_check_error_unavailable": "Hindi makumpirma ang resulta. Ulitin ang parehong kahilingan o magsimula ulit matapos maghintay.",
   "achieve": "Nakamit",
   "@achieve": {

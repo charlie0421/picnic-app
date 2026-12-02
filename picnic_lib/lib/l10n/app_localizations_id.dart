@@ -118,6 +118,13 @@ class AppLocalizationsId extends AppLocalizations {
       'Terlalu banyak percobaan. Tunggu sebelum mencoba lagi.';
 
   @override
+  String get blue_check_error_phone_in_use =>
+      'Nomor ini sudah terverifikasi. Gunakan nomor telepon lain.';
+
+  @override
+  String get blue_check_change_number => 'Verifikasi dengan nomor lain';
+
+  @override
   String get blue_check_error_unavailable =>
       'Hasil belum dapat dikonfirmasi. Coba lagi permintaan yang sama atau mulai ulang setelah waktu tunggu.';
 

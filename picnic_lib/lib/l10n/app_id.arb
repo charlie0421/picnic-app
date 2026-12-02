@@ -31,6 +31,8 @@
   "blue_check_error_expired": "Kode telah kedaluwarsa. Mulai ulang untuk meminta kode baru.",
   "blue_check_error_code": "Kode salah. Periksa SMS lalu coba lagi.",
   "blue_check_error_limited": "Terlalu banyak percobaan. Tunggu sebelum mencoba lagi.",
+  "blue_check_error_phone_in_use": "Nomor ini sudah terverifikasi. Gunakan nomor telepon lain.",
+  "blue_check_change_number": "Verifikasi dengan nomor lain",
   "blue_check_error_unavailable": "Hasil belum dapat dikonfirmasi. Coba lagi permintaan yang sama atau mulai ulang setelah waktu tunggu.",
   "achieve": "Tercapai",
   "@achieve": {

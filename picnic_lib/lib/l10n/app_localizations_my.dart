@@ -121,6 +121,13 @@ class AppLocalizationsMy extends AppLocalizations {
       'ကြိုးစားမှုများလွန်းသည်။ ပြန်မကြိုးစားမီ စောင့်ပါ။';
 
   @override
+  String get blue_check_error_phone_in_use =>
+      'ဤနံပါတ်ကို အတည်ပြုပြီးပါပြီ။ အခြားဖုန်းနံပါတ်ဖြင့် အတည်ပြုပါ။';
+
+  @override
+  String get blue_check_change_number => 'အခြားနံပါတ်ဖြင့် အတည်ပြုရန်';
+
+  @override
   String get blue_check_error_unavailable =>
       'ရလဒ်ကို အတည်မပြုနိုင်ပါ။ တူညီသောတောင်းဆိုမှုကို ပြန်ကြိုးစားပါ သို့မဟုတ် စောင့်ဆိုင်းချိန်ပြီးမှ ပြန်စပါ။';
 

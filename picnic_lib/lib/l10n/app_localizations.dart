@@ -311,6 +311,18 @@ abstract class AppLocalizations {
   /// **'Too many attempts. Wait before trying again.'**
   String get blue_check_error_limited;
 
+  /// No description provided for @blue_check_error_phone_in_use.
+  ///
+  /// In en, this message translates to:
+  /// **'This number is already verified. Please use a different phone number.'**
+  String get blue_check_error_phone_in_use;
+
+  /// No description provided for @blue_check_change_number.
+  ///
+  /// In en, this message translates to:
+  /// **'Verify with another number'**
+  String get blue_check_change_number;
+
   /// No description provided for @blue_check_error_unavailable.
   ///
   /// In en, this message translates to:

@@ -423,12 +423,16 @@ class _BlueCheckFormState extends State<_BlueCheckForm> {
               child: Text(l.blue_check_send),
             ),
           );
-        } else if (c.expired) {
+        } else if (c.expired || c.phoneInUse) {
           controls.add(
             OutlinedButton(
               key: const Key('blue-restart'),
               onPressed: c.canRestart ? c.restart : null,
-              child: Text(l.blue_check_restart),
+              child: Text(
+                c.phoneInUse
+                    ? l.blue_check_change_number
+                    : l.blue_check_restart,
+              ),
             ),
           );
         } else if (c.pending) {
@@ -541,6 +545,7 @@ class _BlueCheckFormState extends State<_BlueCheckForm> {
         BlueCheckFailure.expired => l.blue_check_error_expired,
         BlueCheckFailure.incorrectCode => l.blue_check_error_code,
         BlueCheckFailure.limited => l.blue_check_error_limited,
+        BlueCheckFailure.phoneInUse => l.blue_check_error_phone_in_use,
         BlueCheckFailure.unavailable => l.blue_check_error_unavailable,
       };
 }

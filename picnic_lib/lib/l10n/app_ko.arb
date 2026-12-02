@@ -31,6 +31,8 @@
   "blue_check_error_expired": "인증번호가 만료됐어요. 다시 시작해 새 번호를 받아 주세요.",
   "blue_check_error_code": "인증번호가 올바르지 않아요. 문자를 확인하고 다시 입력해 주세요.",
   "blue_check_error_limited": "시도 횟수가 너무 많아요. 잠시 후 다시 시도해 주세요.",
+  "blue_check_error_phone_in_use": "이미 인증된 번호예요. 다른 휴대폰 번호로 인증해 주세요.",
+  "blue_check_change_number": "다른 번호로 인증하기",
   "blue_check_error_unavailable": "결과를 확인하지 못했어요. 같은 요청을 재시도하거나 대기 시간이 지나면 다시 시작해 주세요.",
   "achieve": "성과",
   "@achieve": {

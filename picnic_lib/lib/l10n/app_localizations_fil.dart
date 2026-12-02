@@ -120,6 +120,13 @@ class AppLocalizationsFil extends AppLocalizations {
       'Masyadong maraming pagsubok. Maghintay bago subukan ulit.';
 
   @override
+  String get blue_check_error_phone_in_use =>
+      'Na-verify na ang numerong ito. Gumamit ng ibang numero ng telepono.';
+
+  @override
+  String get blue_check_change_number => 'Gumamit ng ibang numero';
+
+  @override
   String get blue_check_error_unavailable =>
       'Hindi makumpirma ang resulta. Ulitin ang parehong kahilingan o magsimula ulit matapos maghintay.';
 

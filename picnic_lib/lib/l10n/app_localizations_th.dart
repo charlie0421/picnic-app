@@ -118,6 +118,13 @@ class AppLocalizationsTh extends AppLocalizations {
       'ลองหลายครั้งเกินไป โปรดรอก่อนลองอีกครั้ง';
 
   @override
+  String get blue_check_error_phone_in_use =>
+      'หมายเลขนี้ได้รับการยืนยันแล้ว โปรดใช้หมายเลขโทรศัพท์อื่น';
+
+  @override
+  String get blue_check_change_number => 'ยืนยันด้วยหมายเลขอื่น';
+
+  @override
   String get blue_check_error_unavailable =>
       'ไม่สามารถยืนยันผลได้ ลองคำขอเดิมอีกครั้งหรือเริ่มใหม่เมื่อหมดเวลารอ';
 

@@ -119,6 +119,13 @@ class AppLocalizationsEs extends AppLocalizations {
       'Demasiados intentos. Espera antes de volver a intentarlo.';
 
   @override
+  String get blue_check_error_phone_in_use =>
+      'Este número ya está verificado. Usa otro número de teléfono.';
+
+  @override
+  String get blue_check_change_number => 'Verificar con otro número';
+
+  @override
   String get blue_check_error_unavailable =>
       'No pudimos confirmar el resultado. Reintenta la misma solicitud o reinicia tras el tiempo de espera.';
 

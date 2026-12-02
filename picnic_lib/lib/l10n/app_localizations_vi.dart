@@ -120,6 +120,13 @@ class AppLocalizationsVi extends AppLocalizations {
       'Quá nhiều lần thử. Hãy chờ trước khi thử lại.';
 
   @override
+  String get blue_check_error_phone_in_use =>
+      'Số điện thoại này đã được xác minh. Vui lòng dùng số khác.';
+
+  @override
+  String get blue_check_change_number => 'Xác minh bằng số khác';
+
+  @override
   String get blue_check_error_unavailable =>
       'Không thể xác nhận kết quả. Thử lại cùng yêu cầu hoặc bắt đầu lại sau thời gian chờ.';
 

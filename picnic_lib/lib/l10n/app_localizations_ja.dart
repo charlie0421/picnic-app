@@ -110,6 +110,13 @@ class AppLocalizationsJa extends AppLocalizations {
   String get blue_check_error_limited => '試行回数が多すぎます。しばらくしてから再試行してください。';
 
   @override
+  String get blue_check_error_phone_in_use =>
+      'この電話番号はすでに認証されています。別の電話番号で認証してください。';
+
+  @override
+  String get blue_check_change_number => '別の電話番号で認証する';
+
+  @override
   String get blue_check_error_unavailable =>
       '結果を確認できませんでした。同じリクエストを再試行するか、待機時間後にやり直してください。';
 
