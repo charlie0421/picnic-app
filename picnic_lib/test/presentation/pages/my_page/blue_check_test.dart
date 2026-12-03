@@ -1289,6 +1289,11 @@ void main() {
       tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.inactive);
       tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
       await tester.pumpAndSettle();
+      // The form collapses on resume. Its retry button can be above the viewport.
+      await tester.ensureVisible(
+        find.byKey(const Key('blue-status-retry'), skipOffstage: false),
+      );
+      await tester.pumpAndSettle();
       expect(find.byKey(const Key('blue-check-badge')), findsNothing);
       expect(find.byKey(const Key('blue-confirm')), findsNothing);
       expect(find.byKey(const Key('blue-status-retry')), findsOneWidget);
