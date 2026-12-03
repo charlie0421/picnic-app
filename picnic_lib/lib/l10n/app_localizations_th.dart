@@ -9,6 +9,126 @@ class AppLocalizationsTh extends AppLocalizations {
   AppLocalizationsTh([String locale = 'th']) : super(locale);
 
   @override
+  String get blue_check_title => 'Blue Check';
+
+  @override
+  String get blue_check_phone_status => 'การยืนยันเบอร์โทรศัพท์';
+
+  @override
+  String get blue_check_phone_complete => 'ยืนยันแล้ว';
+
+  @override
+  String get blue_check_phone_incomplete => 'ยังไม่ยืนยัน';
+
+  @override
+  String get blue_check_bonus_status => 'โบนัสการซื้อ';
+
+  @override
+  String get blue_check_bonus_eligible => 'มีสิทธิ์';
+
+  @override
+  String get blue_check_bonus_ineligible => 'ไม่มีสิทธิ์';
+
+  @override
+  String get blue_check_bonus_setup_needed => 'ต้องกรอกข้อมูลโปรไฟล์';
+
+  @override
+  String get blue_check_start_verification => 'ยืนยันเบอร์โทรศัพท์';
+
+  @override
+  String get blue_check_enter_profile => 'กรอกข้อมูลโปรไฟล์';
+
+  @override
+  String get blue_check_verified => 'ยืนยันหมายเลขโทรศัพท์แล้ว';
+
+  @override
+  String get blue_check_benefit_setup =>
+      'กรอกข้อมูลโปรไฟล์ที่ขาดเพื่อรับสิทธิประโยชน์ เครื่องหมายยืนยันและสิทธิ์รับประโยชน์พิจารณาแยกกัน';
+
+  @override
+  String get blue_check_privacy =>
+      'เราใช้หมายเลขโทรศัพท์เพื่อส่ง SMS ยืนยันและป้องกันการใช้งานในทางที่ผิด';
+
+  @override
+  String get blue_check_region => 'ประเทศ / ภูมิภาค';
+
+  @override
+  String get blue_check_phone => 'หมายเลขโทรศัพท์';
+
+  @override
+  String get blue_check_code => 'รหัสยืนยัน (4–10 หลัก)';
+
+  @override
+  String get blue_check_send => 'ส่งรหัส';
+
+  @override
+  String get blue_check_confirm => 'ยืนยันรหัส';
+
+  @override
+  String get blue_check_resend => 'ส่งรหัสอีกครั้ง';
+
+  @override
+  String get blue_check_restart => 'เริ่มใหม่ / เปลี่ยนหมายเลข';
+
+  @override
+  String get blue_check_save => 'บันทึกข้อมูลโปรไฟล์';
+
+  @override
+  String blue_check_expires(int seconds) {
+    return 'รหัสจะหมดอายุใน $seconds วินาที';
+  }
+
+  @override
+  String blue_check_wait(int seconds) {
+    return 'เริ่มใหม่หรือส่งอีกครั้งได้ใน $seconds วินาที';
+  }
+
+  @override
+  String get blue_check_error_input => 'ตรวจสอบข้อมูลแล้วลองอีกครั้ง';
+
+  @override
+  String get blue_check_error_region => 'เลือกประเทศหรือภูมิภาคที่รองรับ';
+
+  @override
+  String get blue_check_error_network =>
+      'ไม่สามารถยืนยันเครือข่ายได้ ตรวจสอบการเชื่อมต่อแล้วลองอีกครั้ง';
+
+  @override
+  String get blue_check_error_disabled =>
+      'ขณะนี้ไม่สามารถยืนยันหมายเลขได้ โปรดลองภายหลัง';
+
+  @override
+  String get blue_check_error_conflict =>
+      'คำขอนี้ขัดแย้งกับคำขอก่อนหน้า โปรดเริ่มใหม่เมื่อหมดเวลารอ';
+
+  @override
+  String get blue_check_error_pending =>
+      'กำลังดำเนินการคำขอ SMS ลองอีกครั้งเพื่อตรวจสอบคำขอเดิม';
+
+  @override
+  String get blue_check_error_expired =>
+      'รหัสหมดอายุแล้ว เริ่มใหม่เพื่อขอรหัสใหม่';
+
+  @override
+  String get blue_check_error_code =>
+      'รหัสไม่ถูกต้อง ตรวจสอบ SMS แล้วลองอีกครั้ง';
+
+  @override
+  String get blue_check_error_limited =>
+      'ลองหลายครั้งเกินไป โปรดรอก่อนลองอีกครั้ง';
+
+  @override
+  String get blue_check_error_phone_in_use =>
+      'หมายเลขนี้ได้รับการยืนยันแล้ว โปรดใช้หมายเลขโทรศัพท์อื่น';
+
+  @override
+  String get blue_check_change_number => 'ยืนยันด้วยหมายเลขอื่น';
+
+  @override
+  String get blue_check_error_unavailable =>
+      'ไม่สามารถยืนยันผลได้ ลองคำขอเดิมอีกครั้งหรือเริ่มใหม่เมื่อหมดเวลารอ';
+
+  @override
   String get achieve => 'ความสำเร็จ';
 
   @override
@@ -2083,6 +2203,14 @@ class AppLocalizationsTh extends AppLocalizations {
 
   @override
   String get profile_photo_change => 'เปลี่ยนรูปโปรไฟล์';
+
+  @override
+  String purchase_reward_blue_estimate(String amount) {
+    return 'Blue Check ประมาณ $amount';
+  }
+
+  @override
+  String get wallet_blue_purchase_bonus => 'โบนัสการซื้อ Blue Check';
 
   @override
   String get shortform_playback_consent_title =>

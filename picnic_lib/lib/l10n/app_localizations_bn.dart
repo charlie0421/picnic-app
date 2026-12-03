@@ -9,6 +9,126 @@ class AppLocalizationsBn extends AppLocalizations {
   AppLocalizationsBn([String locale = 'bn']) : super(locale);
 
   @override
+  String get blue_check_title => 'ব্লু চেক';
+
+  @override
+  String get blue_check_phone_status => 'ফোন নম্বর যাচাই';
+
+  @override
+  String get blue_check_phone_complete => 'যাচাই সম্পন্ন';
+
+  @override
+  String get blue_check_phone_incomplete => 'যাচাই হয়নি';
+
+  @override
+  String get blue_check_bonus_status => 'কেনাকাটার বোনাস';
+
+  @override
+  String get blue_check_bonus_eligible => 'যোগ্য';
+
+  @override
+  String get blue_check_bonus_ineligible => 'যোগ্য নয়';
+
+  @override
+  String get blue_check_bonus_setup_needed => 'প্রোফাইলের তথ্য প্রয়োজন';
+
+  @override
+  String get blue_check_start_verification => 'ফোন নম্বর যাচাই করুন';
+
+  @override
+  String get blue_check_enter_profile => 'প্রোফাইলের তথ্য দিন';
+
+  @override
+  String get blue_check_verified => 'ফোন নম্বর যাচাই হয়েছে';
+
+  @override
+  String get blue_check_benefit_setup =>
+      'সুবিধার জন্য প্রোফাইলের অসম্পূর্ণ তথ্য পূরণ করুন। যাচাইকৃত ব্যাজ ও সুবিধা পাওয়ার যোগ্যতা আলাদাভাবে নির্ধারিত হয়।';
+
+  @override
+  String get blue_check_privacy =>
+      'যাচাইয়ের SMS পাঠাতে এবং অপব্যবহার ঠেকাতে আপনার ফোন নম্বর ব্যবহার করি।';
+
+  @override
+  String get blue_check_region => 'দেশ / অঞ্চল';
+
+  @override
+  String get blue_check_phone => 'ফোন নম্বর';
+
+  @override
+  String get blue_check_code => 'যাচাইকরণ কোড (৪–১০ অঙ্ক)';
+
+  @override
+  String get blue_check_send => 'কোড পাঠান';
+
+  @override
+  String get blue_check_confirm => 'কোড যাচাই করুন';
+
+  @override
+  String get blue_check_resend => 'আবার কোড পাঠান';
+
+  @override
+  String get blue_check_restart => 'আবার শুরু / নম্বর পরিবর্তন';
+
+  @override
+  String get blue_check_save => 'প্রোফাইলের তথ্য সংরক্ষণ';
+
+  @override
+  String blue_check_expires(int seconds) {
+    return 'কোডের মেয়াদ শেষ হবে $seconds সেকেন্ডে';
+  }
+
+  @override
+  String blue_check_wait(int seconds) {
+    return '$seconds সেকেন্ড পরে আবার শুরু বা পাঠাতে পারবেন';
+  }
+
+  @override
+  String get blue_check_error_input => 'তথ্য যাচাই করে আবার চেষ্টা করুন।';
+
+  @override
+  String get blue_check_error_region => 'সমর্থিত দেশ বা অঞ্চল বেছে নিন।';
+
+  @override
+  String get blue_check_error_network =>
+      'নেটওয়ার্ক যাচাই করা যায়নি। সংযোগ পরীক্ষা করে আবার চেষ্টা করুন।';
+
+  @override
+  String get blue_check_error_disabled =>
+      'এখন ফোন যাচাই করা যাচ্ছে না। পরে চেষ্টা করুন।';
+
+  @override
+  String get blue_check_error_conflict =>
+      'আগের অনুরোধের সঙ্গে দ্বন্দ্ব হয়েছে। অপেক্ষার সময় শেষে আবার শুরু করুন।';
+
+  @override
+  String get blue_check_error_pending =>
+      'SMS অনুরোধ প্রক্রিয়াধীন। একই অনুরোধ পরীক্ষা করতে আবার চেষ্টা করুন।';
+
+  @override
+  String get blue_check_error_expired =>
+      'কোডের মেয়াদ শেষ। নতুন কোড পেতে আবার শুরু করুন।';
+
+  @override
+  String get blue_check_error_code =>
+      'কোড ভুল। SMS পরীক্ষা করে আবার চেষ্টা করুন।';
+
+  @override
+  String get blue_check_error_limited =>
+      'অনেকবার চেষ্টা করা হয়েছে। আবার চেষ্টা করার আগে অপেক্ষা করুন।';
+
+  @override
+  String get blue_check_error_phone_in_use =>
+      'এই নম্বরটি ইতিমধ্যে যাচাই করা হয়েছে। অন্য একটি মোবাইল নম্বর ব্যবহার করুন।';
+
+  @override
+  String get blue_check_change_number => 'অন্য নম্বর দিয়ে যাচাই করুন';
+
+  @override
+  String get blue_check_error_unavailable =>
+      'ফল নিশ্চিত করা যায়নি। একই অনুরোধ আবার চেষ্টা করুন অথবা অপেক্ষার সময় শেষে আবার শুরু করুন।';
+
+  @override
   String get achieve => 'Achieved';
 
   @override
@@ -2110,6 +2230,14 @@ class AppLocalizationsBn extends AppLocalizations {
   String get profile_photo_change => 'প্রোফাইলের ছবি পরিবর্তন করুন';
 
   @override
+  String purchase_reward_blue_estimate(String amount) {
+    return 'ব্লু চেক আনুমানিক $amount';
+  }
+
+  @override
+  String get wallet_blue_purchase_bonus => 'ব্লু চেক কেনাকাটার বোনাস';
+
+  @override
   String get shortform_playback_consent_title =>
       'ছোট ভিডিও দেখার বিশ্লেষণ (ঐচ্ছিক)';
 
@@ -2125,6 +2253,126 @@ class AppLocalizationsBn extends AppLocalizations {
 /// The translations for Bengali Bangla, as used in Bangladesh (`bn_BD`).
 class AppLocalizationsBnBd extends AppLocalizationsBn {
   AppLocalizationsBnBd() : super('bn_BD');
+
+  @override
+  String get blue_check_title => 'ব্লু চেক';
+
+  @override
+  String get blue_check_phone_status => 'ফোন নম্বর যাচাই';
+
+  @override
+  String get blue_check_phone_complete => 'যাচাই সম্পন্ন';
+
+  @override
+  String get blue_check_phone_incomplete => 'যাচাই হয়নি';
+
+  @override
+  String get blue_check_bonus_status => 'কেনাকাটার বোনাস';
+
+  @override
+  String get blue_check_bonus_eligible => 'যোগ্য';
+
+  @override
+  String get blue_check_bonus_ineligible => 'যোগ্য নয়';
+
+  @override
+  String get blue_check_bonus_setup_needed => 'প্রোফাইলের তথ্য প্রয়োজন';
+
+  @override
+  String get blue_check_start_verification => 'ফোন নম্বর যাচাই করুন';
+
+  @override
+  String get blue_check_enter_profile => 'প্রোফাইলের তথ্য দিন';
+
+  @override
+  String get blue_check_verified => 'ফোন নম্বর যাচাই হয়েছে';
+
+  @override
+  String get blue_check_benefit_setup =>
+      'সুবিধার জন্য প্রোফাইলের অসম্পূর্ণ তথ্য পূরণ করুন। যাচাইকৃত ব্যাজ ও সুবিধা পাওয়ার যোগ্যতা আলাদাভাবে নির্ধারিত হয়।';
+
+  @override
+  String get blue_check_privacy =>
+      'যাচাইয়ের SMS পাঠাতে এবং অপব্যবহার ঠেকাতে আপনার ফোন নম্বর ব্যবহার করি।';
+
+  @override
+  String get blue_check_region => 'দেশ / অঞ্চল';
+
+  @override
+  String get blue_check_phone => 'ফোন নম্বর';
+
+  @override
+  String get blue_check_code => 'যাচাইকরণ কোড (৪–১০ অঙ্ক)';
+
+  @override
+  String get blue_check_send => 'কোড পাঠান';
+
+  @override
+  String get blue_check_confirm => 'কোড যাচাই করুন';
+
+  @override
+  String get blue_check_resend => 'আবার কোড পাঠান';
+
+  @override
+  String get blue_check_restart => 'আবার শুরু / নম্বর পরিবর্তন';
+
+  @override
+  String get blue_check_save => 'প্রোফাইলের তথ্য সংরক্ষণ';
+
+  @override
+  String blue_check_expires(int seconds) {
+    return 'কোডের মেয়াদ শেষ হবে $seconds সেকেন্ডে';
+  }
+
+  @override
+  String blue_check_wait(int seconds) {
+    return '$seconds সেকেন্ড পরে আবার শুরু বা পাঠাতে পারবেন';
+  }
+
+  @override
+  String get blue_check_error_input => 'তথ্য যাচাই করে আবার চেষ্টা করুন।';
+
+  @override
+  String get blue_check_error_region => 'সমর্থিত দেশ বা অঞ্চল বেছে নিন।';
+
+  @override
+  String get blue_check_error_network =>
+      'নেটওয়ার্ক যাচাই করা যায়নি। সংযোগ পরীক্ষা করে আবার চেষ্টা করুন।';
+
+  @override
+  String get blue_check_error_disabled =>
+      'এখন ফোন যাচাই করা যাচ্ছে না। পরে চেষ্টা করুন।';
+
+  @override
+  String get blue_check_error_conflict =>
+      'আগের অনুরোধের সঙ্গে দ্বন্দ্ব হয়েছে। অপেক্ষার সময় শেষে আবার শুরু করুন।';
+
+  @override
+  String get blue_check_error_pending =>
+      'SMS অনুরোধ প্রক্রিয়াধীন। একই অনুরোধ পরীক্ষা করতে আবার চেষ্টা করুন।';
+
+  @override
+  String get blue_check_error_expired =>
+      'কোডের মেয়াদ শেষ। নতুন কোড পেতে আবার শুরু করুন।';
+
+  @override
+  String get blue_check_error_code =>
+      'কোড ভুল। SMS পরীক্ষা করে আবার চেষ্টা করুন।';
+
+  @override
+  String get blue_check_error_limited =>
+      'অনেকবার চেষ্টা করা হয়েছে। আবার চেষ্টা করার আগে অপেক্ষা করুন।';
+
+  @override
+  String get blue_check_error_phone_in_use =>
+      'এই নম্বরটি ইতিমধ্যে যাচাই করা হয়েছে। অন্য একটি মোবাইল নম্বর ব্যবহার করুন।';
+
+  @override
+  String get blue_check_change_number => 'অন্য নম্বর দিয়ে যাচাই করুন';
+
+  @override
+  String get blue_check_error_unavailable =>
+      'ফল নিশ্চিত করা যায়নি। একই অনুরোধ আবার চেষ্টা করুন অথবা অপেক্ষার সময় শেষে আবার শুরু করুন।';
 
   @override
   String get achieve => 'অর্জন';
@@ -4227,6 +4475,14 @@ class AppLocalizationsBnBd extends AppLocalizationsBn {
 
   @override
   String get profile_photo_change => 'প্রোফাইলের ছবি পরিবর্তন করুন';
+
+  @override
+  String purchase_reward_blue_estimate(String amount) {
+    return 'ব্লু চেক আনুমানিক $amount';
+  }
+
+  @override
+  String get wallet_blue_purchase_bonus => 'ব্লু চেক কেনাকাটার বোনাস';
 
   @override
   String get shortform_playback_consent_title =>

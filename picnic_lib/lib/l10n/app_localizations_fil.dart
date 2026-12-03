@@ -9,6 +9,128 @@ class AppLocalizationsFil extends AppLocalizations {
   AppLocalizationsFil([String locale = 'fil']) : super(locale);
 
   @override
+  String get blue_check_title => 'Blue Check';
+
+  @override
+  String get blue_check_phone_status => 'Pag-verify ng telepono';
+
+  @override
+  String get blue_check_phone_complete => 'Na-verify na';
+
+  @override
+  String get blue_check_phone_incomplete => 'Hindi pa na-verify';
+
+  @override
+  String get blue_check_bonus_status => 'Bonus sa pagbili';
+
+  @override
+  String get blue_check_bonus_eligible => 'Kwalipikado';
+
+  @override
+  String get blue_check_bonus_ineligible => 'Hindi kwalipikado';
+
+  @override
+  String get blue_check_bonus_setup_needed =>
+      'Kailangang kumpletuhin ang profile';
+
+  @override
+  String get blue_check_start_verification => 'I-verify ang telepono';
+
+  @override
+  String get blue_check_enter_profile => 'Ilagay ang detalye ng profile';
+
+  @override
+  String get blue_check_verified => 'Beripikado ang numero';
+
+  @override
+  String get blue_check_benefit_setup =>
+      'Kumpletuhin ang kulang na impormasyon para sa mga benepisyo. Magkahiwalay ang badge at pagiging kwalipikado sa benepisyo.';
+
+  @override
+  String get blue_check_privacy =>
+      'Ginagamit ang numero mo para magpadala ng SMS na pangberipikasyon at maiwasan ang pang-aabuso.';
+
+  @override
+  String get blue_check_region => 'Bansa / rehiyon';
+
+  @override
+  String get blue_check_phone => 'Numero ng telepono';
+
+  @override
+  String get blue_check_code => 'Code ng beripikasyon (4–10 digit)';
+
+  @override
+  String get blue_check_send => 'Ipadala ang code';
+
+  @override
+  String get blue_check_confirm => 'Beripikahin ang code';
+
+  @override
+  String get blue_check_resend => 'Ipadala ulit ang code';
+
+  @override
+  String get blue_check_restart => 'Magsimula ulit / palitan ang numero';
+
+  @override
+  String get blue_check_save => 'I-save ang impormasyon';
+
+  @override
+  String blue_check_expires(int seconds) {
+    return 'Mag-e-expire ang code sa $seconds segundo';
+  }
+
+  @override
+  String blue_check_wait(int seconds) {
+    return 'Maaaring magsimula o magpadala ulit sa $seconds segundo';
+  }
+
+  @override
+  String get blue_check_error_input => 'Suriin ang inilagay at subukan ulit.';
+
+  @override
+  String get blue_check_error_region =>
+      'Pumili ng suportadong bansa o rehiyon.';
+
+  @override
+  String get blue_check_error_network =>
+      'Hindi maberipika ang network. Suriin ang koneksyon at subukan ulit.';
+
+  @override
+  String get blue_check_error_disabled =>
+      'Hindi magagamit ang beripikasyon ngayon. Subukan mamaya.';
+
+  @override
+  String get blue_check_error_conflict =>
+      'Salungat ito sa naunang kahilingan. Magsimula ulit matapos ang paghihintay.';
+
+  @override
+  String get blue_check_error_pending =>
+      'Pinoproseso ang SMS. Subukan ulit upang tingnan ang parehong kahilingan.';
+
+  @override
+  String get blue_check_error_expired =>
+      'Nag-expire na ang code. Magsimula ulit para humingi ng bago.';
+
+  @override
+  String get blue_check_error_code =>
+      'Mali ang code. Suriin ang SMS at subukan ulit.';
+
+  @override
+  String get blue_check_error_limited =>
+      'Masyadong maraming pagsubok. Maghintay bago subukan ulit.';
+
+  @override
+  String get blue_check_error_phone_in_use =>
+      'Na-verify na ang numerong ito. Gumamit ng ibang numero ng telepono.';
+
+  @override
+  String get blue_check_change_number => 'Gumamit ng ibang numero';
+
+  @override
+  String get blue_check_error_unavailable =>
+      'Hindi makumpirma ang resulta. Ulitin ang parehong kahilingan o magsimula ulit matapos maghintay.';
+
+  @override
   String get achieve => 'Nakamit';
 
   @override
@@ -2146,6 +2268,14 @@ class AppLocalizationsFil extends AppLocalizations {
 
   @override
   String get profile_photo_change => 'Palitan ang larawan sa profile';
+
+  @override
+  String purchase_reward_blue_estimate(String amount) {
+    return 'Tinatayang $amount sa Blue Check';
+  }
+
+  @override
+  String get wallet_blue_purchase_bonus => 'Bonus ng Blue Check sa pagbili';
 
   @override
   String get shortform_playback_consent_title =>

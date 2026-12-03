@@ -26,6 +26,7 @@ class PurchaseRewardPreview {
     required BigInt productBonus,
     int? multiplierTenths,
     int? extraBonusBps,
+    BigInt? blueBonus,
   }) {
     // A negative catalog amount is malformed input, not a debt to display.
     final safeBase = base > BigInt.zero ? base : BigInt.zero;
@@ -41,6 +42,9 @@ class PurchaseRewardPreview {
       base: safeBase,
       productBonus: safeProductBonus,
       eventBonus: eventBonus,
+      blueBonus: blueBonus != null && blueBonus > BigInt.zero
+          ? blueBonus
+          : BigInt.zero,
       totalMultiplierTenths: eventBonus > BigInt.zero
           ? _advertisableTenths(multiplierTenths, extraBonusBps)
           : null,
@@ -51,6 +55,7 @@ class PurchaseRewardPreview {
     required this.base,
     required this.productBonus,
     required this.eventBonus,
+    required this.blueBonus,
     required this.totalMultiplierTenths,
   });
 
@@ -63,10 +68,17 @@ class PurchaseRewardPreview {
   /// Extra bonus star candy the promotion is expected to add.
   final BigInt eventBonus;
 
+  /// Server-authorized Blue estimate, never included in burn calculations.
+  final BigInt blueBonus;
+
+  bool get hasBlueBonus => blueBonus > BigInt.zero;
+
+  BigInt get bonusTotal => productBonus + eventBonus + blueBonus;
+
   /// What the promotion multiplies: the whole catalog reward, not just [base].
   BigInt get baseTotal => base + productBonus;
 
-  BigInt get expectedTotal => baseTotal + eventBonus;
+  BigInt get expectedTotal => base + bonusTotal;
 
   bool get hasEventBonus => eventBonus > BigInt.zero;
 
@@ -145,6 +157,7 @@ PurchaseRewardPreview purchaseRewardPreviewForProduct(
   Map<String, dynamic> serverProduct, {
   required int? multiplierTenths,
   required int? extraBonusBps,
+  BigInt? blueBonus,
 }) => PurchaseRewardPreview(
   base: _catalogAmount(serverProduct['star_candy']),
   productBonus: _catalogAmount(
@@ -152,6 +165,7 @@ PurchaseRewardPreview purchaseRewardPreviewForProduct(
   ),
   multiplierTenths: multiplierTenths,
   extraBonusBps: extraBonusBps,
+  blueBonus: blueBonus,
 );
 
 BigInt _catalogAmount(Object? value) {

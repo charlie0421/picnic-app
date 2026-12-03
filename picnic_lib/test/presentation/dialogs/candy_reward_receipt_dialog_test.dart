@@ -132,6 +132,95 @@ void main() {
   // itself is deliberately stable across production theme configuration.
   setUp(initTestColors);
 
+  testWidgets('shows the credited Blue bonus with the complete bonus total', (
+    tester,
+  ) async {
+    final receipt = CandyRewardReceipt(
+      referenceKey: 'PURCHASE:blue',
+      items: [
+        CandyRewardReceiptItem(
+          currency: WalletCurrency.bonusStarCandy,
+          grantedAmount: BigInt.from(138),
+          balanceAfter: BigInt.from(190),
+          parts: [
+            CandyRewardReceiptPart(
+              kind: CandyRewardPartKind.productBonus,
+              amount: BigInt.from(25),
+            ),
+            CandyRewardReceiptPart(
+              kind: CandyRewardPartKind.blueBonus,
+              amount: BigInt.from(113),
+            ),
+          ],
+        ),
+      ],
+    );
+    await tester.pumpWidget(
+      localizedApp(
+        locale: const Locale('ko'),
+        textScaler: TextScaler.linear(2),
+        child: CandyRewardReceiptDialog(receipt: receipt),
+      ),
+    );
+    expect(find.text('합계 138'), findsOneWidget);
+    expect(find.text('기본 25'), findsOneWidget);
+    expect(find.text('블루체크 구매 보너스 113'), findsOneWidget);
+    expect(find.text('구매 후 보유 190'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('base, event and Blue amounts wrap at large text scale', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(320, 740);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    final receipt = CandyRewardReceipt(
+      referenceKey: 'PURCHASE:blue-event',
+      items: [
+        CandyRewardReceiptItem(
+          currency: WalletCurrency.bonusStarCandy,
+          grantedAmount: BigInt.from(363),
+          balanceAfter: BigInt.from(415),
+          parts: [
+            CandyRewardReceiptPart(
+              kind: CandyRewardPartKind.productBonus,
+              amount: BigInt.from(25),
+            ),
+            CandyRewardReceiptPart(
+              kind: CandyRewardPartKind.eventBonus,
+              amount: BigInt.from(225),
+            ),
+            CandyRewardReceiptPart(
+              kind: CandyRewardPartKind.blueBonus,
+              amount: BigInt.from(113),
+            ),
+          ],
+        ),
+      ],
+    );
+    await tester.pumpWidget(
+      localizedApp(
+        locale: const Locale('en'),
+        textScaler: const TextScaler.linear(2),
+        child: CandyRewardReceiptDialog(receipt: receipt),
+      ),
+    );
+    expect(find.byKey(const Key('reward-confirm-cta')), findsOneWidget);
+    expect(
+      tester
+          .getTopLeft(find.byKey(const Key('reward-provenance-chip-blue')))
+          .dy,
+      greaterThan(
+        tester
+            .getTopLeft(find.byKey(const Key('reward-provenance-chip-product')))
+            .dy,
+      ),
+    );
+    expect(tester.takeException(), isNull);
+  });
+
   testWidgets('never leads a promoted receipt with a cross-currency total', (
     tester,
   ) async {

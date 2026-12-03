@@ -9,6 +9,118 @@ class AppLocalizationsJa extends AppLocalizations {
   AppLocalizationsJa([String locale = 'ja']) : super(locale);
 
   @override
+  String get blue_check_title => 'ブルーチェック';
+
+  @override
+  String get blue_check_phone_status => '携帯電話の認証';
+
+  @override
+  String get blue_check_phone_complete => '認証済み';
+
+  @override
+  String get blue_check_phone_incomplete => '未認証';
+
+  @override
+  String get blue_check_bonus_status => '購入ボーナス';
+
+  @override
+  String get blue_check_bonus_eligible => '対象';
+
+  @override
+  String get blue_check_bonus_ineligible => '対象外';
+
+  @override
+  String get blue_check_bonus_setup_needed => 'プロフィール設定が必要';
+
+  @override
+  String get blue_check_start_verification => '携帯電話を認証';
+
+  @override
+  String get blue_check_enter_profile => 'プロフィール情報を入力';
+
+  @override
+  String get blue_check_verified => '電話番号認証済み';
+
+  @override
+  String get blue_check_benefit_setup =>
+      '特典に必要な未入力のプロフィール情報を入力してください。認証バッジと特典の対象条件は別です。';
+
+  @override
+  String get blue_check_privacy => '電話番号は認証SMSの送信と不正利用の防止に使用します。';
+
+  @override
+  String get blue_check_region => '国 / 地域';
+
+  @override
+  String get blue_check_phone => '電話番号';
+
+  @override
+  String get blue_check_code => '認証コード（4～10桁）';
+
+  @override
+  String get blue_check_send => 'コードを送信';
+
+  @override
+  String get blue_check_confirm => '認証する';
+
+  @override
+  String get blue_check_resend => 'コードを再送信';
+
+  @override
+  String get blue_check_restart => 'やり直す / 番号を変更';
+
+  @override
+  String get blue_check_save => 'プロフィール情報を保存';
+
+  @override
+  String blue_check_expires(int seconds) {
+    return 'コードの有効期限まで$seconds秒';
+  }
+
+  @override
+  String blue_check_wait(int seconds) {
+    return '$seconds秒後にやり直し・再送信できます';
+  }
+
+  @override
+  String get blue_check_error_input => '入力内容を確認して、もう一度お試しください。';
+
+  @override
+  String get blue_check_error_region => '対応している国または地域を選択してください。';
+
+  @override
+  String get blue_check_error_network => 'ネットワークを確認できません。接続を確認して再試行してください。';
+
+  @override
+  String get blue_check_error_disabled => '現在、電話番号認証は利用できません。後でもう一度お試しください。';
+
+  @override
+  String get blue_check_error_conflict => '以前のリクエストと競合しました。待機時間後にやり直してください。';
+
+  @override
+  String get blue_check_error_pending => 'SMSリクエストを処理中です。再試行すると同じリクエストを確認します。';
+
+  @override
+  String get blue_check_error_expired => 'コードの有効期限が切れました。やり直して新しいコードを取得してください。';
+
+  @override
+  String get blue_check_error_code => 'コードが正しくありません。SMSを確認して再入力してください。';
+
+  @override
+  String get blue_check_error_limited => '試行回数が多すぎます。しばらくしてから再試行してください。';
+
+  @override
+  String get blue_check_error_phone_in_use =>
+      'この電話番号はすでに認証されています。別の電話番号で認証してください。';
+
+  @override
+  String get blue_check_change_number => '別の電話番号で認証する';
+
+  @override
+  String get blue_check_error_unavailable =>
+      '結果を確認できませんでした。同じリクエストを再試行するか、待機時間後にやり直してください。';
+
+  @override
   String get achieve => '達成';
 
   @override
@@ -2029,6 +2141,14 @@ class AppLocalizationsJa extends AppLocalizations {
 
   @override
   String get profile_photo_change => 'プロフィール写真を変更';
+
+  @override
+  String purchase_reward_blue_estimate(String amount) {
+    return 'ブルーチェック $amount の見込み';
+  }
+
+  @override
+  String get wallet_blue_purchase_bonus => 'ブルーチェック購入ボーナス';
 
   @override
   String get shortform_playback_consent_title => 'ショート動画の視聴分析（任意）';

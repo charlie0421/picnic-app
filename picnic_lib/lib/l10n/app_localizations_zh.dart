@@ -9,6 +9,115 @@ class AppLocalizationsZh extends AppLocalizations {
   AppLocalizationsZh([String locale = 'zh']) : super(locale);
 
   @override
+  String get blue_check_title => '蓝色认证';
+
+  @override
+  String get blue_check_phone_status => '手机验证';
+
+  @override
+  String get blue_check_phone_complete => '已验证';
+
+  @override
+  String get blue_check_phone_incomplete => '未验证';
+
+  @override
+  String get blue_check_bonus_status => '购买奖励';
+
+  @override
+  String get blue_check_bonus_eligible => '符合条件';
+
+  @override
+  String get blue_check_bonus_ineligible => '不符合条件';
+
+  @override
+  String get blue_check_bonus_setup_needed => '需完善个人资料';
+
+  @override
+  String get blue_check_start_verification => '验证手机';
+
+  @override
+  String get blue_check_enter_profile => '填写个人资料';
+
+  @override
+  String get blue_check_verified => '手机号已验证';
+
+  @override
+  String get blue_check_benefit_setup => '请补全领取权益所需的个人资料。认证标记与权益资格分别判定。';
+
+  @override
+  String get blue_check_privacy => '手机号用于发送验证短信和防止滥用。';
+
+  @override
+  String get blue_check_region => '国家 / 地区';
+
+  @override
+  String get blue_check_phone => '手机号';
+
+  @override
+  String get blue_check_code => '验证码（4–10位数字）';
+
+  @override
+  String get blue_check_send => '发送验证码';
+
+  @override
+  String get blue_check_confirm => '验证';
+
+  @override
+  String get blue_check_resend => '重新发送验证码';
+
+  @override
+  String get blue_check_restart => '重新开始 / 更换号码';
+
+  @override
+  String get blue_check_save => '保存个人资料';
+
+  @override
+  String blue_check_expires(int seconds) {
+    return '验证码将在$seconds秒后失效';
+  }
+
+  @override
+  String blue_check_wait(int seconds) {
+    return '$seconds秒后可重新开始或重发';
+  }
+
+  @override
+  String get blue_check_error_input => '请检查输入内容后重试。';
+
+  @override
+  String get blue_check_error_region => '请选择支持的国家或地区。';
+
+  @override
+  String get blue_check_error_network => '无法验证网络。请检查连接后重试。';
+
+  @override
+  String get blue_check_error_disabled => '暂时无法验证手机号。请稍后重试。';
+
+  @override
+  String get blue_check_error_conflict => '此请求与之前的请求冲突。请等待后重新开始。';
+
+  @override
+  String get blue_check_error_pending => '正在处理短信请求。重试可查询同一个请求。';
+
+  @override
+  String get blue_check_error_expired => '验证码已过期。请重新开始以获取新验证码。';
+
+  @override
+  String get blue_check_error_code => '验证码不正确。请检查短信后重试。';
+
+  @override
+  String get blue_check_error_limited => '尝试次数过多。请稍后重试。';
+
+  @override
+  String get blue_check_error_phone_in_use => '此号码已通过验证。请使用其他手机号码验证。';
+
+  @override
+  String get blue_check_change_number => '使用其他号码验证';
+
+  @override
+  String get blue_check_error_unavailable => '无法确认结果。请重试同一请求，或等待后重新开始。';
+
+  @override
   String get achieve => 'Achieved';
 
   @override
@@ -2002,6 +2111,14 @@ class AppLocalizationsZh extends AppLocalizations {
   String get profile_photo_change => '更换头像';
 
   @override
+  String purchase_reward_blue_estimate(String amount) {
+    return '蓝色认证预计 $amount';
+  }
+
+  @override
+  String get wallet_blue_purchase_bonus => '蓝色认证购买奖励';
+
+  @override
   String get shortform_playback_consent_title => '短视频观看分析（可选）';
 
   @override
@@ -2016,6 +2133,115 @@ class AppLocalizationsZh extends AppLocalizations {
 /// The translations for Chinese, as used in China (`zh_CN`).
 class AppLocalizationsZhCn extends AppLocalizationsZh {
   AppLocalizationsZhCn() : super('zh_CN');
+
+  @override
+  String get blue_check_title => '蓝色认证';
+
+  @override
+  String get blue_check_phone_status => '手机验证';
+
+  @override
+  String get blue_check_phone_complete => '已验证';
+
+  @override
+  String get blue_check_phone_incomplete => '未验证';
+
+  @override
+  String get blue_check_bonus_status => '购买奖励';
+
+  @override
+  String get blue_check_bonus_eligible => '符合条件';
+
+  @override
+  String get blue_check_bonus_ineligible => '不符合条件';
+
+  @override
+  String get blue_check_bonus_setup_needed => '需完善个人资料';
+
+  @override
+  String get blue_check_start_verification => '验证手机';
+
+  @override
+  String get blue_check_enter_profile => '填写个人资料';
+
+  @override
+  String get blue_check_verified => '手机号已验证';
+
+  @override
+  String get blue_check_benefit_setup => '请补全领取权益所需的个人资料。认证标记与权益资格分别判定。';
+
+  @override
+  String get blue_check_privacy => '手机号用于发送验证短信和防止滥用。';
+
+  @override
+  String get blue_check_region => '国家 / 地区';
+
+  @override
+  String get blue_check_phone => '手机号';
+
+  @override
+  String get blue_check_code => '验证码（4–10位数字）';
+
+  @override
+  String get blue_check_send => '发送验证码';
+
+  @override
+  String get blue_check_confirm => '验证';
+
+  @override
+  String get blue_check_resend => '重新发送验证码';
+
+  @override
+  String get blue_check_restart => '重新开始 / 更换号码';
+
+  @override
+  String get blue_check_save => '保存个人资料';
+
+  @override
+  String blue_check_expires(int seconds) {
+    return '验证码将在$seconds秒后失效';
+  }
+
+  @override
+  String blue_check_wait(int seconds) {
+    return '$seconds秒后可重新开始或重发';
+  }
+
+  @override
+  String get blue_check_error_input => '请检查输入内容后重试。';
+
+  @override
+  String get blue_check_error_region => '请选择支持的国家或地区。';
+
+  @override
+  String get blue_check_error_network => '无法验证网络。请检查连接后重试。';
+
+  @override
+  String get blue_check_error_disabled => '暂时无法验证手机号。请稍后重试。';
+
+  @override
+  String get blue_check_error_conflict => '此请求与之前的请求冲突。请等待后重新开始。';
+
+  @override
+  String get blue_check_error_pending => '正在处理短信请求。重试可查询同一个请求。';
+
+  @override
+  String get blue_check_error_expired => '验证码已过期。请重新开始以获取新验证码。';
+
+  @override
+  String get blue_check_error_code => '验证码不正确。请检查短信后重试。';
+
+  @override
+  String get blue_check_error_limited => '尝试次数过多。请稍后重试。';
+
+  @override
+  String get blue_check_error_phone_in_use => '此号码已通过验证。请使用其他手机号码验证。';
+
+  @override
+  String get blue_check_change_number => '使用其他号码验证';
+
+  @override
+  String get blue_check_error_unavailable => '无法确认结果。请重试同一请求，或等待后重新开始。';
 
   @override
   String get achieve => '成就';
@@ -4011,6 +4237,14 @@ class AppLocalizationsZhCn extends AppLocalizationsZh {
   String get profile_photo_change => '更换头像';
 
   @override
+  String purchase_reward_blue_estimate(String amount) {
+    return '蓝色认证预计 $amount';
+  }
+
+  @override
+  String get wallet_blue_purchase_bonus => '蓝色认证购买奖励';
+
+  @override
   String get shortform_playback_consent_title => '短视频观看分析（可选）';
 
   @override
@@ -4025,6 +4259,115 @@ class AppLocalizationsZhCn extends AppLocalizationsZh {
 /// The translations for Chinese, as used in Taiwan (`zh_TW`).
 class AppLocalizationsZhTw extends AppLocalizationsZh {
   AppLocalizationsZhTw() : super('zh_TW');
+
+  @override
+  String get blue_check_title => '藍色認證';
+
+  @override
+  String get blue_check_phone_status => '手機驗證';
+
+  @override
+  String get blue_check_phone_complete => '已驗證';
+
+  @override
+  String get blue_check_phone_incomplete => '未驗證';
+
+  @override
+  String get blue_check_bonus_status => '購買獎勵';
+
+  @override
+  String get blue_check_bonus_eligible => '符合資格';
+
+  @override
+  String get blue_check_bonus_ineligible => '不符合資格';
+
+  @override
+  String get blue_check_bonus_setup_needed => '需補齊個人資料';
+
+  @override
+  String get blue_check_start_verification => '驗證手機';
+
+  @override
+  String get blue_check_enter_profile => '填寫個人資料';
+
+  @override
+  String get blue_check_verified => '手機號碼已驗證';
+
+  @override
+  String get blue_check_benefit_setup => '請補齊領取權益所需的個人資料。認證標記與權益資格分別判定。';
+
+  @override
+  String get blue_check_privacy => '手機號碼用於傳送驗證簡訊及防止濫用。';
+
+  @override
+  String get blue_check_region => '國家 / 地區';
+
+  @override
+  String get blue_check_phone => '手機號碼';
+
+  @override
+  String get blue_check_code => '驗證碼（4–10位數字）';
+
+  @override
+  String get blue_check_send => '傳送驗證碼';
+
+  @override
+  String get blue_check_confirm => '驗證';
+
+  @override
+  String get blue_check_resend => '重新傳送驗證碼';
+
+  @override
+  String get blue_check_restart => '重新開始 / 更換號碼';
+
+  @override
+  String get blue_check_save => '儲存個人資料';
+
+  @override
+  String blue_check_expires(int seconds) {
+    return '驗證碼將於$seconds秒後失效';
+  }
+
+  @override
+  String blue_check_wait(int seconds) {
+    return '$seconds秒後可重新開始或重送';
+  }
+
+  @override
+  String get blue_check_error_input => '請檢查輸入內容後重試。';
+
+  @override
+  String get blue_check_error_region => '請選擇支援的國家或地區。';
+
+  @override
+  String get blue_check_error_network => '無法驗證網路。請檢查連線後重試。';
+
+  @override
+  String get blue_check_error_disabled => '暫時無法驗證手機號碼。請稍後重試。';
+
+  @override
+  String get blue_check_error_conflict => '此請求與先前的請求衝突。請等待後重新開始。';
+
+  @override
+  String get blue_check_error_pending => '正在處理簡訊請求。重試可查詢同一個請求。';
+
+  @override
+  String get blue_check_error_expired => '驗證碼已過期。請重新開始以取得新驗證碼。';
+
+  @override
+  String get blue_check_error_code => '驗證碼不正確。請檢查簡訊後重試。';
+
+  @override
+  String get blue_check_error_limited => '嘗試次數過多。請稍後重試。';
+
+  @override
+  String get blue_check_error_phone_in_use => '此號碼已通過驗證。請使用其他手機號碼驗證。';
+
+  @override
+  String get blue_check_change_number => '使用其他號碼驗證';
+
+  @override
+  String get blue_check_error_unavailable => '無法確認結果。請重試同一請求，或等待後重新開始。';
 
   @override
   String get achieve => '成就';
@@ -6019,6 +6362,14 @@ class AppLocalizationsZhTw extends AppLocalizationsZh {
 
   @override
   String get profile_photo_change => '更換頭像';
+
+  @override
+  String purchase_reward_blue_estimate(String amount) {
+    return '藍色認證預計 $amount';
+  }
+
+  @override
+  String get wallet_blue_purchase_bonus => '藍色認證購買獎勵';
 
   @override
   String get shortform_playback_consent_title => '短影音觀看分析（選填）';

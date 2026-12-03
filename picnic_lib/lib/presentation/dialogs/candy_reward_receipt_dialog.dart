@@ -186,52 +186,7 @@ class CandyRewardReceiptRow extends StatelessWidget {
                   ],
                   if (item.parts.isNotEmpty) ...[
                     const SizedBox(height: 6),
-                    FittedBox(
-                      fit: BoxFit.scaleDown,
-                      alignment: AlignmentDirectional.centerEnd,
-                      child: Row(
-                        children: [
-                          for (
-                            var index = 0;
-                            index < item.parts.length;
-                            index++
-                          ) ...[
-                            if (index > 0)
-                              Padding(
-                                padding: const EdgeInsets.symmetric(
-                                  horizontal: 6,
-                                ),
-                                child: Text(
-                                  '+',
-                                  style: getTextStyle(
-                                    AppTypo.body14B,
-                                    AppColors.grey500,
-                                  ),
-                                ),
-                              ),
-                            _ReceiptProvenanceChip(
-                              key: Key(
-                                item.parts[index].kind ==
-                                        CandyRewardPartKind.productBonus
-                                    ? 'reward-provenance-chip-product'
-                                    : 'reward-provenance-chip-event',
-                              ),
-                              label: _partShortLabel(
-                                l10n,
-                                item.parts[index].kind,
-                              ),
-                              amount: _formatAmount(
-                                context,
-                                item.parts[index].amount,
-                              ),
-                              emphasized:
-                                  item.parts[index].kind ==
-                                  CandyRewardPartKind.eventBonus,
-                            ),
-                          ],
-                        ],
-                      ),
-                    ),
+                    _partChips(context, l10n),
                   ],
                   const SizedBox(height: 6),
                   Text(
@@ -257,6 +212,45 @@ class CandyRewardReceiptRow extends StatelessWidget {
             ),
           ],
         ),
+      ),
+    );
+  }
+
+  Widget _partChips(BuildContext context, AppLocalizations l10n) {
+    final chips = [
+      for (final part in item.parts)
+        _ReceiptProvenanceChip(
+          key: Key(switch (part.kind) {
+            CandyRewardPartKind.productBonus =>
+              'reward-provenance-chip-product',
+            CandyRewardPartKind.eventBonus => 'reward-provenance-chip-event',
+            CandyRewardPartKind.blueBonus => 'reward-provenance-chip-blue',
+          }),
+          label: _partShortLabel(l10n, part.kind),
+          amount: _formatAmount(context, part.amount),
+          emphasized: part.kind == CandyRewardPartKind.eventBonus,
+        ),
+    ];
+    if (item.parts.any((part) => part.kind == CandyRewardPartKind.blueBonus)) {
+      return Wrap(spacing: 6, runSpacing: 6, children: chips);
+    }
+    return FittedBox(
+      fit: BoxFit.scaleDown,
+      alignment: AlignmentDirectional.centerEnd,
+      child: Row(
+        children: [
+          for (var index = 0; index < chips.length; index++) ...[
+            if (index > 0)
+              Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 6),
+                child: Text(
+                  '+',
+                  style: getTextStyle(AppTypo.body14B, AppColors.grey500),
+                ),
+              ),
+            chips[index],
+          ],
+        ],
       ),
     );
   }
@@ -309,12 +303,14 @@ String _partLabel(AppLocalizations l10n, CandyRewardPartKind kind) =>
     switch (kind) {
       CandyRewardPartKind.productBonus => l10n.purchase_reward_product_bonus,
       CandyRewardPartKind.eventBonus => l10n.purchase_reward_event_bonus,
+      CandyRewardPartKind.blueBonus => l10n.wallet_blue_purchase_bonus,
     };
 
 String _partShortLabel(AppLocalizations l10n, CandyRewardPartKind kind) =>
     switch (kind) {
       CandyRewardPartKind.productBonus => l10n.purchase_reward_base_short,
       CandyRewardPartKind.eventBonus => l10n.purchase_reward_event_short,
+      CandyRewardPartKind.blueBonus => l10n.wallet_blue_purchase_bonus,
     };
 
 String _currencyAsset(WalletCurrency currency) => switch (currency) {

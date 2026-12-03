@@ -49,7 +49,7 @@ class PurchaseRewardPreviewView extends StatelessWidget {
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context);
     final locale = Localizations.localeOf(context);
-    final bonusTotal = preview.productBonus + preview.eventBonus;
+    final bonusTotal = preview.bonusTotal;
     String amount(BigInt value) => formatCandyRewardAmount(value, locale);
     String plus(BigInt value) =>
         l10n.purchase_reward_plus_amount(amount(value));
@@ -65,6 +65,8 @@ class PurchaseRewardPreviewView extends StatelessWidget {
           '${l10n.purchase_reward_product_bonus} ${plus(preview.productBonus)}',
         if (preview.hasEventBonus)
           '${l10n.purchase_reward_event_bonus} ${plus(preview.eventBonus)}',
+        if (preview.hasBlueBonus)
+          l10n.purchase_reward_blue_estimate(plus(preview.blueBonus)),
       ].join(', '),
       excludeSemantics: true,
       child: Column(
@@ -153,6 +155,15 @@ class PurchaseRewardPreviewView extends StatelessWidget {
               ],
             ),
           ),
+          if (preview.hasBlueBonus)
+            Padding(
+              padding: const EdgeInsets.only(top: 4),
+              child: Text(
+                l10n.purchase_reward_blue_estimate(plus(preview.blueBonus)),
+                key: const Key('purchase-blue-bonus'),
+                style: getTextStyle(AppTypo.caption12B, AppColors.point900),
+              ),
+            ),
         ],
       ),
     );

@@ -134,6 +134,36 @@ class RetryHttpClient extends http.BaseClient {
 
   @override
   Future<http.StreamedResponse> send(http.BaseRequest request) async {
+    // Blue payloads and upstream exceptions can contain a number or OTP.
+    // One attempt only: the page owns retries and their stable request UUID.
+    final path = request.url.path;
+    if (path.startsWith('/functions/v1/blue-phone-verification/') ||
+        path == '/rest/v1/rpc/get_blue_check_status' ||
+        path == '/rest/v1/rpc/update_blue_reward_profile') {
+      try {
+        final response = await _inner.send(request).timeout(timeout);
+        return http.StreamedResponse(
+          response.stream
+              .handleError((Object _) {
+                throw http.ClientException('Blue request unavailable');
+              })
+              .timeout(
+                bodyInactivityTimeout,
+                onTimeout: (sink) {
+                  sink.addError(
+                    http.ClientException('Blue request unavailable'),
+                  );
+                  sink.close();
+                },
+              ),
+          response.statusCode,
+          headers: response.headers,
+          request: request,
+        );
+      } catch (_) {
+        throw http.ClientException('Blue request unavailable');
+      }
+    }
     Exception? lastException;
     // 비멱등 요청(예: POST/PUT/PATCH/DELETE)은 재시도하지 않음
     final int attemptsAllowed = _isIdempotent(request.method) ? maxAttempts : 1;

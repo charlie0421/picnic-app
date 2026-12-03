@@ -69,6 +69,7 @@ class PurchaseSettlementStep {
     required void Function(String productId) resetProductPurchaseState,
     required VoidCallback hideLoading,
     required PurchaseReceiptDialogs receiptDialogs,
+    Future<void> Function(Future<void> Function())? presentReceipt,
   }) async {
     final productId = purchaseDetails.productID;
 
@@ -111,12 +112,21 @@ class PurchaseSettlementStep {
       resetProductPurchaseState(productId);
       hideLoading();
 
-      await _presentation.present(
-        result: result,
-        attempt: attempt,
-        isLate: isLatePurchase,
-        dialogs: receiptDialogs,
-      );
+      Future<void> showReceipt() async {
+        if (!isMounted()) return;
+        await _presentation.present(
+          result: result,
+          attempt: attempt,
+          isLate: isLatePurchase,
+          dialogs: receiptDialogs,
+        );
+      }
+
+      if (presentReceipt == null) {
+        await showReceipt();
+      } else {
+        await presentReceipt(showReceipt);
+      }
     }
     attempts.finish(purchaseDetails, attempt.attemptId);
     // finish가 어템프트를 제거해도 위젯이 스스로 다시 그리지는 않는다.

@@ -119,6 +119,216 @@ abstract class AppLocalizations {
     Locale('zh', 'TW'),
   ];
 
+  /// No description provided for @blue_check_title.
+  ///
+  /// In en, this message translates to:
+  /// **'Blue Check'**
+  String get blue_check_title;
+
+  /// No description provided for @blue_check_phone_status.
+  ///
+  /// In en, this message translates to:
+  /// **'Phone verification'**
+  String get blue_check_phone_status;
+
+  /// No description provided for @blue_check_phone_complete.
+  ///
+  /// In en, this message translates to:
+  /// **'Verified'**
+  String get blue_check_phone_complete;
+
+  /// No description provided for @blue_check_phone_incomplete.
+  ///
+  /// In en, this message translates to:
+  /// **'Not verified'**
+  String get blue_check_phone_incomplete;
+
+  /// No description provided for @blue_check_bonus_status.
+  ///
+  /// In en, this message translates to:
+  /// **'Purchase bonus'**
+  String get blue_check_bonus_status;
+
+  /// No description provided for @blue_check_bonus_eligible.
+  ///
+  /// In en, this message translates to:
+  /// **'Eligible'**
+  String get blue_check_bonus_eligible;
+
+  /// No description provided for @blue_check_bonus_ineligible.
+  ///
+  /// In en, this message translates to:
+  /// **'Not eligible'**
+  String get blue_check_bonus_ineligible;
+
+  /// No description provided for @blue_check_bonus_setup_needed.
+  ///
+  /// In en, this message translates to:
+  /// **'Profile setup needed'**
+  String get blue_check_bonus_setup_needed;
+
+  /// No description provided for @blue_check_start_verification.
+  ///
+  /// In en, this message translates to:
+  /// **'Verify phone'**
+  String get blue_check_start_verification;
+
+  /// No description provided for @blue_check_enter_profile.
+  ///
+  /// In en, this message translates to:
+  /// **'Enter profile details'**
+  String get blue_check_enter_profile;
+
+  /// No description provided for @blue_check_verified.
+  ///
+  /// In en, this message translates to:
+  /// **'Phone verified'**
+  String get blue_check_verified;
+
+  /// No description provided for @blue_check_benefit_setup.
+  ///
+  /// In en, this message translates to:
+  /// **'Complete the missing profile information for benefits. Your verified badge is separate from benefit eligibility.'**
+  String get blue_check_benefit_setup;
+
+  /// No description provided for @blue_check_privacy.
+  ///
+  /// In en, this message translates to:
+  /// **'We use your phone number to send a verification SMS and prevent abuse.'**
+  String get blue_check_privacy;
+
+  /// No description provided for @blue_check_region.
+  ///
+  /// In en, this message translates to:
+  /// **'Country / region'**
+  String get blue_check_region;
+
+  /// No description provided for @blue_check_phone.
+  ///
+  /// In en, this message translates to:
+  /// **'Phone number'**
+  String get blue_check_phone;
+
+  /// No description provided for @blue_check_code.
+  ///
+  /// In en, this message translates to:
+  /// **'Verification code (4–10 digits)'**
+  String get blue_check_code;
+
+  /// No description provided for @blue_check_send.
+  ///
+  /// In en, this message translates to:
+  /// **'Send code'**
+  String get blue_check_send;
+
+  /// No description provided for @blue_check_confirm.
+  ///
+  /// In en, this message translates to:
+  /// **'Verify code'**
+  String get blue_check_confirm;
+
+  /// No description provided for @blue_check_resend.
+  ///
+  /// In en, this message translates to:
+  /// **'Resend code'**
+  String get blue_check_resend;
+
+  /// No description provided for @blue_check_restart.
+  ///
+  /// In en, this message translates to:
+  /// **'Start again / change number'**
+  String get blue_check_restart;
+
+  /// No description provided for @blue_check_save.
+  ///
+  /// In en, this message translates to:
+  /// **'Save profile information'**
+  String get blue_check_save;
+
+  /// Blue Check countdown in seconds.
+  ///
+  /// In en, this message translates to:
+  /// **'Code expires in {seconds}s'**
+  String blue_check_expires(int seconds);
+
+  /// Blue Check countdown in seconds.
+  ///
+  /// In en, this message translates to:
+  /// **'You can restart or resend in {seconds}s'**
+  String blue_check_wait(int seconds);
+
+  /// No description provided for @blue_check_error_input.
+  ///
+  /// In en, this message translates to:
+  /// **'Check your entries and try again.'**
+  String get blue_check_error_input;
+
+  /// No description provided for @blue_check_error_region.
+  ///
+  /// In en, this message translates to:
+  /// **'Select a supported country or region.'**
+  String get blue_check_error_region;
+
+  /// No description provided for @blue_check_error_network.
+  ///
+  /// In en, this message translates to:
+  /// **'Your network could not be verified. Check your connection and try again.'**
+  String get blue_check_error_network;
+
+  /// No description provided for @blue_check_error_disabled.
+  ///
+  /// In en, this message translates to:
+  /// **'Phone verification is currently unavailable. Try again later.'**
+  String get blue_check_error_disabled;
+
+  /// No description provided for @blue_check_error_conflict.
+  ///
+  /// In en, this message translates to:
+  /// **'This request conflicts with an earlier request. Restart after the waiting period.'**
+  String get blue_check_error_conflict;
+
+  /// No description provided for @blue_check_error_pending.
+  ///
+  /// In en, this message translates to:
+  /// **'Your SMS request is processing. Try again to check the same request.'**
+  String get blue_check_error_pending;
+
+  /// No description provided for @blue_check_error_expired.
+  ///
+  /// In en, this message translates to:
+  /// **'This code has expired. Restart to request a new code.'**
+  String get blue_check_error_expired;
+
+  /// No description provided for @blue_check_error_code.
+  ///
+  /// In en, this message translates to:
+  /// **'That code is incorrect. Check the SMS and try again.'**
+  String get blue_check_error_code;
+
+  /// No description provided for @blue_check_error_limited.
+  ///
+  /// In en, this message translates to:
+  /// **'Too many attempts. Wait before trying again.'**
+  String get blue_check_error_limited;
+
+  /// No description provided for @blue_check_error_phone_in_use.
+  ///
+  /// In en, this message translates to:
+  /// **'This number is already verified. Please use a different phone number.'**
+  String get blue_check_error_phone_in_use;
+
+  /// No description provided for @blue_check_change_number.
+  ///
+  /// In en, this message translates to:
+  /// **'Verify with another number'**
+  String get blue_check_change_number;
+
+  /// No description provided for @blue_check_error_unavailable.
+  ///
+  /// In en, this message translates to:
+  /// **'We could not confirm the result. Retry the same request, or restart after the waiting period.'**
+  String get blue_check_error_unavailable;
+
   /// Auto-generated metadata for key 'achieve'.
   ///
   /// In en, this message translates to:
@@ -3878,6 +4088,18 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Change profile photo'**
   String get profile_photo_change;
+
+  /// The estimated additional reward from Blue Check. The amount includes its plus sign.
+  ///
+  /// In en, this message translates to:
+  /// **'Blue Check {amount} estimated'**
+  String purchase_reward_blue_estimate(String amount);
+
+  /// No description provided for @wallet_blue_purchase_bonus.
+  ///
+  /// In en, this message translates to:
+  /// **'Blue Check purchase bonus'**
+  String get wallet_blue_purchase_bonus;
 
   /// No description provided for @shortform_playback_consent_title.
   ///

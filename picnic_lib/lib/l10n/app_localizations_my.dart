@@ -9,6 +9,129 @@ class AppLocalizationsMy extends AppLocalizations {
   AppLocalizationsMy([String locale = 'my']) : super(locale);
 
   @override
+  String get blue_check_title => 'Blue Check';
+
+  @override
+  String get blue_check_phone_status => 'ဖုန်းနံပါတ် အတည်ပြုခြင်း';
+
+  @override
+  String get blue_check_phone_complete => 'အတည်ပြုပြီး';
+
+  @override
+  String get blue_check_phone_incomplete => 'အတည်မပြုရသေး';
+
+  @override
+  String get blue_check_bonus_status => 'ဝယ်ယူမှု ဘောနပ်စ်';
+
+  @override
+  String get blue_check_bonus_eligible => 'အကျုံးဝင်သည်';
+
+  @override
+  String get blue_check_bonus_ineligible => 'အကျုံးမဝင်ပါ';
+
+  @override
+  String get blue_check_bonus_setup_needed =>
+      'ပရိုဖိုင် အချက်အလက် ဖြည့်ရန် လိုအပ်သည်';
+
+  @override
+  String get blue_check_start_verification => 'ဖုန်းနံပါတ် အတည်ပြုရန်';
+
+  @override
+  String get blue_check_enter_profile => 'ပရိုဖိုင် အချက်အလက် ဖြည့်ရန်';
+
+  @override
+  String get blue_check_verified => 'ဖုန်းနံပါတ် အတည်ပြုပြီး';
+
+  @override
+  String get blue_check_benefit_setup =>
+      'အကျိုးခံစားခွင့်အတွက် မပြည့်စုံသော ပရိုဖိုင်အချက်အလက်များကို ဖြည့်ပါ။ အတည်ပြုအမှတ်အသားနှင့် အကျိုးခံစားခွင့် အရည်အချင်းကို သီးခြားစစ်ဆေးပါသည်။';
+
+  @override
+  String get blue_check_privacy =>
+      'အတည်ပြု SMS ပို့ရန်နှင့် အလွဲသုံးစားမှု ကာကွယ်ရန် ဖုန်းနံပါတ်ကို အသုံးပြုပါသည်။';
+
+  @override
+  String get blue_check_region => 'နိုင်ငံ / ဒေသ';
+
+  @override
+  String get blue_check_phone => 'ဖုန်းနံပါတ်';
+
+  @override
+  String get blue_check_code => 'အတည်ပြုကုဒ် (ဂဏန်း ၄–၁၀ လုံး)';
+
+  @override
+  String get blue_check_send => 'ကုဒ်ပို့မည်';
+
+  @override
+  String get blue_check_confirm => 'ကုဒ်အတည်ပြုမည်';
+
+  @override
+  String get blue_check_resend => 'ကုဒ်ပြန်ပို့မည်';
+
+  @override
+  String get blue_check_restart => 'ပြန်စမည် / နံပါတ်ပြောင်းမည်';
+
+  @override
+  String get blue_check_save => 'ပရိုဖိုင်အချက်အလက် သိမ်းမည်';
+
+  @override
+  String blue_check_expires(int seconds) {
+    return 'ကုဒ်သည် $seconds စက္ကန့်တွင် သက်တမ်းကုန်မည်';
+  }
+
+  @override
+  String blue_check_wait(int seconds) {
+    return '$seconds စက္ကန့်အကြာတွင် ပြန်စနိုင် သို့မဟုတ် ပြန်ပို့နိုင်မည်';
+  }
+
+  @override
+  String get blue_check_error_input =>
+      'ထည့်ထားသည့် အချက်အလက်ကို စစ်ပြီး ပြန်ကြိုးစားပါ။';
+
+  @override
+  String get blue_check_error_region =>
+      'ပံ့ပိုးထားသော နိုင်ငံ သို့မဟုတ် ဒေသကို ရွေးပါ။';
+
+  @override
+  String get blue_check_error_network =>
+      'ကွန်ရက်ကို အတည်မပြုနိုင်ပါ။ ချိတ်ဆက်မှုကို စစ်ပြီး ပြန်ကြိုးစားပါ။';
+
+  @override
+  String get blue_check_error_disabled =>
+      'ယခု ဖုန်းအတည်ပြုခြင်းကို မသုံးနိုင်ပါ။ နောက်မှ ပြန်ကြိုးစားပါ။';
+
+  @override
+  String get blue_check_error_conflict =>
+      'ယခင်တောင်းဆိုမှုနှင့် ပဋိပက္ခဖြစ်နေသည်။ စောင့်ဆိုင်းချိန်ပြီးမှ ပြန်စပါ။';
+
+  @override
+  String get blue_check_error_pending =>
+      'SMS တောင်းဆိုမှုကို ဆောင်ရွက်နေသည်။ တူညီသောတောင်းဆိုမှုကို စစ်ရန် ပြန်ကြိုးစားပါ။';
+
+  @override
+  String get blue_check_error_expired =>
+      'ကုဒ်သက်တမ်းကုန်ပြီ။ ကုဒ်အသစ်ရရန် ပြန်စပါ။';
+
+  @override
+  String get blue_check_error_code =>
+      'ကုဒ်မမှန်ပါ။ SMS ကို စစ်ပြီး ပြန်ကြိုးစားပါ။';
+
+  @override
+  String get blue_check_error_limited =>
+      'ကြိုးစားမှုများလွန်းသည်။ ပြန်မကြိုးစားမီ စောင့်ပါ။';
+
+  @override
+  String get blue_check_error_phone_in_use =>
+      'ဤနံပါတ်ကို အတည်ပြုပြီးပါပြီ။ အခြားဖုန်းနံပါတ်ဖြင့် အတည်ပြုပါ။';
+
+  @override
+  String get blue_check_change_number => 'အခြားနံပါတ်ဖြင့် အတည်ပြုရန်';
+
+  @override
+  String get blue_check_error_unavailable =>
+      'ရလဒ်ကို အတည်မပြုနိုင်ပါ။ တူညီသောတောင်းဆိုမှုကို ပြန်ကြိုးစားပါ သို့မဟုတ် စောင့်ဆိုင်းချိန်ပြီးမှ ပြန်စပါ။';
+
+  @override
   String get achieve => 'အောင်မြင်ချက်';
 
   @override
@@ -2125,6 +2248,14 @@ class AppLocalizationsMy extends AppLocalizations {
 
   @override
   String get profile_photo_change => 'ပရိုဖိုင်ဓာတ်ပုံ ပြောင်းရန်';
+
+  @override
+  String purchase_reward_blue_estimate(String amount) {
+    return 'ခန့်မှန်း Blue Check $amount';
+  }
+
+  @override
+  String get wallet_blue_purchase_bonus => 'Blue Check ဝယ်ယူမှု ဘောနပ်စ်';
 
   @override
   String get shortform_playback_consent_title =>

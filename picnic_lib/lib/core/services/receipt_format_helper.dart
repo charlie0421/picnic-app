@@ -189,7 +189,10 @@ class ReceiptFormatHelper {
   ///
   /// 이 값은 인박스에 영속 저장되지 않는 순수 요청 파라미터이며, 서버의 멱등
   /// identity hash 에도 들어가지 않는다.
-  static const List<String> parserCapabilities = <String>['purchase_revenue_v1'];
+  static const List<String> parserCapabilities = <String>[
+    'purchase_revenue_v1',
+    'purchase_blue_credit_v1',
+  ];
 
   /// Build the iOS verification request body.
   @visibleForTesting

@@ -97,7 +97,10 @@ void main() {
       expect(body['client_observed_currency'], 'KRW');
       // 재전송 본문이 foreground 본문과 달라지면 서버는 구버전 클라이언트로
       // 읽고 7키로 낮춰 답한다 — 큐 경로만 조용히 매출을 잃는다.
-      expect(body['parser_capabilities'], <String>['purchase_revenue_v1']);
+      expect(body['parser_capabilities'], <String>[
+        'purchase_revenue_v1',
+        'purchase_blue_credit_v1',
+      ]);
     });
 
     test('ISO 4217 이 아닌 값은 저장하지 않는다', () async {

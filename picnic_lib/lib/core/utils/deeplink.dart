@@ -82,6 +82,28 @@ bool _isHttpsLink(String value) {
   return uri != null && uri.scheme == 'https' && uri.host.isNotEmpty;
 }
 
+/// The web origin that redirects `/vote/detail/{id}` to its vote page.
+final _voteDetailWeb = Uri.parse('https://www.picnic.fan');
+
+/// The destination of a shared vote: the `\$desktop_url` of its Branch link.
+///
+/// The app reads only the path `/vote/detail/{id}`, and a desktop browser
+/// opens the whole URL. The Branch host drops a path that is not a short link
+/// and sends the browser to the vote list, so this uses the web host if that
+/// host redirects the path. Other apps keep the Branch host: their web answers
+/// 404 for it. Do not change the path to `/vote/{id}`; the app cannot open it.
+String voteShareUrl(int voteId) {
+  final web = Uri.tryParse(Environment.webDomain);
+  // Uri.origin throws for an address without an http(s) scheme or a host.
+  final hasRedirect =
+      web != null &&
+      web.scheme == _voteDetailWeb.scheme &&
+      web.host == _voteDetailWeb.host &&
+      web.port == _voteDetailWeb.port;
+  final base = hasRedirect ? _voteDetailWeb.origin : Environment.appLinkPrefix;
+  return '$base/vote/detail/$voteId';
+}
+
 /// The link for a share: a Branch link, or null when Branch fails or does
 /// not answer in [timeout]. With null, `ShareUtils.shareToSocial` uses the
 /// configured download link, so the share continues.
