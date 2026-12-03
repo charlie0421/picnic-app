@@ -96,6 +96,42 @@ void main() {
     },
   );
 
+  test('suspend time counts toward the 24-hour limit', () async {
+    final start = DateTime.utc(2026, 12, 1);
+    var wall = start;
+    final consent = ShortformPlaybackConsent(
+      elapsed: () => Duration.zero,
+      wallNow: () => wall,
+    );
+    await consent.setAllowed('owner', true);
+    wall = start.add(const Duration(hours: 23, minutes: 55));
+    expect(consent.remaining('owner'), const Duration(minutes: 5));
+    wall = start.add(const Duration(hours: 24));
+    expect(consent.isAllowed('owner'), false);
+    wall = start;
+    expect(consent.isAllowed('owner'), false);
+  });
+
+  test(
+    'a backward wall-clock change ends the grant until a new opt-in',
+    () async {
+      var wall = DateTime.utc(2026, 12, 1);
+      final consent = ShortformPlaybackConsent(
+        elapsed: () => Duration.zero,
+        wallNow: () => wall,
+      );
+      await consent.setAllowed('owner', true);
+      wall = wall.add(const Duration(hours: 4));
+      expect(consent.isAllowed('owner'), true);
+      wall = wall.subtract(const Duration(hours: 1));
+      expect(consent.isAllowed('owner'), false);
+      wall = wall.add(const Duration(hours: 1));
+      expect(consent.isAllowed('owner'), false);
+      await consent.setAllowed('owner', true);
+      expect(consent.isAllowed('owner'), true);
+    },
+  );
+
   test('native false write result cannot resurrect a disk grant', () async {
     final original = SharedPreferencesStorePlatform.instance;
     addTearDown(() => SharedPreferencesStorePlatform.instance = original);

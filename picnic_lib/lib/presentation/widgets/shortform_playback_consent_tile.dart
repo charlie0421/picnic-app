@@ -18,7 +18,8 @@ class ShortformPlaybackConsentTile extends StatefulWidget {
   State<ShortformPlaybackConsentTile> createState() => _ConsentTileState();
 }
 
-class _ConsentTileState extends State<ShortformPlaybackConsentTile> {
+class _ConsentTileState extends State<ShortformPlaybackConsentTile>
+    with WidgetsBindingObserver {
   bool _ready = false;
   bool _saving = false;
   bool _allowed = false;
@@ -31,7 +32,13 @@ class _ConsentTileState extends State<ShortformPlaybackConsentTile> {
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
     _load();
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed) unawaited(_load());
   }
 
   @override
@@ -85,6 +92,7 @@ class _ConsentTileState extends State<ShortformPlaybackConsentTile> {
 
   @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
     _expiryTimer?.cancel();
     super.dispose();
   }

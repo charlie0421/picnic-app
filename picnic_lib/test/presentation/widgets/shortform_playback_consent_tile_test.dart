@@ -124,6 +124,39 @@ void main() {
     await tester.pumpWidget(const SizedBox.shrink());
   });
 
+  testWidgets('resuming after device sleep refreshes the displayed grant', (
+    tester,
+  ) async {
+    SharedPreferences.setMockInitialValues({});
+    var wall = DateTime.utc(2026, 12, 1);
+    final consent = ShortformPlaybackConsent(
+      elapsed: () => Duration.zero,
+      wallNow: () => wall,
+    );
+    await consent.setAllowed('owner', true);
+    await tester.pumpWidget(
+      MaterialApp(
+        localizationsDelegates: AppLocalizations.localizationsDelegates,
+        supportedLocales: AppLocalizations.supportedLocales,
+        home: Scaffold(
+          body: ShortformPlaybackConsentTile(
+            ownerUserId: 'owner',
+            consent: consent,
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    final toggle = find.byType(SwitchListTile);
+    expect(tester.widget<SwitchListTile>(toggle).value, true);
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.paused);
+    wall = wall.add(const Duration(hours: 24));
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+    await tester.pumpAndSettle();
+    expect(tester.widget<SwitchListTile>(toggle).value, false);
+    await tester.pumpWidget(const SizedBox.shrink());
+  });
+
   testWidgets(
     'account replacement clears busy state and ignores a stale save',
     (tester) async {
