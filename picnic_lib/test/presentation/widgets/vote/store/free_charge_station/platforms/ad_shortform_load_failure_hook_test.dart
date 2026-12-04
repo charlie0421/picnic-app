@@ -125,6 +125,28 @@ void main() {
     expect(reported, isEmpty);
   });
 
+  testWidgets('an empty issue result after leaving the page is discarded', (
+    tester,
+  ) async {
+    final issued =
+        Completer<({String videoUrl, String? ctaUrl, bool blocked})>();
+    final reported = <AdShortformLoadFailure>[];
+    await pumpPageInRoute(
+      tester,
+      page: AdShortformFullscreenPage(
+        videoUrl: '',
+        onViewComplete: legacyViewResponse,
+        loadAd: () => issued.future,
+        onLoadFailure: reported.add,
+      ),
+    );
+    await tester.pumpWidget(const SizedBox.shrink());
+    issued.complete((videoUrl: '', ctaUrl: null, blocked: false));
+    await tester.pump();
+    expect(tester.takeException(), isNull);
+    expect(reported, isEmpty);
+  });
+
   testWidgets('watchdog expiry is reported as stage watchdog / timeout', (
     tester,
   ) async {
