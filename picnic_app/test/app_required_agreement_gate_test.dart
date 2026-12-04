@@ -1,0 +1,352 @@
+// PICNIC-3353: 실제 App 루트의 필수 동의 확인. 로그인했지만 지금 계정이 서버에서
+// 두 동의를 확인받지 않았으면 포털(보호된 회원 화면)을 만들지 않고, Branch 딥링크도
+// 열지 않는다. 비회원과 확인된 회원은 그대로 포털을 쓴다.
+// ignore_for_file: depend_on_referenced_packages
+import 'dart:async';
+import 'dart:convert';
+
+import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:picnic_app/app.dart';
+import 'package:picnic_lib/core/config/environment.dart';
+import 'package:picnic_lib/core/services/auth/auth_service.dart';
+import 'package:picnic_lib/core/services/branch_link_service.dart';
+import 'package:picnic_lib/l10n/app_localizations.dart';
+import 'package:picnic_lib/presentation/common/navigator_key.dart';
+import 'package:picnic_lib/presentation/providers/navigation_provider.dart';
+import 'package:picnic_lib/presentation/providers/required_agreement_gate_provider.dart';
+import 'package:picnic_lib/presentation/providers/user_info_provider.dart';
+import 'package:picnic_lib/supabase_options.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+import 'package:supabase_flutter/supabase_flutter.dart' show SignOutScope;
+
+import '../../picnic_lib/test/helpers/mock_supabase.dart';
+
+const _a = '00000000-0000-4000-8000-00000000000a';
+const _b = '00000000-0000-4000-8000-00000000000b';
+const _t = '2026-12-01T00:00:00Z';
+const _secureStorage = MethodChannel(
+  'plugins.it_nomads.com/flutter_secure_storage',
+);
+
+Map<String, dynamic> _profile(String id) => {
+  'id': id,
+  'nickname': 'n-$id',
+  'star_candy': 7,
+  'star_candy_bonus': 0,
+  'is_admin': false,
+  'is_super_admin': false,
+  'deleted_at': null,
+};
+
+final _policies = [
+  for (final t in ['terms', 'privacy'])
+    for (final l in ['ko', 'en'])
+      {
+        'type': t,
+        'language': l,
+        'content': 'policy text $t $l',
+        'version': '1',
+        'created_at': _t,
+      },
+];
+
+void _agree(String id) =>
+    mockRequiredAgreements[id] = {'terms': _t, 'privacy': _t};
+
+List<Uri> _fullProfileReads() => [
+  for (final u in capturedMockRequests)
+    if (u.path.endsWith('/rest/v1/user_profiles') &&
+        u.queryParameters['select'] != 'id,deleted_at')
+      u,
+];
+
+List<Uri> _submits() => [
+  for (final u in capturedMockRequests)
+    if (u.path.endsWith('/rest/v1/$submitAgreementRpcKey')) u,
+];
+
+/// 포털 대역. 만들어질 때마다 그때의 회원을 적는다. 사람이 보던 투표 페이지가
+/// 있으면 그것을 보여 준다.
+class _Portal extends ConsumerWidget {
+  const _Portal(this.builds);
+
+  final List<String?> builds;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final user = ref.watch(userInfoProvider).value;
+    final stack = ref.watch(navigationInfoProvider).voteNavigationStack;
+    // 실제 투표 화면은 그리지 않는다. 테스트가 넣은 페이지(Text)만 보여 준다.
+    final top = stack != null && stack.length > 0 ? stack.peek() : null;
+    builds.add(user?.id);
+    return Scaffold(
+      body: Column(
+        children: [
+          Text('portal ${user?.id ?? 'none'}'),
+          if (top is Text) top,
+        ],
+      ),
+    );
+  }
+}
+
+void main() {
+  TestWidgetsFlutterBinding.ensureInitialized();
+
+  setUpAll(() {
+    Environment.initTestConfig({
+      'theme': {
+        'colors': {
+          'primary': '0xFF6200EE',
+          'secondary': '0xFF03DAC6',
+          'sub': '0xFFBB86FC',
+          'point': '0xFFFF0266',
+          'point_900': '0xFFCF6679',
+        },
+      },
+      'logging': {'level': 'off'},
+    });
+  });
+
+  late ProviderContainer container;
+  late List<String?> builds;
+
+  setUp(() async {
+    SharedPreferences.setMockInitialValues({});
+    AuthService.testLoginProviders = {};
+    TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+        .setMockMethodCallHandler(_secureStorage, (_) async => null);
+    // 모의 서버는 프로필 조회를 id 로 거르지 않는다. 한 계정의 행만 둔다. 계정을
+    // 바꾸는 테스트는 rawTableBodies 로 바꾼다.
+    await setupMockSupabaseWithAuth({
+      'user_profiles': [_profile(_a)],
+      'policy': _policies,
+    }, userId: _a);
+    container = ProviderContainer();
+    builds = [];
+  });
+
+  tearDown(() {
+    container.dispose();
+    RequiredAgreementPolicy.enforced = false;
+    AuthService.testLoginProviders = null;
+    TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+        .setMockMethodCallHandler(_secureStorage, null);
+    tearDownMockSupabase();
+  });
+
+  Future<void> frames(WidgetTester tester, [int n = 30]) async {
+    for (var i = 0; i < n; i++) {
+      await tester.pump(const Duration(milliseconds: 100));
+    }
+  }
+
+  Future<void> start(WidgetTester tester) async {
+    tester.view.physicalSize = const Size(393 * 3, 892 * 3);
+    tester.view.devicePixelRatio = 3;
+    addTearDown(tester.view.reset);
+    await tester.pumpWidget(
+      UncontrolledProviderScope(
+        container: container,
+        child: App(
+          startupAttempt: ({required retry}) async {},
+          portalBuilder: (_) => _Portal(builds),
+        ),
+      ),
+    );
+    await frames(tester);
+  }
+
+  Future<void> stop(WidgetTester tester) async {
+    await tester.pumpWidget(const SizedBox.shrink());
+    await frames(tester, 5);
+  }
+
+  Finder terms() => find.byKey(const ValueKey('member-gate-terms'));
+  Finder portal() => find.textContaining('portal ');
+
+  Future<void> agreeToBoth(WidgetTester tester) async {
+    final l = AppLocalizations.of(tester.element(terms()));
+    await tester.tap(find.text(l.label_button_agreement).hitTestable());
+    await frames(tester, 10);
+    await tester.tap(find.text(l.label_button_agreement).hitTestable());
+    await frames(tester);
+  }
+
+  testWidgets(
+    'App does not build the Portal or open Branch for a signed-in account without consent',
+    (tester) async {
+      await start(tester);
+
+      expect(terms(), findsOneWidget);
+      expect(portal(), findsNothing);
+      expect(builds, isEmpty, reason: 'the Portal never mounted');
+      expect(_fullProfileReads(), isEmpty);
+      expect(_submits(), isEmpty, reason: 'no automatic submit');
+      expect(BranchLinkService.instance.isHandlerReady, isFalse);
+      await stop(tester);
+    },
+  );
+
+  testWidgets('App opens the Portal and Branch only after both agreements', (
+    tester,
+  ) async {
+    await start(tester);
+    await agreeToBoth(tester);
+
+    expect(find.text('portal $_a'), findsOneWidget);
+    expect(_submits(), hasLength(1));
+    expect(BranchLinkService.instance.isHandlerReady, isTrue);
+    await stop(tester);
+  });
+
+  testWidgets('App shows the Portal to a guest and opens Branch', (
+    tester,
+  ) async {
+    await supabase.auth.signOut(scope: SignOutScope.local);
+    await start(tester);
+
+    expect(find.text('portal none'), findsOneWidget);
+    expect(terms(), findsNothing);
+    expect(BranchLinkService.instance.isHandlerReady, isTrue);
+    await stop(tester);
+  });
+
+  testWidgets('App shows the Portal to an agreed member after the check', (
+    tester,
+  ) async {
+    _agree(_a);
+    await start(tester);
+
+    expect(find.text('portal $_a'), findsOneWidget);
+    expect(builds.where((id) => id != null && id != _a), isEmpty);
+    expect(BranchLinkService.instance.isHandlerReady, isTrue);
+    await stop(tester);
+  });
+
+  testWidgets(
+    'App closes the Portal and Branch in the next frame when the account switches to one without consent',
+    (tester) async {
+      _agree(_a);
+      await start(tester);
+      expect(find.text('portal $_a'), findsOneWidget);
+      final before = builds.length;
+
+      nextSignInUserId = _b;
+      rawTableBodies['user_profiles'] = jsonEncode([_profile(_b)]);
+      await supabase.auth.signInWithPassword(email: 'b@test.com', password: 'x');
+      // gotrue 는 세션을 바꾼 턴에 signedIn 이벤트를 microtask 로 예약한다. 엔진은
+      // 어떤 vsync 프레임보다 먼저 microtask 를 비운다. tester.pump() 는 microtask 를
+      // 비우기 전에 프레임을 시작하고, 예약된 프레임이 없으면 그리지도 않는다. 그래서
+      // 엔진처럼 먼저 비우는 pump(Duration.zero) 로, 이벤트 전달 뒤 처음 그려지는
+      // 프레임 하나를 검사한다.
+      await tester.pump(Duration.zero);
+
+      expect(
+        portal(),
+        findsNothing,
+        reason:
+            'gate: ${container.read(requiredAgreementGateProvider).runtimeType} '
+            '${container.read(requiredAgreementGateProvider).userId == _b ? 'B' : 'not B'}; '
+            'live is B: ${supabase.auth.currentUser?.id == _b}',
+      );
+      await frames(tester);
+      expect(terms(), findsOneWidget);
+      expect(builds.skip(before).where((id) => id != null), isEmpty);
+      expect(BranchLinkService.instance.isHandlerReady, isFalse);
+      await stop(tester);
+    },
+  );
+
+  testWidgets(
+    'App keeps the Portal and Branch closed while the status of the new account is outstanding',
+    (tester) async {
+      _agree(_a);
+      await start(tester);
+      expect(find.text('portal $_a'), findsOneWidget);
+      expect(BranchLinkService.instance.isHandlerReady, isTrue);
+      final before = builds.length;
+
+      // B 의 상태 응답을 첫 프레임이 지나도록 붙잡는다.
+      final heldB = Completer<int?>();
+      tableGates[agreementStatusRpcKey] = (_) => heldB.future;
+      nextSignInUserId = _b;
+      rawTableBodies['user_profiles'] = jsonEncode([_profile(_b)]);
+      await supabase.auth.signInWithPassword(email: 'b@test.com', password: 'x');
+      await tester.pump(Duration.zero);
+
+      expect(
+        container.read(requiredAgreementGateProvider),
+        isA<MemberGateChecking>(),
+      );
+      expect(portal(), findsNothing);
+      expect(builds.skip(before), isEmpty, reason: 'the Portal never rebuilt');
+      expect(BranchLinkService.instance.isHandlerReady, isFalse);
+
+      heldB.complete(null);
+      await frames(tester);
+      expect(terms(), findsOneWidget);
+      expect(portal(), findsNothing);
+      expect(BranchLinkService.instance.isHandlerReady, isFalse);
+      await stop(tester);
+    },
+  );
+
+  testWidgets(
+    'App returns to the page the member was on after consent, without resending anything',
+    (tester) async {
+      _agree(_a);
+      await start(tester);
+      container
+          .read(navigationInfoProvider.notifier)
+          .pushVotePageKeepScreen(const Text('vote detail 7'));
+      await frames(tester, 3);
+      expect(find.text('vote detail 7'), findsOneWidget);
+
+      // 서버가 더는 동의를 확인하지 않는다. 앱이 백그라운드에서 돌아오면 다시 묻는다.
+      mockRequiredAgreements.clear();
+      for (final s in [
+        AppLifecycleState.inactive,
+        AppLifecycleState.hidden,
+        AppLifecycleState.paused,
+        AppLifecycleState.hidden,
+        AppLifecycleState.inactive,
+        AppLifecycleState.resumed,
+      ]) {
+        tester.binding.handleAppLifecycleStateChanged(s);
+      }
+      await frames(tester);
+      expect(terms(), findsOneWidget);
+      expect(find.text('vote detail 7'), findsNothing);
+      expect(navigatorKey.currentState, isNull, reason: 'no member routes');
+      final writesBefore = capturedMockWrites.length;
+
+      await agreeToBoth(tester);
+
+      expect(find.text('vote detail 7'), findsOneWidget);
+      // 상태 RPC 는 POST 로 보내지만 읽기다. 쓰기에서는 빼고, 저장 뒤의 독립된
+      // 다시 읽기로는 따로 확인한다.
+      final after = [
+        for (final r in capturedMockWrites.skip(writesBefore))
+          r.url.path.split('/rest/v1/').last,
+      ];
+      expect(
+        after.where((p) => p != agreementStatusRpcKey).toList(),
+        [submitAgreementRpcKey],
+        reason: 'only the consent is written; nothing is replayed',
+      );
+      expect(
+        after
+            .skipWhile((p) => p != submitAgreementRpcKey)
+            .skip(1)
+            .contains(agreementStatusRpcKey),
+        isTrue,
+        reason: 'the consent is read back independently after the submit',
+      );
+      await stop(tester);
+    },
+  );
+}

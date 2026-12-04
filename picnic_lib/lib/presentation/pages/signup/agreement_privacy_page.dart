@@ -13,7 +13,7 @@ import 'package:picnic_lib/presentation/dialogs/simple_dialog.dart';
 import 'package:picnic_lib/presentation/pages/signup/sign_up_host.dart';
 import 'package:picnic_lib/presentation/providers/navigation_provider.dart';
 import 'package:picnic_lib/presentation/providers/policy_provider.dart';
-import 'package:picnic_lib/presentation/providers/user_info_provider.dart';
+import 'package:picnic_lib/presentation/providers/required_agreement_gate_provider.dart';
 import 'package:picnic_lib/presentation/widgets/error.dart';
 import 'package:picnic_lib/presentation/widgets/ui/pulse_loading_indicator.dart';
 import 'package:picnic_lib/ui/style.dart';
@@ -52,16 +52,24 @@ class _AgreementPrivacyPageState extends ConsumerState<AgreementPrivacyPage> {
 
     // 저장하는 동안 사용자가 화면을 떠났으면 안내 없이 끝낸다.
     final onScreen = mounted && (host?.isActive ?? false);
+    final status = outcome.status;
+    if (outcome.result == AgreementResult.stored &&
+        status != null &&
+        _owner.isCurrent) {
+      // 앱의 동의 확인 상태도 이 계정의 확인된 동의로 맞춘다.
+      _container
+          .read(requiredAgreementGateProvider.notifier)
+          .confirmAgreed(_owner, status);
+    }
     switch (outcome.result) {
       case AgreementResult.stored when _owner.isCurrent:
+        // 이미 저장돼 있던 동의도 처음 동의한 서버 시각으로 알린다.
         if (onScreen) _showStored(host, outcome.storedAt);
       case AgreementResult.failed when _owner.isCurrent:
         if (onScreen) _showFailed();
-      case AgreementResult.alreadyAgreed ||
-          AgreementResult.accountChanged ||
+      case AgreementResult.accountChanged ||
           AgreementResult.stored ||
           AgreementResult.failed:
-        // 이미 저장된 동의를 새 동의로 알리지 않는다.
         resetSignUpOf(_container, _owner);
         closeSignUpHost(host);
     }
@@ -118,8 +126,8 @@ class _AgreementPrivacyPageState extends ConsumerState<AgreementPrivacyPage> {
 
   @override
   Widget build(BuildContext context) {
+    // 동의 전이므로 회원 프로필을 지켜보지 않는다(PICNIC-3353).
     final asyncPolicyState = ref.watch(asyncPolicyProvider);
-    ref.watch(userInfoProvider);
 
     return asyncPolicyState.when(
       data: (data) => Stack(

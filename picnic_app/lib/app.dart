@@ -29,6 +29,8 @@ import 'package:picnic_lib/presentation/providers/navigation_provider.dart';
 import 'package:picnic_lib/presentation/providers/global_media_query.dart';
 import 'package:picnic_lib/presentation/providers/check_update_provider.dart';
 import 'package:picnic_lib/presentation/providers/global_purchase_provider.dart';
+import 'package:picnic_lib/presentation/providers/required_agreement_gate_provider.dart';
+import 'package:picnic_lib/presentation/widgets/member_gate/required_agreement_gate_view.dart';
 import 'package:picnic_lib/core/services/global_purchase_listener.dart';
 
 import 'package:picnic_lib/presentation/screens/ban_screen.dart';
@@ -115,6 +117,10 @@ class _AppState extends ConsumerState<App> with WidgetsBindingObserver {
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
+
+    // 로그인한 사람은 서버가 두 필수 동의를 확인한 뒤에만 회원 화면과 회원
+    // 프로필을 쓴다(PICNIC-3353). TTJA 는 켜지 않는다.
+    RequiredAgreementPolicy.enforced = true;
 
     // 라우트 설정
     AppLifecycleInitializer.setupAppRoutes(ref, _appSpecificRoutes);
@@ -321,6 +327,15 @@ class _AppState extends ConsumerState<App> with WidgetsBindingObserver {
     final currentLocale = parseLocale(appSettingState.language);
     // logger.i('현재 언어: ${currentLocale.languageCode}');
 
+    // 필수 동의 확인(PICNIC-3353). 포털이 준비된 뒤에만 읽는다. Supabase 가 준비되기
+    // 전에 만들면 세션을 관측하지 못한다. 회원으로 확인되지 않은 로그인 계정에게는
+    // 앱 내비게이터를 만들지 않고, Branch 딥링크도 열지 않는다(큐에 남는다).
+    final memberGateOpen = !isPortalReady ||
+        isMemberGateOpen(
+          ref.watch(requiredAgreementGateProvider),
+          liveAuthUserId(),
+        );
+
     // 라우트 처리
     final routes = RouteManager.mergeRoutes(_appSpecificRoutes);
     final branchGeneration = ++_branchReadinessGeneration;
@@ -328,7 +343,9 @@ class _AppState extends ConsumerState<App> with WidgetsBindingObserver {
       if (!mounted || branchGeneration != _branchReadinessGeneration) return;
       BranchLinkService.instance.setHandlerReady(
         _branchHandlerOwner,
-        isPortalReady && navigatorKey.currentContext != null,
+        isPortalReady &&
+            memberGateOpen &&
+            navigatorKey.currentContext != null,
       );
     });
 
@@ -356,6 +373,12 @@ class _AppState extends ConsumerState<App> with WidgetsBindingObserver {
       ],
       supportedLocales: AppLocalizations.supportedLocales,
       locale: currentLocale,
+      // 앱 내비게이터 바깥에서 필수 동의를 확인한다. 확인되지 않은 로그인 계정에게는
+      // 내비게이터(포털과 모든 회원 화면)를 만들지 않는다(PICNIC-3353).
+      builder: (context, child) => RequiredAgreementGateView(
+        enabled: isPortalReady,
+        child: child ?? const SizedBox.shrink(),
+      ),
     );
   }
 

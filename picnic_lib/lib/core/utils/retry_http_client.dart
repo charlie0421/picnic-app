@@ -5,6 +5,7 @@ import 'dart:math';
 
 import 'package:http/http.dart' as http;
 import 'package:http/http.dart';
+import 'package:picnic_lib/core/services/required_agreement_signal.dart';
 import 'package:picnic_lib/core/utils/logger.dart';
 
 class NetworkError implements Exception {
@@ -134,6 +135,60 @@ class RetryHttpClient extends http.BaseClient {
 
   @override
   Future<http.StreamedResponse> send(http.BaseRequest request) async {
+    // 요청을 보내기 전에 보낸 계정과 인증 세대를 잡는다. 응답을 기다리는 동안
+    // 계정이 바뀌어도 거절은 이 요청의 계정 것으로 알린다(PICNIC-3353).
+    final epoch = RequiredAgreementSignals.epoch;
+    final identity = bearerIdentity(_authorizationOf(request.headers));
+    final response = await _send(request);
+    if (response.statusCode != 403 || identity == null) return response;
+    return _observeRequiredAgreement(request, response, identity, epoch);
+  }
+
+  static String? _authorizationOf(Map<String, String> headers) {
+    for (final MapEntry(:key, :value) in headers.entries) {
+      if (key.toLowerCase() == 'authorization') return value;
+    }
+    return null;
+  }
+
+  /// 403 응답의 본문을 읽어 필수 동의 거절이면 알린다. 본문은 그대로 돌려준다.
+  ///
+  /// 요청을 다시 보내지 않는다. 본문을 읽다 난 오류도 원래 호출자에게 그대로 간다.
+  Future<http.StreamedResponse> _observeRequiredAgreement(
+    http.BaseRequest request,
+    http.StreamedResponse response,
+    ({String userId, String? sessionId}) identity,
+    int epoch,
+  ) async {
+    Stream<List<int>> body;
+    List<int>? bytes;
+    try {
+      bytes = await response.stream.toBytes();
+      body = Stream<List<int>>.value(bytes);
+    } catch (e, s) {
+      body = Stream<List<int>>.error(e, s);
+    }
+    if (bytes != null && isRequiredAgreementBody(bytes)) {
+      RequiredAgreementSignals.report(
+        RequiredAgreementRejection(
+          userId: identity.userId,
+          sessionId: identity.sessionId,
+          epoch: epoch,
+        ),
+      );
+    }
+    return http.StreamedResponse(
+      body,
+      response.statusCode,
+      headers: response.headers,
+      isRedirect: response.isRedirect,
+      persistentConnection: response.persistentConnection,
+      reasonPhrase: response.reasonPhrase,
+      request: response.request ?? request,
+    );
+  }
+
+  Future<http.StreamedResponse> _send(http.BaseRequest request) async {
     // Blue payloads and upstream exceptions can contain a number or OTP.
     // One attempt only: the page owns retries and their stable request UUID.
     final path = request.url.path;

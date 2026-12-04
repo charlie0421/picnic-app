@@ -1,4 +1,5 @@
-// PICNIC-3353: 약관 동의는 저장한 값을 다시 읽어 확인한 뒤에만 성공이다.
+// PICNIC-3353: 약관 동의는 서버 함수로 저장하고, 상태를 따로 다시 읽어 확인한 뒤에만
+// 성공이다. 예전 표(user_agreement)에는 쓰지 않는다.
 import 'dart:async';
 import 'dart:convert';
 
@@ -27,33 +28,56 @@ String _jwt(String id) {
       '${part({'sub': id, 'aud': 'authenticated', 'role': 'authenticated', 'exp': exp})}.s';
 }
 
-/// PostgREST 의 `user_agreement`. 쓰기 요청의 본문과 Prefer 로 행을 만든다.
+/// 필수 동의 서버 함수 두 개와 프로필 표. 저장은 처음 시각을 바꾸지 않는다.
 class _Server {
   final Map<String, Map<String, dynamic>> rows = {};
   String clock = _t1;
   String userId = _a;
-  int writeStatus = 201;
-  int readStatus = 200;
   int authRequests = 0;
 
-  /// 쓰기를 저장하지 않는다(응답은 저장한 것처럼 온다).
-  bool dropWrites = false;
+  /// 저장 함수의 응답 상태.
+  int submitStatus = 200;
 
-  /// 쓰기의 응답을 바꾼다.
-  List<Map<String, dynamic>> Function(List<Map<String, dynamic>>)?
-  onRepresentation;
+  /// 상태 함수의 응답 상태.
+  int statusReadStatus = 200;
 
-  /// 조회의 응답을 바꾼다.
-  Map<String, dynamic>? Function(Map<String, dynamic>?)? onRead;
+  /// 저장 함수가 저장한 것처럼 답하지만 저장하지 않는다.
+  bool dropSubmits = false;
+
+  /// 저장 함수의 응답 본문을 바꾼다.
+  Object? Function(Map<String, dynamic>)? onSubmitReply;
+
+  /// 상태 함수의 응답 본문을 바꾼다.
+  Object? Function(Map<String, dynamic>)? onStatusReply;
+
+  /// 저장한 뒤, 응답하기 전.
   Future<void> Function()? afterWrite;
+
+  /// 프로필 표의 행. id → 행.
+  final Map<String, Map<String, dynamic>> profiles = {};
+  int profileStatus = 200;
+  String? rawProfiles;
+
   final List<http.Request> requests = [];
 
-  List<http.Request> get writes =>
-      requests.where((r) => r.method != 'GET').toList();
-  List<http.Request> get reads =>
-      requests.where((r) => r.method == 'GET').toList();
+  List<http.Request> get submits => [
+    for (final r in requests)
+      if (r.url.path == '/rest/v1/rpc/submit_required_agreement') r,
+  ];
+  List<http.Request> get statusReads => [
+    for (final r in requests)
+      if (r.url.path == '/rest/v1/rpc/get_required_agreement_status') r,
+  ];
 
-  String? _stamp(Object? v) => v == 'now' ? clock : v as String?;
+  Map<String, dynamic> statusOf(String id) {
+    final row = rows[id];
+    return {
+      'user_id': id,
+      'agreed': row?['terms'] != null && row?['privacy'] != null,
+      'terms': row?['terms'],
+      'privacy': row?['privacy'],
+    };
+  }
 
   Future<http.Response> handle(http.Request r) async {
     http.Response reply(Object? body, int status) => http.Response(
@@ -79,34 +103,57 @@ class _Server {
         },
       }, 200);
     }
-    if (!r.url.path.endsWith('/rest/v1/user_agreement')) return reply({}, 404);
     requests.add(r);
-    if (r.method != 'GET') {
-      if (writeStatus >= 400) return reply({'message': 'no'}, writeStatus);
-      final body = (jsonDecode(r.body) as Map).cast<String, dynamic>();
-      final id = body['id'] as String;
-      final prefer = r.headers['Prefer'] ?? r.headers['prefer'] ?? '';
-      var shown = <Map<String, dynamic>>[];
-      if (!rows.containsKey(id) ||
-          prefer.contains('resolution=merge-duplicates')) {
-        final row = {
-          'id': id,
-          'terms': _stamp(body['terms']),
-          'privacy': _stamp(body['privacy']),
-        };
-        if (!dropWrites) rows[id] = row;
-        shown = [row];
-      } else if (!prefer.contains('resolution=ignore-duplicates')) {
-        return reply({'code': '23505', 'message': 'duplicate key'}, 409);
+    if (r.url.path == '/rest/v1/rpc/submit_required_agreement') {
+      if (submitStatus >= 400) return reply({'message': 'no'}, submitStatus);
+      final choices = jsonDecode(r.body) as Map;
+      if (choices['p_terms_accepted'] != true ||
+          choices['p_privacy_accepted'] != true) {
+        return reply({'message': 'Both choices must be accepted'}, 400);
       }
+      final stored = {'id': userId, 'terms': clock, 'privacy': clock};
+      final answer = rows[userId] ?? stored;
+      if (!dropSubmits) rows.putIfAbsent(userId, () => stored);
       await afterWrite?.call();
-      return reply(onRepresentation?.call(shown) ?? shown, writeStatus);
+      final body = {
+        'user_id': userId,
+        'agreed': true,
+        'terms': answer['terms'],
+        'privacy': answer['privacy'],
+      };
+      return reply(onSubmitReply == null ? body : onSubmitReply!(body), 200);
     }
-    if (readStatus >= 400) return reply({'message': 'no'}, readStatus);
-    final wanted = (r.url.queryParameters['id'] ?? '').replaceFirst('eq.', '');
-    final row = onRead == null ? rows[wanted] : onRead!(rows[wanted]);
-    return reply([?row], 200);
+    if (r.url.path == '/rest/v1/rpc/get_required_agreement_status') {
+      if (statusReadStatus >= 400) {
+        return reply({'message': 'no'}, statusReadStatus);
+      }
+      final body = statusOf(userId);
+      return reply(onStatusReply == null ? body : onStatusReply!(body), 200);
+    }
+    if (r.url.path == '/rest/v1/user_profiles') {
+      if (profileStatus >= 400) return reply({'message': 'no'}, profileStatus);
+      if (rawProfiles != null) {
+        return http.Response(
+          rawProfiles!,
+          200,
+          request: r,
+          headers: {'content-type': 'application/json'},
+        );
+      }
+      final wanted = (r.url.queryParameters['id'] ?? '').replaceFirst(
+        'eq.',
+        '',
+      );
+      return reply([?profiles[wanted]], 200);
+    }
+    if (r.url.path == '/functions/v1/delete-user') {
+      return reply({'success': deleteStatus == 200}, deleteStatus);
+    }
+    return reply({}, 404);
   }
+
+  /// 탈퇴 함수의 응답 상태.
+  int deleteStatus = 200;
 }
 
 void main() {
@@ -144,20 +191,54 @@ void main() {
     testSupabaseClient = null;
   });
 
+  test(
+    'submits both choices to the owner RPC and reads back through the status RPC',
+    () async {
+      await submitAgreement(await owner());
+
+      final submit = server.requests.where(
+        (r) => r.url.path == '/rest/v1/rpc/submit_required_agreement',
+      );
+      expect(submit, hasLength(1));
+      expect(jsonDecode(submit.single.body), {
+        'p_terms_accepted': true,
+        'p_privacy_accepted': true,
+      });
+      final readBack = server.requests
+          .skipWhile((r) => r != submit.single)
+          .skip(1);
+      expect(
+        readBack.any(
+          (r) => r.url.path == '/rest/v1/rpc/get_required_agreement_status',
+        ),
+        isTrue,
+      );
+      expect(
+        server.requests.any((r) => r.url.path == '/rest/v1/user_agreement'),
+        isFalse,
+      );
+    },
+  );
+
   test('stores the consent of the owner and reads it back', () async {
     final outcome = await submitAgreement(await owner());
     expect(outcome.result, AgreementResult.stored);
     expect(outcome.storedAt, DateTime.parse(_t1));
+    expect(outcome.status!.isMemberOf(_a), isTrue);
 
     expect(server.rows, {
       _a: {'id': _a, 'terms': _t1, 'privacy': _t1},
     });
-    expect(jsonDecode(server.writes.single.body), {
-      'id': _a,
-      'terms': 'now',
-      'privacy': 'now',
-    });
-    expect(server.reads.single.url.queryParameters['id'], 'eq.$_a');
+    expect(server.submits, hasLength(1));
+    expect(server.statusReads, hasLength(1));
+    expect(
+      server.requests.map((r) => r.url.path),
+      [
+        '/rest/v1/rpc/submit_required_agreement',
+        '/rest/v1/rpc/get_required_agreement_status',
+      ],
+      reason: 'no client time, no legacy table, no other request',
+    );
   });
 
   test('AF-04: does not refresh a valid session', () async {
@@ -172,7 +253,9 @@ void main() {
     await submitAgreement(o);
     server.clock = _t2;
 
-    expect((await submitAgreement(o)).result, AgreementResult.alreadyAgreed);
+    final again = await submitAgreement(o);
+    expect(again.result, AgreementResult.stored);
+    expect(again.storedAt, DateTime.parse(_t1));
     expect(server.rows[_a], {'id': _a, 'terms': _t1, 'privacy': _t1});
   });
 
@@ -180,13 +263,15 @@ void main() {
     'AF-05: a retry after a failed read-back keeps the first consent time',
     () async {
       final o = await owner();
-      server.readStatus = 500;
+      server.statusReadStatus = 500;
       expect((await submitAgreement(o)).result, AgreementResult.failed);
       server
-        ..readStatus = 200
+        ..statusReadStatus = 200
         ..clock = _t2;
 
-      expect((await submitAgreement(o)).result, AgreementResult.alreadyAgreed);
+      final retry = await submitAgreement(o);
+      expect(retry.result, AgreementResult.stored);
+      expect(retry.storedAt, DateTime.parse(_t1));
       expect(server.rows[_a]!['terms'], _t1);
     },
   );
@@ -226,63 +311,67 @@ void main() {
 
   test('logout during the read-back: does not report success', () async {
     final o = await owner();
-    server.onRead = (row) {
+    server.onStatusReply = (body) {
       testSupabaseClient!.auth.signOut(scope: SignOutScope.local);
-      return row;
+      return body;
     };
     expect((await submitAgreement(o)).result, AgreementResult.accountChanged);
   });
 
   final failures = <String, void Function(_Server s)>{
-    'the write is rejected': (s) => s.writeStatus = 403,
-    'the write is answered but not stored': (s) => s.dropWrites = true,
-    'the read-back fails': (s) => s.readStatus = 500,
+    'the submit is rejected': (s) => s.submitStatus = 403,
+    'the submit is answered but not stored': (s) => s.dropSubmits = true,
+    'the read-back fails': (s) => s.statusReadStatus = 500,
     'the read-back shows another account': (s) =>
-        s.onRead = (row) => {...?row, 'id': _b},
+        s.onStatusReply = (body) => {...body, 'user_id': _b},
     'the read-back has no terms': (s) =>
-        s.onRead = (row) => {...?row, 'terms': null},
+        s.onStatusReply = (body) => {...body, 'terms': null},
     'the read-back has no privacy': (s) =>
-        s.onRead = (row) => {...?row, 'privacy': null},
+        s.onStatusReply = (body) => {...body, 'privacy': null},
     'the read-back has other terms': (s) =>
-        s.onRead = (row) => {...?row, 'terms': _t2},
+        s.onStatusReply = (body) => {...body, 'terms': _t2},
     'the read-back has another privacy': (s) =>
-        s.onRead = (row) => {...?row, 'privacy': _t2},
-    'the write shows another account': (s) => s.onRepresentation = (rows) => [
-      {...rows.single, 'id': _b},
-    ],
-    'the write shows no terms': (s) => s.onRepresentation = (rows) => [
-      {...rows.single, 'terms': null},
-    ],
-    'the write shows two rows': (s) =>
-        s.onRepresentation = (rows) => [rows.single, rows.single],
+        s.onStatusReply = (body) => {...body, 'privacy': _t2},
+    'the read-back is not agreed': (s) => s.onStatusReply = (body) => {
+      ...body,
+      'agreed': false,
+      'privacy': null,
+    },
+    'the read-back time has no zone': (s) => s.onStatusReply = (body) => {
+      ...body,
+      'terms': '2026-12-01T03:00:00',
+    },
+    'the read-back time is not a time': (s) =>
+        s.onStatusReply = (body) => {...body, 'terms': 'yesterday'},
+    'the read-back agreed is a string': (s) =>
+        s.onStatusReply = (body) => {...body, 'agreed': 'true'},
+    'the read-back is a list': (s) => s.onStatusReply = (body) => [body],
+    'the read-back has no user': (s) =>
+        s.onStatusReply = (body) => {...body}..remove('user_id'),
+    'the submit shows another account': (s) =>
+        s.onSubmitReply = (body) => {...body, 'user_id': _b},
+    'the submit shows no terms': (s) =>
+        s.onSubmitReply = (body) => {...body, 'terms': null},
+    'the submit shows other times': (s) =>
+        s.onSubmitReply = (body) => {...body, 'terms': _t2, 'privacy': _t2},
+    'the submit is not agreed': (s) => s.onSubmitReply = (body) => {
+      ...body,
+      'agreed': false,
+      'terms': null,
+      'privacy': null,
+    },
+    'the submit is a list': (s) => s.onSubmitReply = (body) => [body],
   };
   for (final MapEntry(key: name, value: arrange) in failures.entries) {
     test('fails when $name', () async {
       final o = await owner();
       arrange(server);
-      expect((await submitAgreement(o)).result, AgreementResult.failed);
+      final outcome = await submitAgreement(o);
+      expect(outcome.result, AgreementResult.failed);
+      expect(outcome.status, isNull);
+      expect(outcome.storedAt, isNull);
     });
   }
-
-  test('fails when neither the write nor the read-back has privacy', () async {
-    final o = await owner();
-    server
-      ..onRepresentation = ((rows) => [
-        {...rows.single, 'privacy': null},
-      ])
-      ..onRead = (row) => {...?row, 'privacy': null};
-    expect((await submitAgreement(o)).result, AgreementResult.failed);
-  });
-
-  test('fails when neither the write nor the read-back has terms', () async {
-    final o = await owner();
-    server
-      ..onRepresentation = ((rows) => [
-        {...rows.single, 'terms': null},
-      ])
-      ..onRead = (row) => {...?row, 'terms': null};
-    expect((await submitAgreement(o)).result, AgreementResult.failed);
-  });
 
   test(
     'another account during the write: does not read anything back',
@@ -291,15 +380,15 @@ void main() {
       server.afterWrite = () => signIn(_b);
       await submitAgreement(o);
 
-      expect(server.reads, isEmpty);
+      expect(server.statusReads, isEmpty);
     },
   );
 
-  test('nothing written and nothing stored is a failure', () async {
+  test('an empty submit answer is a failure', () async {
     final o = await owner();
     server
-      ..dropWrites = true
-      ..onRepresentation = (_) => [];
+      ..dropSubmits = true
+      ..onSubmitReply = (_) => null;
     expect((await submitAgreement(o)).result, AgreementResult.failed);
   });
 
@@ -328,7 +417,7 @@ void main() {
           'test-anon-key',
           httpClient: RetryHttpClient(
             _Fake((r) async {
-              if (r.url.path.contains('user_agreement') && r.method == 'GET') {
+              if (r.url.path.contains('get_required_agreement_status')) {
                 return fail(r.url);
               }
               final full = await server.handle(
@@ -371,6 +460,162 @@ void main() {
       },
     );
   }
+
+  group('readRequiredAgreementStatus', () {
+    test('an agreed owner is a confirmed member', () async {
+      final o = await owner();
+      server.rows[_a] = {'id': _a, 'terms': _t1, 'privacy': _t2};
+
+      final read = await readRequiredAgreementStatus(o);
+      expect(read.read, AgreementStatusRead.ok);
+      expect(read.status!.isMemberOf(_a), isTrue);
+      expect(read.status!.terms, DateTime.parse(_t1));
+      expect(read.status!.privacy, DateTime.parse(_t2));
+      expect(server.submits, isEmpty, reason: 'reading never submits');
+    });
+
+    test('a new account reads false and nulls, and is not a member', () async {
+      final read = await readRequiredAgreementStatus(await owner());
+      expect(read.read, AgreementStatusRead.ok);
+      expect(read.status!.agreed, isFalse);
+      expect(read.status!.terms, isNull);
+      expect(read.status!.isMemberOf(_a), isFalse);
+    });
+
+    test('a partial consent stays a pending member', () async {
+      final o = await owner();
+      server.rows[_a] = {'id': _a, 'terms': _t1, 'privacy': null};
+
+      final read = await readRequiredAgreementStatus(o);
+      expect(read.read, AgreementStatusRead.ok);
+      expect(read.status!.terms, DateTime.parse(_t1));
+      expect(read.status!.isMemberOf(_a), isFalse);
+    });
+
+    final malformed = <String, Object? Function(Map<String, dynamic>)>{
+      'another account': (b) => {...b, 'user_id': _b},
+      'agreed without times': (b) => {...b, 'agreed': true},
+      'not agreed with both times': (b) => {
+        ...b,
+        'terms': _t1,
+        'privacy': _t1,
+      },
+      'a time without a zone': (b) => {
+        ...b,
+        'terms': '2026-12-01 03:00:00',
+      },
+      'a number as a time': (b) => {...b, 'terms': 1764558000},
+      'no agreed field': (b) => {...b}..remove('agreed'),
+      'null': (_) => null,
+      'a list': (b) => [b],
+    };
+    for (final MapEntry(key: name, value: reply) in malformed.entries) {
+      test('$name is a failure', () async {
+        final o = await owner();
+        server.onStatusReply = reply;
+        final read = await readRequiredAgreementStatus(o);
+        expect(read.read, AgreementStatusRead.failed);
+        expect(read.status, isNull);
+      });
+    }
+
+    test('a logout during the read: account changed', () async {
+      final o = await owner();
+      server.onStatusReply = (body) {
+        testSupabaseClient!.auth.signOut(scope: SignOutScope.local);
+        return body;
+      };
+      final read = await readRequiredAgreementStatus(o);
+      expect(read.read, AgreementStatusRead.accountChanged);
+    });
+
+    test('nobody is logged in: sends nothing', () async {
+      final read = await readRequiredAgreementStatus(
+        AuthOwner.capture(container),
+      );
+      expect(read.read, AgreementStatusRead.accountChanged);
+      expect(server.requests, isEmpty);
+    });
+  });
+
+  group('deleteOwnAccount', () {
+    List<http.Request> deletes() => [
+      for (final r in server.requests)
+        if (r.url.path == '/functions/v1/delete-user') r,
+    ];
+
+    test('sends the owner id to delete-user once and succeeds on 200', () async {
+      expect(await deleteOwnAccount(await owner()), isTrue);
+      expect(deletes(), hasLength(1));
+      expect(jsonDecode(deletes().single.body), {'userId': _a});
+    });
+
+    test('fails on a server error and does not send again', () async {
+      final o = await owner();
+      server.deleteStatus = 500;
+      expect(await deleteOwnAccount(o), isFalse);
+      expect(deletes(), hasLength(1));
+    });
+
+    test('another account before the request: sends nothing', () async {
+      final o = await owner();
+      await signIn(_b);
+      expect(await deleteOwnAccount(o), isFalse);
+      expect(deletes(), isEmpty);
+    });
+
+    test('nobody is logged in: sends nothing', () async {
+      expect(
+        await deleteOwnAccount(AuthOwner.capture(container)),
+        isFalse,
+      );
+      expect(deletes(), isEmpty);
+    });
+  });
+
+  group('readAccountStanding', () {
+    test('reads only the id and deleted_at of the owner', () async {
+      final o = await owner();
+      server.profiles[_a] = {'id': _a, 'deleted_at': null};
+
+      expect(await readAccountStanding(o), AccountStandingRead.active);
+      final read = server.requests.single;
+      expect(read.url.queryParameters['select'], 'id,deleted_at');
+      expect(read.url.queryParameters['id'], 'eq.$_a');
+    });
+
+    test('a withdrawn account is withdrawn', () async {
+      final o = await owner();
+      server.profiles[_a] = {'id': _a, 'deleted_at': '2026-01-01T00:00:00Z'};
+      expect(await readAccountStanding(o), AccountStandingRead.withdrawn);
+    });
+
+    test('no profile row yet is active', () async {
+      expect(
+        await readAccountStanding(await owner()),
+        AccountStandingRead.active,
+      );
+    });
+
+    for (final (name, raw) in [
+      ('another account', '[{"id":"$_b","deleted_at":null}]'),
+      ('two rows', '[{"id":"$_a"},{"id":"$_a"}]'),
+      ('not a list', '{}'),
+      ('malformed', '{not json'),
+    ]) {
+      test('$name is a failure', () async {
+        final o = await owner();
+        server.rawProfiles = raw;
+        expect(await readAccountStanding(o), AccountStandingRead.failed);
+      });
+    }
+
+    test('a server error is a failure', () async {
+      final o = await owner();
+      server.profileStatus = 500;
+      expect(await readAccountStanding(o), AccountStandingRead.failed);
+    });
+  });
 }
 
 class _Fake extends http.BaseClient {

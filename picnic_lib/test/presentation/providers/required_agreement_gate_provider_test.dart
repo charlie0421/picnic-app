@@ -1,0 +1,550 @@
+// PICNIC-3353: 로그인한 사람은 지금 계정의 서버 상태가 두 동의를 확인할 때만 회원이다.
+// 복원된 세션, 새 로그인, 계정 전환, 앱 복귀, 403 REQUIRED_AGREEMENT 를 다룬다.
+import 'dart:async';
+import 'dart:convert';
+
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:picnic_lib/core/services/agreement_service.dart';
+import 'package:picnic_lib/core/services/auth/auth_owner.dart';
+import 'package:picnic_lib/core/services/required_agreement_signal.dart';
+import 'package:picnic_lib/presentation/providers/required_agreement_gate_provider.dart';
+import 'package:picnic_lib/presentation/providers/user_info_provider.dart';
+import 'package:picnic_lib/supabase_options.dart';
+import 'package:supabase_flutter/supabase_flutter.dart' show SignOutScope;
+
+import '../../helpers/mock_supabase.dart';
+
+const _a = '00000000-0000-4000-8000-00000000000a';
+const _b = '00000000-0000-4000-8000-00000000000b';
+const _t = '2026-12-01T00:00:00Z';
+
+Map<String, dynamic> _profile(String id, {String? deletedAt}) => {
+  'id': id,
+  'nickname': 'n-$id',
+  'star_candy': 7,
+  'star_candy_bonus': 0,
+  'is_admin': false,
+  'is_super_admin': false,
+  'deleted_at': deletedAt,
+};
+
+void agree(String id) =>
+    mockRequiredAgreements[id] = {'terms': _t, 'privacy': _t};
+
+List<Uri> statusReads() => [
+  for (final u in capturedMockRequests)
+    if (u.path.endsWith('/rest/v1/$agreementStatusRpcKey')) u,
+];
+
+List<Uri> submits() => [
+  for (final u in capturedMockRequests)
+    if (u.path.endsWith('/rest/v1/$submitAgreementRpcKey')) u,
+];
+
+/// 회원 프로필 전체를 읽은 요청(탈퇴 여부의 최소 조회는 빼고).
+List<Uri> fullProfileReads() => [
+  for (final u in capturedMockRequests)
+    if (u.path.endsWith('/rest/v1/user_profiles') &&
+        u.queryParameters['select'] != 'id,deleted_at')
+      u,
+];
+
+void main() {
+  TestWidgetsFlutterBinding.ensureInitialized();
+
+  late ProviderContainer container;
+  late List<MemberGateState> states;
+
+  MemberGateState gate() => container.read(requiredAgreementGateProvider);
+  RequiredAgreementGate notifier() =>
+      container.read(requiredAgreementGateProvider.notifier);
+
+  Future<void> turns([int n = 20]) async {
+    for (var i = 0; i < n; i++) {
+      await Future<void>.delayed(Duration.zero);
+    }
+  }
+
+  Future<MemberGateState> settle() =>
+      notifier().settle(AuthOwner.capture(container));
+
+  void watch() {
+    states = [];
+    container.listen(
+      requiredAgreementGateProvider,
+      (_, next) => states.add(next),
+      fireImmediately: true,
+    );
+  }
+
+  Future<void> signIn(String id) async {
+    nextSignInUserId = id;
+    await supabase.auth.signInWithPassword(email: 'x@test.com', password: 'x');
+  }
+
+  setUp(() async {
+    await setupMockSupabaseWithAuth({
+      'user_profiles': [_profile(_a), _profile(_b)],
+    }, userId: _a);
+    container = ProviderContainer();
+  });
+
+  tearDown(() {
+    container.dispose();
+    RequiredAgreementPolicy.enforced = false;
+    tearDownMockSupabase();
+  });
+
+  test('a guest is a guest and sends nothing', () async {
+    await supabase.auth.signOut(scope: SignOutScope.local);
+    capturedMockRequests.clear();
+    watch();
+    await turns();
+
+    expect(gate(), isA<MemberGateGuest>());
+    expect(capturedMockRequests, isEmpty);
+  });
+
+  test(
+    'a restored agreed session is checking first, then a member after one status and one standing read',
+    () async {
+      agree(_a);
+      capturedMockRequests.clear();
+      watch();
+      expect(states.first, isA<MemberGateChecking>());
+      expect(states.first.userId, _a);
+
+      final settled = await settle();
+      expect(settled, isA<MemberGateMember>());
+      expect(settled.userId, _a);
+      expect(statusReads(), hasLength(1));
+      expect(
+        capturedMockRequests
+            .where((u) => u.path.endsWith('/user_profiles'))
+            .map((u) => u.queryParameters['select']),
+        ['id,deleted_at'],
+      );
+      expect(fullProfileReads(), isEmpty);
+      expect(submits(), isEmpty);
+    },
+  );
+
+  test('a restored session without consent is pending and submits nothing', () async {
+    watch();
+    expect(await settle(), isA<MemberGatePending>());
+    expect(submits(), isEmpty);
+    expect(capturedMockWrites.where((r) => r.url.path.contains('user_agreement')), isEmpty);
+  });
+
+  test('a partial consent is pending', () async {
+    mockRequiredAgreements[_a] = {'terms': _t, 'privacy': null};
+    watch();
+    expect(await settle(), isA<MemberGatePending>());
+  });
+
+  for (final (name, raw) in [
+    ('agreed without times', '{"user_id":"$_a","agreed":true,"terms":null,"privacy":null}'),
+    ('another account', '{"user_id":"$_b","agreed":true,"terms":"$_t","privacy":"$_t"}'),
+    ('a time without a zone', '{"user_id":"$_a","agreed":true,"terms":"2026-12-01T00:00:00","privacy":"$_t"}'),
+    ('a list', '[{"user_id":"$_a","agreed":true,"terms":"$_t","privacy":"$_t"}]'),
+    ('not JSON', '{oops'),
+  ]) {
+    test('a status that is $name is unavailable, never a member', () async {
+      rawTableBodies[agreementStatusRpcKey] = raw;
+      watch();
+      expect(await settle(), isA<MemberGateUnavailable>());
+      expect(states.whereType<MemberGateMember>(), isEmpty);
+    });
+  }
+
+  test('a server error on the status read is unavailable', () async {
+    tableGates[agreementStatusRpcKey] = (_) => Future<int?>.value(500);
+    watch();
+    expect(await settle(), isA<MemberGateUnavailable>());
+  });
+
+  test('unavailable, then retry: reads again and becomes a member', () async {
+    rawTableBodies[agreementStatusRpcKey] = '{oops';
+    watch();
+    expect(await settle(), isA<MemberGateUnavailable>());
+    final before = statusReads().length;
+
+    rawTableBodies.remove(agreementStatusRpcKey);
+    agree(_a);
+    notifier().retry();
+    expect(gate(), isA<MemberGateChecking>());
+    expect(await settle(), isA<MemberGateMember>());
+    expect(statusReads().length, before + 1);
+  });
+
+  test('a failed standing read is unavailable even when the status is agreed', () async {
+    agree(_a);
+    rawTableBodies['user_profiles'] = '{oops';
+    watch();
+    expect(await settle(), isA<MemberGateUnavailable>());
+  });
+
+  test('a withdrawn account is inactive even when it agreed', () async {
+    agree(_a);
+    rawTableBodies['user_profiles'] =
+        '[{"id":"$_a","deleted_at":"2026-01-01T00:00:00Z"}]';
+    watch();
+    final settled = await settle();
+    expect(settled, isA<MemberGateInactive>());
+    expect((settled as MemberGateInactive).reason, MemberInactiveReason.withdrawn);
+  });
+
+  test(
+    'A to B while the status of A is outstanding: the late answer of A is dropped',
+    () async {
+      agree(_a);
+      final heldA = Completer<int?>();
+      tableGates[agreementStatusRpcKey] = (i) =>
+          i == 0 ? heldA.future : Future<int?>.value();
+      watch();
+      await turns();
+      expect(gate(), isA<MemberGateChecking>());
+
+      await signIn(_b);
+      await turns();
+      expect(gate().userId, _b);
+      heldA.complete(null);
+      await turns();
+      final settled = await settle();
+
+      expect(settled, isA<MemberGatePending>());
+      expect(settled.userId, _b);
+      expect(
+        states.where((s) => s is MemberGateMember && s.userId == _a),
+        isEmpty,
+        reason: 'A was agreed, but its answer came after the switch',
+      );
+    },
+  );
+
+  test('a member who switches to an account without consent is not a member', () async {
+    agree(_a);
+    watch();
+    expect(await settle(), isA<MemberGateMember>());
+
+    await signIn(_b);
+    // settle 은 아직 오지 않은 인증 이벤트를 기다리지 않고 지금 세션과 맞춘다.
+    final settling = settle();
+    expect(gate(), isA<MemberGateChecking>());
+    expect(gate().userId, _b);
+    expect(await settling, isA<MemberGatePending>());
+  });
+
+  test('a token refresh keeps the member and reads nothing', () async {
+    agree(_a);
+    watch();
+    await settle();
+    final reads = statusReads().length;
+
+    await supabase.auth.refreshSession();
+    await turns();
+
+    expect(gate(), isA<MemberGateMember>());
+    expect(statusReads().length, reads);
+  });
+
+  test('a new login of the same account checks again', () async {
+    agree(_a);
+    watch();
+    await settle();
+    final reads = statusReads().length;
+
+    await signIn(_a);
+    final settling = settle();
+    expect(gate(), isA<MemberGateChecking>());
+    expect(await settling, isA<MemberGateMember>());
+    expect(statusReads().length, reads + 1);
+  });
+
+  test('a logout is a guest', () async {
+    agree(_a);
+    watch();
+    await settle();
+    await supabase.auth.signOut(scope: SignOutScope.local);
+    await turns();
+    expect(gate(), isA<MemberGateGuest>());
+  });
+
+  test(
+    'foreground: member access closes while checking and opens again only when the server confirms',
+    () async {
+      agree(_a);
+      watch();
+      await settle();
+      final held = Completer<int?>();
+      tableGates[agreementStatusRpcKey] = (_) => held.future;
+
+      notifier().recheck();
+      expect(gate(), isA<MemberGateChecking>(), reason: 'closed at once');
+      await turns();
+      expect(gate(), isA<MemberGateChecking>());
+      held.complete(null);
+      await turns();
+
+      expect(gate(), isA<MemberGateMember>());
+      expect(submits(), isEmpty);
+    },
+  );
+
+  test('foreground: the server says pending, so the member is pending', () async {
+    agree(_a);
+    watch();
+    await settle();
+    mockRequiredAgreements.clear();
+
+    notifier().recheck();
+    expect(await settle(), isA<MemberGatePending>());
+  });
+
+  test(
+    'foreground: a failed read is unavailable with retry, never the old member',
+    () async {
+      agree(_a);
+      watch();
+      await settle();
+      final before = states.length;
+      rawTableBodies[agreementStatusRpcKey] = '{oops';
+
+      notifier().recheck();
+      expect(await settle(), isA<MemberGateUnavailable>());
+      expect(
+        states.skip(before).whereType<MemberGateMember>(),
+        isEmpty,
+        reason: 'member access is not kept after a failed resume read',
+      );
+
+      rawTableBodies.remove(agreementStatusRpcKey);
+      notifier().retry();
+      expect(await settle(), isA<MemberGateMember>());
+    },
+  );
+
+  test('foreground: a pending member is checked again', () async {
+    watch();
+    await settle();
+    agree(_a);
+
+    notifier().recheck();
+    expect(gate(), isA<MemberGateChecking>());
+    expect(await settle(), isA<MemberGateMember>());
+  });
+
+  group('REQUIRED_AGREEMENT', () {
+    RequiredAgreementRejection current({
+      String userId = _a,
+      String? sessionId,
+      int? epoch,
+    }) => RequiredAgreementRejection(
+      userId: userId,
+      sessionId:
+          sessionId ?? authSessionIdOf(supabase.auth.currentSession),
+      epoch: epoch ?? RequiredAgreementSignals.epoch,
+    );
+
+    test('a rejection of the current login closes member access and reads again', () async {
+      agree(_a);
+      watch();
+      await settle();
+      final reads = statusReads().length;
+      mockRequiredAgreements.clear();
+
+      RequiredAgreementSignals.report(current());
+      await turns();
+
+      expect(states.whereType<MemberGateChecking>().length, 2);
+      expect(gate(), isA<MemberGatePending>());
+      expect(statusReads().length, reads + 1);
+      expect(submits(), isEmpty, reason: 'nothing is replayed or submitted');
+    });
+
+    final stale = <String, RequiredAgreementRejection Function()>{
+      'an older epoch': () =>
+          current(epoch: RequiredAgreementSignals.epoch - 1),
+      'another account': () => current(userId: _b),
+      'another login': () => current(sessionId: 'another-session'),
+    };
+    for (final MapEntry(key: name, value: make) in stale.entries) {
+      test('a rejection from $name is ignored', () async {
+        agree(_a);
+        watch();
+        await settle();
+        final reads = statusReads().length;
+
+        RequiredAgreementSignals.report(make());
+        await turns();
+
+        expect(gate(), isA<MemberGateMember>());
+        expect(statusReads().length, reads);
+      });
+    }
+
+    test(
+      'a rejection of a request sent before a sign-out and sign-in of the same account is ignored',
+      () async {
+        agree(_a);
+        watch();
+        await settle();
+        final old = current();
+
+        await supabase.auth.signOut(scope: SignOutScope.local);
+        await turns();
+        await signIn(_a);
+        expect(await settle(), isA<MemberGateMember>());
+        final reads = statusReads().length;
+
+        RequiredAgreementSignals.report(old);
+        await turns();
+
+        expect(gate(), isA<MemberGateMember>());
+        expect(statusReads().length, reads);
+      },
+    );
+
+    test(
+      'a rejection without a login id from before a re-login of the same account is ignored',
+      () async {
+        // 토큰에 session_id 가 없으면 로그인 비교를 할 수 없다. 그때는 세대만 막는다.
+        agree(_a);
+        watch();
+        await settle();
+        final old = RequiredAgreementRejection(
+          userId: _a,
+          sessionId: null,
+          epoch: RequiredAgreementSignals.epoch,
+        );
+
+        await supabase.auth.signOut(scope: SignOutScope.local);
+        await turns();
+        await signIn(_a);
+        expect(await settle(), isA<MemberGateMember>());
+        final reads = statusReads().length;
+
+        RequiredAgreementSignals.report(old);
+        await turns();
+
+        expect(gate(), isA<MemberGateMember>());
+        expect(statusReads().length, reads);
+      },
+    );
+
+    test('a rejection without a login id from the current epoch closes access', () async {
+      agree(_a);
+      watch();
+      await settle();
+      mockRequiredAgreements.clear();
+
+      RequiredAgreementSignals.report(
+        RequiredAgreementRejection(
+          userId: _a,
+          sessionId: null,
+          epoch: RequiredAgreementSignals.epoch,
+        ),
+      );
+      await turns();
+
+      expect(gate(), isA<MemberGatePending>());
+    });
+  });
+
+  group('confirmAgreed', () {
+    RequiredAgreementStatus memberStatus(String id) =>
+        RequiredAgreementStatus.parse({
+          'user_id': id,
+          'agreed': true,
+          'terms': _t,
+          'privacy': _t,
+        })!;
+
+    test('opens member access for the pending owner', () async {
+      watch();
+      await settle();
+      final owner = AuthOwner.capture(container);
+
+      expect(notifier().confirmAgreed(owner, memberStatus(_a)), isTrue);
+      expect(gate(), isA<MemberGateMember>());
+    });
+
+    test('does nothing for an owner that has ended', () async {
+      watch();
+      await settle();
+      final stale = AuthOwner.capture(container);
+      await signIn(_b);
+      await settle();
+
+      expect(notifier().confirmAgreed(stale, memberStatus(_a)), isFalse);
+      expect(gate().userId, _b);
+      expect(gate(), isNot(isA<MemberGateMember>()));
+    });
+
+    test('does nothing with the status of another account', () async {
+      watch();
+      await settle();
+      final owner = AuthOwner.capture(container);
+
+      expect(notifier().confirmAgreed(owner, memberStatus(_b)), isFalse);
+      expect(gate(), isA<MemberGatePending>());
+    });
+  });
+
+  group('enforced UserInfo', () {
+    setUp(() async {
+      // 프로필 전체 조회는 .single() 이고 모의 서버는 id 로 거르지 않는다. 한
+      // 계정의 행만 둔다. 계정을 바꾸는 테스트는 rawTableBodies 로 바꾼다.
+      container.dispose();
+      await setupMockSupabaseWithAuth({
+        'user_profiles': [_profile(_a)],
+      }, userId: _a);
+      container = ProviderContainer();
+      RequiredAgreementPolicy.enforced = true;
+    });
+
+    test('reads no member profile before the member is confirmed', () async {
+      watch();
+      container.listen(userInfoProvider, (_, _) {});
+      expect(await settle(), isA<MemberGatePending>());
+      await turns();
+
+      expect(container.read(userInfoProvider).value, isNull);
+      expect(
+        await container.read(userInfoProvider.notifier).getUserProfiles(),
+        isNull,
+      );
+      expect(fullProfileReads(), isEmpty);
+    });
+
+    test('reads the profile once the member is confirmed', () async {
+      agree(_a);
+      watch();
+      container.listen(userInfoProvider, (_, _) {});
+      expect(await settle(), isA<MemberGateMember>());
+      await turns();
+
+      final profile = await container.read(userInfoProvider.future);
+      expect(profile?.id, _a);
+      expect(fullProfileReads(), isNotEmpty);
+    });
+
+    test('drops the profile of A when B signs in without consent', () async {
+      agree(_a);
+      watch();
+      container.listen(userInfoProvider, (_, _) {});
+      await settle();
+      expect((await container.read(userInfoProvider.future))?.id, _a);
+      final readsOfA = fullProfileReads().length;
+
+      rawTableBodies['user_profiles'] = jsonEncode([_profile(_b)]);
+      await signIn(_b);
+      await settle();
+      await turns();
+
+      expect(container.read(userInfoProvider).value, isNull);
+      expect(fullProfileReads().length, readsOfA, reason: 'nothing is read for B');
+    });
+  });
+}

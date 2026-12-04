@@ -24,6 +24,7 @@ import 'package:picnic_lib/presentation/pages/signup/agreement_terms_page.dart';
 import 'package:picnic_lib/presentation/pages/signup/sign_up_host.dart';
 import 'package:picnic_lib/presentation/providers/app_setting_provider.dart';
 import 'package:picnic_lib/presentation/providers/navigation_provider.dart';
+import 'package:picnic_lib/presentation/providers/required_agreement_gate_provider.dart';
 import 'package:picnic_lib/presentation/providers/user_info_provider.dart';
 import 'package:picnic_lib/presentation/screens/signup/signup_screen.dart';
 import 'package:picnic_lib/presentation/widgets/ui/loading_overlay_widgets.dart';
@@ -527,19 +528,31 @@ class _LoginScreenState extends ConsumerState<LoginPage> {
           return;
         }
 
-        final userInfo = _container.read(userInfoProvider.notifier);
-        var read = await userInfo.readLoginProfile(owner);
+        // 동의 여부는 서버의 필수 동의 상태로, 탈퇴 여부는 id·deleted_at 만 읽어
+        // 판단한다. 동의 전에는 회원 프로필 전체를 읽지 않는다(PICNIC-3353).
+        final gate = _container.read(requiredAgreementGateProvider.notifier);
+        var standing = await gate.settle(owner);
         if (!await owner.stillCurrent() || !owner.isCurrent) {
-          logger.w('The account changed while the profile was read');
+          logger.w('The account changed while the agreement was read');
           return;
         }
         // 실패한 조회로는 동의·탈퇴 여부를 모른다. 동의를 묻지 않고 다시 읽는다.
-        // 그만두면 로그인은 그대로이고, 동의는 다음 로그인에서 묻는다.
-        while (!read.ok) {
+        // 그만두면 로그인은 그대로이고, 앱의 동의 확인 화면이 다시 시도를 맡는다.
+        while (standing is MemberGateUnavailable &&
+            standing.userId == owner.userId) {
           if (!await _askRetry(owner)) return;
           if (!await owner.stillCurrent() || !owner.isCurrent) return;
-          read = await userInfo.readLoginProfile(owner);
+          gate.retry();
+          standing = await gate.settle(owner);
           if (!await owner.stillCurrent() || !owner.isCurrent) return;
+        }
+        if (standing.userId != owner.userId) return;
+        final hasAgreement = isConfirmedMember(standing, owner.userId);
+        final isDeleted =
+            standing is MemberGateInactive &&
+            standing.reason == MemberInactiveReason.withdrawn;
+        if (!hasAgreement && !isDeleted && standing is! MemberGatePending) {
+          return;
         }
 
         // Navigator 컨텍스트 사전 확인
@@ -549,10 +562,11 @@ class _LoginScreenState extends ConsumerState<LoginPage> {
           return;
         }
 
+        final userInfo = _container.read(userInfoProvider.notifier);
         final action = LoginPageHelper.determinePostLoginAction(
-          profileExists: read.profile != null,
-          isDeleted: read.profile?.deletedAt != null,
-          hasAgreement: read.profile?.userAgreement != null,
+          profileExists: true,
+          isDeleted: isDeleted,
+          hasAgreement: hasAgreement,
         );
 
         switch (action) {

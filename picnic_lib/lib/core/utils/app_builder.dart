@@ -54,6 +54,7 @@ class AppBuilder {
     required List<LocalizationsDelegate<dynamic>> localizationsDelegates,
     required List<Locale> supportedLocales,
     required Locale locale,
+    TransitionBuilder? builder,
   }) {
     // ScreenUtil 초기화 문제를 해결하기 위한 개선된 구현
     return ScreenUtilInit(
@@ -87,6 +88,7 @@ class AppBuilder {
               localizationsDelegates: localizationsDelegates,
               supportedLocales: supportedLocales,
               locale: locale,
+              builder: builder,
             );
 
         return safeChild;
@@ -102,6 +104,7 @@ class AppBuilder {
         localizationsDelegates: localizationsDelegates,
         supportedLocales: supportedLocales,
         locale: locale,
+        builder: builder,
       ),
     );
   }
@@ -117,6 +120,7 @@ class AppBuilder {
     required List<LocalizationsDelegate<dynamic>> localizationsDelegates,
     required List<Locale> supportedLocales,
     required Locale locale,
+    TransitionBuilder? builder,
   }) {
     // OverlaySupport 토스트는 MaterialApp 바깥 오버레이에 그려지므로, 글자 크기
     // 상한은 그 위에 둔다. 앱·다이얼로그·토스트가 모두 같은 상한을 받는다.
@@ -134,6 +138,7 @@ class AppBuilder {
             localizationsDelegates: localizationsDelegates,
             supportedLocales: supportedLocales,
             locale: locale,
+            builder: builder,
           ),
         ),
       ),
@@ -151,6 +156,7 @@ class AppBuilder {
     required List<LocalizationsDelegate<dynamic>> localizationsDelegates,
     required List<Locale> supportedLocales,
     required Locale locale,
+    TransitionBuilder? builder,
   }) {
     return MaterialApp(
       navigatorKey: navigatorKey,
@@ -162,6 +168,8 @@ class AppBuilder {
       debugShowCheckedModeBanner: false,
       routes: routes,
       home: home,
+      // 내비게이터 바깥에 두는 앱 공통 층. PICNIC 은 필수 동의 확인을 둔다.
+      builder: builder,
       locale: locale,
       supportedLocales: supportedLocales,
       localizationsDelegates: localizationsDelegates,

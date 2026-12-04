@@ -1,0 +1,303 @@
+import 'dart:async';
+
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:picnic_lib/core/services/agreement_service.dart';
+import 'package:picnic_lib/core/services/auth/auth_owner.dart';
+import 'package:picnic_lib/core/services/required_agreement_signal.dart';
+import 'package:picnic_lib/supabase_options.dart';
+import 'package:supabase_flutter/supabase_flutter.dart'
+    show Session, SupabaseClient;
+
+/// 앱이 회원 화면을 동의 확인 뒤에만 열지 정한다 (PICNIC-3353).
+///
+/// PICNIC 앱만 켠다. 켜면 [UserInfo] 는 [MemberGateMember] 로 확인된 계정의
+/// 프로필만 읽는다. TTJA 와 테스트의 기본값은 꺼짐이며 기존 동작을 그대로 둔다.
+abstract final class RequiredAgreementPolicy {
+  static bool enforced = false;
+}
+
+/// 지금 로그인 계정의 필수 동의 상태.
+sealed class MemberGateState {
+  const MemberGateState();
+
+  /// 이 상태의 계정. 로그인하지 않았으면 null.
+  String? get userId => null;
+}
+
+/// 로그인하지 않았다. 공개 화면만 쓴다.
+final class MemberGateGuest extends MemberGateState {
+  const MemberGateGuest();
+}
+
+/// 로그인했지만 서버 상태를 아직 모른다. 회원 화면을 열지 않는다.
+final class MemberGateChecking extends MemberGateState {
+  const MemberGateChecking(this.userId);
+
+  @override
+  final String userId;
+}
+
+/// 서버가 두 동의가 없다고 확인했다. 동의 화면을 보여 준다.
+final class MemberGatePending extends MemberGateState {
+  const MemberGatePending(this.userId);
+
+  @override
+  final String userId;
+}
+
+/// 상태를 읽지 못했다(네트워크, 형식 오류). 다시 시도하거나 로그아웃한다.
+final class MemberGateUnavailable extends MemberGateState {
+  const MemberGateUnavailable(this.userId);
+
+  @override
+  final String userId;
+}
+
+enum MemberInactiveReason { withdrawn, anonymous }
+
+/// 회원으로 쓸 수 없는 계정이다(탈퇴, 익명 로그인). 로그아웃만 할 수 있다.
+final class MemberGateInactive extends MemberGateState {
+  const MemberGateInactive(this.userId, this.reason);
+
+  @override
+  final String userId;
+  final MemberInactiveReason reason;
+}
+
+/// 서버가 두 동의를 확인한 회원이다.
+final class MemberGateMember extends MemberGateState {
+  const MemberGateMember(this.userId, this.status);
+
+  @override
+  final String userId;
+  final RequiredAgreementStatus status;
+}
+
+final requiredAgreementGateProvider =
+    NotifierProvider<RequiredAgreementGate, MemberGateState>(
+      RequiredAgreementGate.new,
+      name: 'requiredAgreementGate',
+    );
+
+/// [state] 가 [userId] 계정의 확인된 회원 상태인가.
+bool isConfirmedMember(MemberGateState state, String? userId) =>
+    userId != null && state is MemberGateMember && state.userId == userId;
+
+/// 지금 로그인 계정([liveUserId])에게 회원 화면과 앱 내비게이터를 열어도 되는가.
+/// 로그인하지 않았거나, 그 계정이 확인된 회원일 때만 true 다.
+bool isMemberGateOpen(MemberGateState state, String? liveUserId) =>
+    liveUserId == null || isConfirmedMember(state, liveUserId);
+
+/// 지금 Supabase 세션의 계정. 클라이언트가 아직 없으면 null.
+String? liveAuthUserId() {
+  try {
+    return supabase.auth.currentUser?.id;
+  } on StateError {
+    return null;
+  }
+}
+
+/// 지금 로그인 계정의 필수 동의 상태를 관리한다.
+///
+/// 계정이 바뀌면(복원된 세션, 로그인, 계정 전환, 같은 계정의 새 로그인) 상태를
+/// [MemberGateChecking] 으로 바꾸고 서버에서 다시 읽는다. 토큰 갱신은 바뀐 것이
+/// 아니다. 각 확인은 세대 번호를 가지며, 더 새 확인이나 계정 전환이 있으면 늦게
+/// 끝난 확인의 결과는 버린다.
+class RequiredAgreementGate extends Notifier<MemberGateState> {
+  SupabaseClient? _client;
+  String? _userId;
+  String? _sessionId;
+  int _generation = 0;
+  Completer<MemberGateState>? _settled;
+
+  /// Supabase 클라이언트를 관측하고 있는가. 클라이언트가 생기기 전에 만들어졌으면
+  /// false 이고, 화면이 provider 를 다시 만든다.
+  bool get attached => _client != null;
+
+  @override
+  MemberGateState build() {
+    _client = null;
+    final SupabaseClient client;
+    try {
+      client = supabase;
+    } on StateError {
+      return const MemberGateGuest();
+    }
+    _client = client;
+    final auth = client.auth.onAuthStateChange.listen(
+      (event) => _observe(event.session),
+      // 인증 오류에는 세션 정보가 담길 수 있다. 기록하지 않고 지금 세션과 맞춘다.
+      onError: (Object _, StackTrace _) => _observe(client.auth.currentSession),
+    );
+    final rejections = RequiredAgreementSignals.rejections.listen(_onRejected);
+    ref.onDispose(() {
+      _generation++;
+      unawaited(auth.cancel());
+      unawaited(rejections.cancel());
+      final settled = _settled;
+      _settled = null;
+      if (settled != null && !settled.isCompleted) {
+        settled.complete(const MemberGateGuest());
+      }
+    });
+    final session = client.auth.currentSession;
+    _userId = session?.user.id;
+    _sessionId = authSessionIdOf(session);
+    return _enter(session);
+  }
+
+  /// [owner] 의 상태가 정해질 때까지 기다린다. 로그인 화면이 쓴다.
+  ///
+  /// 확인 중이면 그 확인의 결과를, 아니면 지금 상태를 돌려준다. 돌려받은 상태의
+  /// 계정이 [owner] 가 아닐 수 있으므로 호출 측이 [owner] 를 다시 확인한다.
+  Future<MemberGateState> settle(AuthOwner owner) async {
+    if (!ref.mounted) return const MemberGateGuest();
+    // 로그인 직후에는 세션이 바뀌었지만 그 이벤트가 아직 오지 않았을 수 있다.
+    _observe(_client?.auth.currentSession);
+    while (ref.mounted) {
+      final current = state;
+      final settled = _settled;
+      if (current is! MemberGateChecking || settled == null) return current;
+      await settled.future;
+    }
+    return const MemberGateGuest();
+  }
+
+  /// 상태를 읽지 못한 뒤 다시 시도한다.
+  void retry() {
+    if (!ref.mounted) return;
+    final current = state;
+    if (current is MemberGateUnavailable && current.userId == _userId) {
+      _restart();
+    }
+  }
+
+  /// 앱이 다시 앞으로 왔을 때 다시 확인한다. 확인하는 동안 회원 화면을 닫는다.
+  /// 지금 상태를 읽어 회원으로 확인될 때만 다시 연다. 읽지 못하면 다시 시도·
+  /// 로그아웃 화면이다.
+  void recheck() {
+    if (!ref.mounted) return;
+    switch (state) {
+      case MemberGateMember() || MemberGatePending() || MemberGateUnavailable():
+        _restart();
+      case MemberGateGuest() || MemberGateChecking() || MemberGateInactive():
+        break;
+    }
+  }
+
+  /// 동의 화면에서 저장을 확인한 뒤 부른다. [owner] 가 지금 로그인이고 [status]
+  /// 가 그 계정의 확인된 동의이며, 지금 상태가 그 계정의 동의 대기일 때만 회원이
+  /// 된다. 그렇지 않으면 서버에서 다시 확인한다.
+  bool confirmAgreed(AuthOwner owner, RequiredAgreementStatus status) {
+    if (!ref.mounted ||
+        !owner.isCurrent ||
+        owner.userId != _userId ||
+        !status.isMemberOf(owner.userId)) {
+      return false;
+    }
+    final current = state;
+    if (isConfirmedMember(current, owner.userId)) return true;
+    if (current is MemberGatePending && current.userId == owner.userId) {
+      _generation++;
+      _set(MemberGateMember(current.userId, status));
+      return true;
+    }
+    if (current is! MemberGateInactive && current is! MemberGateGuest) {
+      _restart();
+    }
+    return false;
+  }
+
+  void _observe(Session? session) {
+    if (!ref.mounted) return;
+    final userId = session?.user.id;
+    final sessionId = authSessionIdOf(session);
+    // 토큰 갱신과 같은 이벤트의 재전달은 같은 계정·같은 로그인이다.
+    if (userId == _userId && sessionId == _sessionId) return;
+    _userId = userId;
+    _sessionId = sessionId;
+    RequiredAgreementSignals.advanceEpoch();
+    _set(_enter(session));
+  }
+
+  /// [session] 의 확인을 새로 시작하고 첫 상태를 돌려준다.
+  MemberGateState _enter(Session? session) {
+    final generation = ++_generation;
+    if (session == null) return const MemberGateGuest();
+    final user = session.user;
+    if (user.isAnonymous) {
+      return MemberGateInactive(user.id, MemberInactiveReason.anonymous);
+    }
+    _settled ??= Completer<MemberGateState>();
+    scheduleMicrotask(() => _check(generation));
+    return MemberGateChecking(user.id);
+  }
+
+  void _restart() {
+    final userId = _userId;
+    if (userId == null) return;
+    final generation = ++_generation;
+    _settled ??= Completer<MemberGateState>();
+    _set(MemberGateChecking(userId));
+    scheduleMicrotask(() => _check(generation));
+  }
+
+  /// 지금 계정의 동의 상태와 탈퇴 여부를 읽어 상태를 정한다. 읽지 못하면 회원이
+  /// 아니라 [MemberGateUnavailable] 이다.
+  Future<void> _check(int generation) async {
+    if (!ref.mounted || generation != _generation) return;
+    final owner = AuthOwner.captureRef(ref);
+    final userId = owner.userId;
+    if (userId == null || userId != _userId) return;
+
+    final (status, standing) = await (
+      readRequiredAgreementStatus(owner),
+      readAccountStanding(owner),
+    ).wait;
+    if (!ref.mounted || generation != _generation || !owner.isCurrent) return;
+    if (status.read == AgreementStatusRead.accountChanged ||
+        standing == AccountStandingRead.accountChanged) {
+      // 인증 이벤트가 새 확인을 시작한다.
+      return;
+    }
+
+    final MemberGateState next;
+    if (standing == AccountStandingRead.withdrawn) {
+      next = MemberGateInactive(userId, MemberInactiveReason.withdrawn);
+    } else if (status.read == AgreementStatusRead.failed ||
+        standing == AccountStandingRead.failed) {
+      next = MemberGateUnavailable(userId);
+    } else if (status.status!.isMemberOf(userId)) {
+      next = MemberGateMember(userId, status.status!);
+    } else {
+      next = MemberGatePending(userId);
+    }
+    _set(next);
+  }
+
+  void _set(MemberGateState next) {
+    state = next;
+    if (next is MemberGateChecking) return;
+    final settled = _settled;
+    _settled = null;
+    if (settled != null && !settled.isCompleted) settled.complete(next);
+  }
+
+  /// 보호된 요청이 필수 동의 없음으로 거절됐다. 그 요청을 보낸 계정·로그인·세대가
+  /// 지금과 같을 때만 회원 화면을 닫고 다시 확인한다. 요청은 다시 보내지 않는다.
+  void _onRejected(RequiredAgreementRejection rejection) {
+    if (!ref.mounted || rejection.epoch != RequiredAgreementSignals.epoch) {
+      return;
+    }
+    final live = _client?.auth.currentSession;
+    if (rejection.userId != _userId || live?.user.id != rejection.userId) {
+      return;
+    }
+    final sessionId = authSessionIdOf(live);
+    if (rejection.sessionId != null &&
+        (rejection.sessionId != sessionId || sessionId != _sessionId)) {
+      return;
+    }
+    if (state is MemberGateMember) _restart();
+  }
+}

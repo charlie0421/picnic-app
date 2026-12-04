@@ -65,6 +65,131 @@ int _signIns = 0;
 /// 값이 있으면 로그인 응답의 사용자를 이 값으로 바꾼다(다른 계정의 로그인).
 String? nextSignInUserId;
 
+/// 필수 동의 RPC 의 표 이름(`rpc/<함수>`). 지연·게이트·상태 코드·원본 본문을 이
+/// 키로 정한다 (PICNIC-3353).
+const agreementStatusRpcKey = 'rpc/get_required_agreement_status';
+const submitAgreementRpcKey = 'rpc/submit_required_agreement';
+
+/// 서버가 저장한 필수 동의. 계정 ID → `{terms, privacy}`.
+///
+/// 비어 있으면 상태 RPC 는 프로필 픽스처의 `user_agreement` 를 따른다(예전
+/// 테스트의 동의 기록). 저장 RPC 는 처음 저장한 시각을 바꾸지 않는다. 저장 시각은
+/// `user_agreement` 픽스처에 그 계정의 행이 있으면 그 값, 없으면 지금이다.
+final Map<String, Map<String, String?>> mockRequiredAgreements = {};
+
+/// 요청의 Bearer 토큰의 `sub`. 로그인하지 않은 요청은 null.
+String? _requestUserId(http.Request request) {
+  final auth = request.headers['Authorization'] ?? request.headers['authorization'];
+  if (auth == null || !auth.startsWith('Bearer ')) return null;
+  final parts = auth.substring(7).split('.');
+  if (parts.length != 3) return null;
+  try {
+    final payload = jsonDecode(
+      utf8.decode(base64Url.decode(base64Url.normalize(parts[1]))),
+    );
+    return payload is Map ? payload['sub'] as String? : null;
+  } catch (_) {
+    return null;
+  }
+}
+
+/// 원본 본문 또는 픽스처에서 [table] 의 행 목록.
+List<Map<String, dynamic>> _fixtureRows(
+  Map<String, dynamic> tableResponses,
+  String table,
+) {
+  Object? data;
+  final raw = rawTableBodies[table];
+  if (raw != null) {
+    try {
+      data = jsonDecode(raw);
+    } catch (_) {
+      return const [];
+    }
+  } else {
+    data = tableResponses[table];
+  }
+  if (data is! List) return const [];
+  return [
+    for (final row in data)
+      if (row is Map) row.cast<String, dynamic>(),
+  ];
+}
+
+Map<String, dynamic> _agreementStatusOf(
+  Map<String, dynamic> tableResponses,
+  String userId,
+) {
+  var stored = mockRequiredAgreements[userId];
+  if (stored == null) {
+    for (final row in _fixtureRows(tableResponses, 'user_profiles')) {
+      final embed = row['user_agreement'];
+      if (row['id'] == userId && embed is Map) {
+        stored = {
+          'terms': embed['terms'] as String?,
+          'privacy': embed['privacy'] as String?,
+        };
+      }
+    }
+  }
+  final terms = stored?['terms'];
+  final privacy = stored?['privacy'];
+  return {
+    'user_id': userId,
+    'agreed': terms != null && privacy != null,
+    'terms': terms,
+    'privacy': privacy,
+  };
+}
+
+http.Response? _agreementRpc(
+  http.Request request,
+  String tableName,
+  Map<String, dynamic> tableResponses,
+) {
+  if (tableName != agreementStatusRpcKey && tableName != submitAgreementRpcKey) {
+    return null;
+  }
+  http.Response reply(Object? body, int status) => http.Response(
+    jsonEncode(body),
+    status,
+    request: request,
+    headers: {'content-type': 'application/json'},
+  );
+  final userId = _requestUserId(request);
+  if (userId == null) return reply({'message': 'not signed in'}, 401);
+  if (tableName == submitAgreementRpcKey) {
+    final choices = jsonDecode(request.body);
+    if (choices is! Map ||
+        choices['p_terms_accepted'] != true ||
+        choices['p_privacy_accepted'] != true) {
+      return reply({'message': 'Both choices must be accepted'}, 400);
+    }
+    final current = _agreementStatusOf(tableResponses, userId);
+    if (current['agreed'] != true) {
+      final now = DateTime.now().toUtc().toIso8601String();
+      Map<String, dynamic>? fixture;
+      for (final r in _fixtureRows(tableResponses, 'user_agreement')) {
+        if (r['id'] == userId) fixture = r;
+      }
+      mockRequiredAgreements[userId] = {
+        'terms': current['terms'] as String? ??
+            fixture?['terms'] as String? ??
+            now,
+        'privacy': current['privacy'] as String? ??
+            fixture?['privacy'] as String? ??
+            now,
+      };
+    } else {
+      mockRequiredAgreements[userId] ??= {
+        'terms': current['terms'] as String?,
+        'privacy': current['privacy'] as String?,
+      };
+    }
+  }
+  return reply(_agreementStatusOf(tableResponses, userId), 200);
+}
+
 /// Supabase 테스트용 Mock HTTP 응답 설정
 ///
 /// 사용법:
@@ -124,6 +249,7 @@ void _setupClient(Map<String, dynamic> tableResponses, {
   tableGates.clear();
   _tableGateCounts.clear();
   nextSignInUserId = null;
+  mockRequiredAgreements.clear();
 
   final mockClient = MockClient((request) async {
     final uri = request.url;
@@ -260,7 +386,21 @@ void _setupClient(Map<String, dynamic> tableResponses, {
       }
 
       if (tableResponses.containsKey(tableName)) {
-        final data = tableResponses[tableName];
+        var data = tableResponses[tableName];
+        // 탈퇴 여부의 최소 조회(PICNIC-3353)는 서버처럼 id 로 거른다. 다른 조회는
+        // 예전처럼 픽스처 전체를 돌려준다.
+        final idFilter = uri.queryParameters['id'];
+        if (tableName == 'user_profiles' &&
+            uri.queryParameters['select'] == 'id,deleted_at' &&
+            idFilter != null &&
+            idFilter.startsWith('eq.') &&
+            data is List) {
+          final wanted = idFilter.substring(3);
+          data = [
+            for (final row in data)
+              if (row is Map && row['id'] == wanted) row,
+          ];
+        }
         // .single() / .maybeSingle() sends Accept: application/vnd.pgrst.object+json
         if (isSingle && data is List) {
           if (data.isEmpty) {
@@ -291,6 +431,8 @@ void _setupClient(Map<String, dynamic> tableResponses, {
           },
         );
       }
+      final rpc = _agreementRpc(request, tableName, tableResponses);
+      if (rpc != null) return rpc;
       if (isSingle) {
         return http.Response('null', 200, request: request, headers: {'content-type': 'application/json'});
       }
@@ -327,6 +469,7 @@ void tearDownMockSupabase() {
   tableGates.clear();
   _tableGateCounts.clear();
   nextSignInUserId = null;
+  mockRequiredAgreements.clear();
 }
 
 /// [userId] 로 로그인된 세션의 JSON. `auth.recoverSession` 으로 계정을 바꿀 때 쓴다.

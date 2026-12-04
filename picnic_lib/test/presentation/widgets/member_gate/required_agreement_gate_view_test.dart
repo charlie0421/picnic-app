@@ -1,0 +1,595 @@
+// PICNIC-3353: 앱 내비게이터 바깥의 동의 확인 화면. 로그인했지만 회원으로 확인되지
+// 않은 동안 보호된 화면은 한 프레임도 만들어지지 않고, 회원 프로필도 읽지 않는다.
+// 비회원 화면, 정책 글, 다시 시도, 로그아웃, 본인 탈퇴는 동의 전에도 쓸 수 있다.
+import 'dart:async';
+import 'dart:convert';
+
+import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+import 'package:flutter_localizations/flutter_localizations.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_screenutil/flutter_screenutil.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:http/http.dart' as http;
+import 'package:picnic_lib/core/config/environment.dart';
+import 'package:picnic_lib/core/services/auth/auth_service.dart';
+import 'package:picnic_lib/l10n/app_localizations.dart';
+import 'package:picnic_lib/presentation/common/navigator_key.dart';
+import 'package:picnic_lib/presentation/providers/required_agreement_gate_provider.dart';
+import 'package:picnic_lib/presentation/providers/user_info_provider.dart';
+import 'package:picnic_lib/presentation/widgets/member_gate/required_agreement_gate_view.dart';
+import 'package:picnic_lib/supabase_options.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+import 'package:supabase_flutter/supabase_flutter.dart' show SignOutScope;
+
+import '../../../helpers/host_app_asset_bundle.dart';
+import '../../../helpers/load_test_fonts.dart';
+import '../../../helpers/mock_supabase.dart';
+import '../../../helpers/test_app.dart';
+import '../../../helpers/test_environment.dart';
+
+const _a = '00000000-0000-4000-8000-00000000000a';
+const _b = '00000000-0000-4000-8000-00000000000b';
+const _t = '2026-12-01T00:00:00Z';
+
+Map<String, dynamic> _profile(String id) => {
+  'id': id,
+  'nickname': 'n-$id',
+  'star_candy': 7,
+  'star_candy_bonus': 0,
+  'is_admin': false,
+  'is_super_admin': false,
+  'deleted_at': null,
+};
+
+final _policies = [
+  for (final t in ['terms', 'privacy'])
+    for (final l in ['ko', 'en'])
+      {
+        'type': t,
+        'language': l,
+        'content': 'policy text $t $l',
+        'version': '1',
+        'created_at': _t,
+      },
+];
+
+void _agree(String id) =>
+    mockRequiredAgreements[id] = {'terms': _t, 'privacy': _t};
+
+List<Uri> _fullProfileReads() => [
+  for (final u in capturedMockRequests)
+    if (u.path.endsWith('/rest/v1/user_profiles') &&
+        u.queryParameters['select'] != 'id,deleted_at')
+      u,
+];
+
+List<Uri> _submits() => [
+  for (final u in capturedMockRequests)
+    if (u.path.endsWith('/rest/v1/$submitAgreementRpcKey')) u,
+];
+
+/// 보호된 회원 화면. 만들어질 때마다 센다. 회원 프로필을 지켜본다.
+class _Protected extends ConsumerWidget {
+  const _Protected(this.builds);
+
+  final List<String?> builds;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final user = ref.watch(userInfoProvider).value;
+    builds.add(user?.id);
+    return Scaffold(body: Text('protected ${user?.id ?? 'none'}'));
+  }
+}
+
+void main() {
+  TestWidgetsFlutterBinding.ensureInitialized();
+  setUpAll(loadTestFonts);
+
+  late ProviderContainer container;
+  late List<String?> builds;
+
+  setUp(() async {
+    initTestColors();
+    Environment.initTestConfig({
+      'logging': {'level': 'off'},
+    });
+    SharedPreferences.setMockInitialValues({});
+    AuthService.testLoginProviders = {};
+    final messenger =
+        TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+    messenger.setMockMethodCallHandler(
+      const MethodChannel('plugins.it_nomads.com/flutter_secure_storage'),
+      (_) async => null,
+    );
+    // 모의 서버는 프로필 조회를 id 로 거르지 않는다. 한 계정의 행만 둔다. 계정을
+    // 바꾸는 테스트는 rawTableBodies 로 바꾼다.
+    await setupMockSupabaseWithAuth({
+      'user_profiles': [_profile(_a)],
+      'policy': _policies,
+    }, userId: _a);
+    RequiredAgreementPolicy.enforced = true;
+    container = ProviderContainer();
+    builds = [];
+  });
+
+  tearDown(() {
+    container.dispose();
+    RequiredAgreementPolicy.enforced = false;
+    AuthService.testLoginProviders = null;
+    TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+        .setMockMethodCallHandler(
+          const MethodChannel('plugins.it_nomads.com/flutter_secure_storage'),
+          null,
+        );
+    tearDownMockSupabase();
+  });
+
+  Future<void> start(WidgetTester tester, {bool enabled = true}) async {
+    tester.view.physicalSize = const Size(393 * 3, 892 * 3);
+    tester.view.devicePixelRatio = 3;
+    addTearDown(tester.view.reset);
+    await tester.pumpWidget(
+      UncontrolledProviderScope(
+        container: container,
+        child: ScreenUtilInit(
+          designSize: kLegacyTestDesignSize,
+          minTextAdapt: true,
+          child: MaterialApp(
+            navigatorKey: navigatorKey,
+            locale: const Locale('ko'),
+            localizationsDelegates: const [
+              AppLocalizations.delegate,
+              GlobalMaterialLocalizations.delegate,
+              GlobalWidgetsLocalizations.delegate,
+              GlobalCupertinoLocalizations.delegate,
+            ],
+            supportedLocales: AppLocalizations.supportedLocales,
+            // 로딩 표시가 쓰는 앱 아이콘을 실제 바이트로 읽는다.
+            builder: (context, child) => DefaultAssetBundle(
+              bundle: hostAppAssetBundle,
+              child: RequiredAgreementGateView(
+                enabled: enabled,
+                child: child ?? const SizedBox.shrink(),
+              ),
+            ),
+            home: _Protected(builds),
+          ),
+        ),
+      ),
+    );
+  }
+
+  Future<void> settle(WidgetTester tester, [int frames = 30]) async {
+    for (var i = 0; i < frames; i++) {
+      await tester.pump(const Duration(milliseconds: 100));
+    }
+  }
+
+  Future<void> stop(WidgetTester tester) async {
+    await tester.pumpWidget(const SizedBox.shrink());
+    await settle(tester, 5);
+  }
+
+  AppLocalizations l(WidgetTester tester) =>
+      AppLocalizations.of(tester.element(find.byType(Scaffold).first));
+
+  Finder terms() => find.byKey(const ValueKey('member-gate-terms'));
+  Finder privacy() => find.byKey(const ValueKey('member-gate-privacy'));
+
+  Future<void> tapAgree(WidgetTester tester) async {
+    await tester.tap(find.text(l(tester).label_button_agreement).hitTestable());
+    await settle(tester, 10);
+  }
+
+  testWidgets('a guest sees the app and no status is read', (tester) async {
+    await supabase.auth.signOut(scope: SignOutScope.local);
+    capturedMockRequests.clear();
+    await start(tester);
+    await settle(tester);
+
+    expect(find.text('protected none'), findsOneWidget);
+    expect(
+      capturedMockRequests.where(
+        (u) => u.path.endsWith('/rest/v1/$agreementStatusRpcKey'),
+      ),
+      isEmpty,
+    );
+    await stop(tester);
+  });
+
+  testWidgets(
+    'a pending member never builds the protected screen and reads no member profile',
+    (tester) async {
+      await start(tester);
+      expect(builds, isEmpty, reason: 'not even the first frame');
+      await settle(tester);
+
+      expect(terms(), findsOneWidget);
+      expect(find.text('policy text terms ko'), findsOneWidget);
+      expect(builds, isEmpty);
+      expect(_fullProfileReads(), isEmpty);
+      expect(_submits(), isEmpty, reason: 'no automatic submit');
+      await stop(tester);
+    },
+  );
+
+  testWidgets('an agreed member sees the app after the check, not before', (
+    tester,
+  ) async {
+    _agree(_a);
+    await start(tester);
+    expect(builds, isEmpty, reason: 'checking shows no member screen');
+    await settle(tester);
+
+    expect(find.text('protected $_a'), findsOneWidget);
+    expect(builds.where((id) => id != null && id != _a), isEmpty);
+    await stop(tester);
+  });
+
+  testWidgets(
+    'agreeing to terms and then privacy submits once and opens the app with the server time',
+    (tester) async {
+      await start(tester);
+      await settle(tester);
+      await tapAgree(tester);
+      expect(privacy(), findsOneWidget);
+      expect(find.text('policy text privacy ko'), findsOneWidget);
+      expect(_submits(), isEmpty, reason: 'terms alone stores nothing');
+
+      await tapAgree(tester);
+      await settle(tester);
+
+      expect(_submits(), hasLength(1));
+      expect(find.text('protected $_a'), findsOneWidget);
+      expect(find.text(l(tester).message_agreement_success), findsOneWidget);
+      expect(
+        capturedMockWrites.where((r) => r.url.path.contains('user_agreement')),
+        isEmpty,
+      );
+      await stop(tester);
+    },
+  );
+
+  testWidgets('a failed submit stays on consent and offers to try again', (
+    tester,
+  ) async {
+    await start(tester);
+    await settle(tester);
+    await tapAgree(tester);
+    tableGates[submitAgreementRpcKey] = (_) => Future<int?>.value(500);
+    await tapAgree(tester);
+    await settle(tester);
+
+    expect(builds, isEmpty);
+    expect(find.text(l(tester).message_agreement_fail), findsOneWidget);
+    await tester.tap(find.text(l(tester).dialog_button_ok));
+    await settle(tester, 5);
+
+    tableGates.clear();
+    await tapAgree(tester);
+    await settle(tester);
+    expect(find.text('protected $_a'), findsOneWidget);
+    expect(_submits(), hasLength(2));
+    await stop(tester);
+  });
+
+  testWidgets('back from privacy returns to terms and never opens the app', (
+    tester,
+  ) async {
+    await start(tester);
+    await settle(tester);
+    await tapAgree(tester);
+    expect(privacy(), findsOneWidget);
+
+    await tester.binding.handlePopRoute();
+    await settle(tester, 5);
+
+    expect(terms(), findsOneWidget);
+    expect(builds, isEmpty);
+    expect(_submits(), isEmpty);
+    await stop(tester);
+  });
+
+  testWidgets('an unavailable status offers retry, and retry opens the app', (
+    tester,
+  ) async {
+    rawTableBodies[agreementStatusRpcKey] = '{oops';
+    await start(tester);
+    await settle(tester);
+    expect(
+      find.byKey(const ValueKey('member-gate-unavailable')),
+      findsOneWidget,
+    );
+    expect(find.text(l(tester).label_mypage_logout), findsOneWidget);
+    expect(builds, isEmpty);
+
+    rawTableBodies.remove(agreementStatusRpcKey);
+    _agree(_a);
+    await tester.tap(find.text(l(tester).label_retry));
+    await settle(tester);
+
+    expect(find.text('protected $_a'), findsOneWidget);
+    await stop(tester);
+  });
+
+  testWidgets('logout from consent returns to the guest app', (tester) async {
+    await start(tester);
+    await settle(tester);
+    await tester.tap(find.text(l(tester).label_mypage_logout));
+    await settle(tester);
+
+    expect(supabase.auth.currentUser, isNull);
+    expect(find.text('protected none'), findsOneWidget);
+    expect(_fullProfileReads(), isEmpty);
+    await stop(tester);
+  });
+
+  List<http.Request> deletes() => [
+    for (final r in capturedMockWrites)
+      if (r.url.path.endsWith('/functions/v1/delete-user')) r,
+  ];
+
+  /// FunctionsClient 는 본문을 실제 isolate 에서 인코딩·디코딩한다. 가짜 시계만
+  /// 흘려서는 그 일이 끝나지 않는다. 실제 이벤트 루프를 잠깐씩 돌리고 프레임을 그린다.
+  Future<void> untilReal(WidgetTester tester, bool Function() done) async {
+    for (var i = 0; i < 100 && !done(); i++) {
+      await tester.runAsync(
+        () => Future<void>.delayed(const Duration(milliseconds: 20)),
+      );
+      await tester.pump(const Duration(milliseconds: 50));
+    }
+  }
+
+  Future<void> openWithdrawal(WidgetTester tester) async {
+    await start(tester);
+    await settle(tester);
+    await tester.tap(find.text(l(tester).label_mypage_withdrawal).hitTestable());
+    await settle(tester, 5);
+    expect(find.byType(AlertDialog), findsOneWidget, reason: 'confirm dialog');
+  }
+
+  testWidgets('self-deletion before consent deletes the owner and logs out', (
+    tester,
+  ) async {
+    await openWithdrawal(tester);
+    await tester.tap(
+      find.text(l(tester).dialog_withdraw_button_ok).hitTestable(),
+    );
+    await untilReal(tester, () => supabase.auth.currentUser == null);
+    await settle(tester);
+
+    expect(deletes(), hasLength(1), reason: 'sent once');
+    expect(jsonDecode(deletes().single.body), {'userId': _a});
+    expect(supabase.auth.currentUser, isNull);
+    expect(_submits(), isEmpty);
+    expect(find.text('protected none'), findsOneWidget);
+    await stop(tester);
+  });
+
+  testWidgets('cancelling self-deletion sends nothing and keeps consent', (
+    tester,
+  ) async {
+    await openWithdrawal(tester);
+    await tester.tap(find.text(l(tester).dialog_button_cancel).hitTestable());
+    await untilReal(tester, () => false);
+    await settle(tester);
+
+    expect(find.byType(AlertDialog), findsNothing);
+    expect(deletes(), isEmpty);
+    expect(supabase.auth.currentUser?.id, _a);
+    expect(terms(), findsOneWidget);
+    expect(builds, isEmpty);
+    await stop(tester);
+  });
+
+  testWidgets(
+    'a self-deletion dialog of an account that signed out closes and sends nothing',
+    (tester) async {
+      await openWithdrawal(tester);
+      await supabase.auth.signOut(scope: SignOutScope.local);
+      await untilReal(tester, () => false);
+      await settle(tester);
+
+      expect(find.byType(AlertDialog), findsNothing);
+      expect(deletes(), isEmpty);
+      expect(find.text('protected none'), findsOneWidget);
+      await stop(tester);
+    },
+  );
+
+  testWidgets(
+    'switching from a member to an account without consent hides the member screen in the next frame',
+    (tester) async {
+      _agree(_a);
+      await start(tester);
+      await settle(tester);
+      expect(find.text('protected $_a'), findsOneWidget);
+      final before = builds.length;
+
+      nextSignInUserId = _b;
+      rawTableBodies['user_profiles'] = jsonEncode([_profile(_b)]);
+      await supabase.auth.signInWithPassword(email: 'b@test.com', password: 'x');
+      // gotrue 는 세션을 바꾼 턴에 signedIn 이벤트를 microtask 로 예약한다. 엔진은
+      // 어떤 vsync 프레임보다 먼저 microtask 를 비운다. tester.pump() 는 microtask 를
+      // 비우기 전에 프레임을 시작하고, 예약된 프레임이 없으면 그리지도 않는다. 그래서
+      // 엔진처럼 먼저 비우는 pump(Duration.zero) 로, 이벤트 전달 뒤 처음 그려지는
+      // 프레임 하나를 검사한다.
+      await tester.pump(Duration.zero);
+
+      expect(
+        find.textContaining('protected'),
+        findsNothing,
+        reason:
+            'gate: ${container.read(requiredAgreementGateProvider).runtimeType} '
+            '${container.read(requiredAgreementGateProvider).userId == _b ? 'B' : 'not B'}; '
+            'live is B: ${supabase.auth.currentUser?.id == _b}',
+      );
+      await settle(tester);
+      expect(terms(), findsOneWidget);
+      expect(
+        builds.skip(before).where((id) => id != null),
+        isEmpty,
+        reason: 'the profile of A is never shown again',
+      );
+      expect(
+        _fullProfileReads().where((u) => u.queryParameters['id'] == 'eq.$_b'),
+        isEmpty,
+      );
+      await stop(tester);
+    },
+  );
+
+  testWidgets(
+    'switching to an account whose status is still outstanding shows no member screen in the first frame',
+    (tester) async {
+      _agree(_a);
+      await start(tester);
+      await settle(tester);
+      expect(find.text('protected $_a'), findsOneWidget);
+      final before = builds.length;
+
+      // B 의 상태 응답을 첫 프레임이 지나도록 붙잡는다.
+      final heldB = Completer<int?>();
+      tableGates[agreementStatusRpcKey] = (_) => heldB.future;
+      nextSignInUserId = _b;
+      rawTableBodies['user_profiles'] = jsonEncode([_profile(_b)]);
+      await supabase.auth.signInWithPassword(email: 'b@test.com', password: 'x');
+      await tester.pump(Duration.zero);
+
+      expect(container.read(requiredAgreementGateProvider), isA<MemberGateChecking>());
+      expect(find.textContaining('protected'), findsNothing);
+      expect(find.byKey(const ValueKey('member-gate-checking')), findsOneWidget);
+      expect(builds.skip(before), isEmpty, reason: 'no protected build');
+
+      heldB.complete(null);
+      await settle(tester);
+      expect(container.read(requiredAgreementGateProvider), isA<MemberGatePending>());
+      expect(terms(), findsOneWidget);
+      expect(builds.skip(before), isEmpty);
+      await stop(tester);
+    },
+  );
+
+  void background(WidgetTester tester) {
+    for (final s in [
+      AppLifecycleState.inactive,
+      AppLifecycleState.hidden,
+      AppLifecycleState.paused,
+    ]) {
+      tester.binding.handleAppLifecycleStateChanged(s);
+    }
+  }
+
+  void foreground(WidgetTester tester) {
+    for (final s in [
+      AppLifecycleState.hidden,
+      AppLifecycleState.inactive,
+      AppLifecycleState.resumed,
+    ]) {
+      tester.binding.handleAppLifecycleStateChanged(s);
+    }
+  }
+
+  testWidgets(
+    'resume from background closes the app at once and opens it again after the server confirms',
+    (tester) async {
+      _agree(_a);
+      await start(tester);
+      await settle(tester);
+      expect(find.text('protected $_a'), findsOneWidget);
+      final held = Completer<int?>();
+      tableGates[agreementStatusRpcKey] = (_) => held.future;
+
+      background(tester);
+      foreground(tester);
+      await tester.pump();
+      expect(find.textContaining('protected'), findsNothing);
+      expect(find.byKey(const ValueKey('member-gate-checking')), findsOneWidget);
+
+      held.complete(null);
+      await settle(tester);
+      expect(find.text('protected $_a'), findsOneWidget);
+      await stop(tester);
+    },
+  );
+
+  testWidgets(
+    'resume from background shows consent when the server no longer confirms it',
+    (tester) async {
+      _agree(_a);
+      await start(tester);
+      await settle(tester);
+
+      mockRequiredAgreements.clear();
+      background(tester);
+      foreground(tester);
+      await settle(tester);
+
+      expect(find.textContaining('protected'), findsNothing);
+      expect(terms(), findsOneWidget);
+      await stop(tester);
+    },
+  );
+
+  testWidgets(
+    'a failed read on resume shows retry and logout, never the member screen',
+    (tester) async {
+      _agree(_a);
+      await start(tester);
+      await settle(tester);
+      final before = builds.length;
+
+      rawTableBodies[agreementStatusRpcKey] = '{oops';
+      background(tester);
+      foreground(tester);
+      await settle(tester);
+
+      expect(find.textContaining('protected'), findsNothing);
+      expect(
+        find.byKey(const ValueKey('member-gate-unavailable')),
+        findsOneWidget,
+      );
+      expect(find.text(l(tester).label_retry), findsOneWidget);
+      expect(find.text(l(tester).label_mypage_logout), findsOneWidget);
+      expect(builds.length, before, reason: 'no protected build after failure');
+      await stop(tester);
+    },
+  );
+
+  testWidgets('inactive alone (a system dialog) does not close the app', (
+    tester,
+  ) async {
+    _agree(_a);
+    await start(tester);
+    await settle(tester);
+    final reads = capturedMockRequests
+        .where((u) => u.path.endsWith('/rest/v1/$agreementStatusRpcKey'))
+        .length;
+
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.inactive);
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+    await settle(tester);
+
+    expect(find.text('protected $_a'), findsOneWidget);
+    expect(
+      capturedMockRequests
+          .where((u) => u.path.endsWith('/rest/v1/$agreementStatusRpcKey'))
+          .length,
+      reads,
+    );
+    await stop(tester);
+  });
+
+  testWidgets('a disabled gate blocks nothing (startup, error, update)', (
+    tester,
+  ) async {
+    await start(tester, enabled: false);
+    await settle(tester);
+
+    expect(find.textContaining('protected'), findsOneWidget);
+    expect(terms(), findsNothing);
+    await stop(tester);
+  });
+}

@@ -88,12 +88,31 @@ final class AuthOwner {
 
   /// [session] 을 주면 그 세션의 소유자다. 이미 다른 세션으로 바뀌었으면 처음부터
   /// [isCurrent] 가 false 다. 주지 않으면 지금 세션의 소유자다.
-  factory AuthOwner.capture(ProviderContainer container, {Session? session}) {
-    var tracker = container.read(_authTransitionsProvider);
+  factory AuthOwner.capture(ProviderContainer container, {Session? session}) =>
+      AuthOwner._captureWith(
+        () => container.read(_authTransitionsProvider),
+        () => container.invalidate(_authTransitionsProvider),
+        session,
+      );
+
+  /// provider 안에서 잡는다. [AuthOwner.capture] 와 같은 tracker 를 쓴다.
+  factory AuthOwner.captureRef(Ref ref, {Session? session}) =>
+      AuthOwner._captureWith(
+        () => ref.read(_authTransitionsProvider),
+        () => ref.invalidate(_authTransitionsProvider),
+        session,
+      );
+
+  factory AuthOwner._captureWith(
+    _AuthTransitions Function() read,
+    void Function() invalidate,
+    Session? session,
+  ) {
+    var tracker = read();
     if (!identical(tracker.client, _authClient())) {
       // 클라이언트가 바뀌었으면 이전 구독을 해제하고 지금 클라이언트를 관측한다.
-      container.invalidate(_authTransitionsProvider);
-      tracker = container.read(_authTransitionsProvider);
+      invalidate();
+      tracker = read();
     }
     // 로그인 직후에는 세션이 이미 바뀌었지만 그 이벤트가 아직 오지 않았다. 지금 반영해
     // 두지 않으면 곧 도착할 자기 로그인의 이벤트가 이 소유자를 무효로 만든다.
@@ -160,6 +179,10 @@ final class AuthOwner {
     return isCurrent;
   }
 }
+
+/// [session] 접근 토큰의 `session_id`. 같은 계정의 새 로그인과 토큰 갱신을 구분한다.
+/// 비교에만 쓴다.
+String? authSessionIdOf(Session? session) => _sessionIdOf(session);
 
 /// 접근 토큰의 `session_id`. 같은 계정의 새 로그인과 토큰 갱신을 구분한다.
 String? _sessionIdOf(Session? session) {

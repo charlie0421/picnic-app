@@ -1,11 +1,13 @@
 import 'dart:async';
 import 'dart:convert';
 
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:picnic_lib/core/services/auth/auth_owner.dart';
 import 'package:picnic_lib/core/services/auth/auth_service.dart';
 import 'package:picnic_lib/core/utils/logger.dart';
 import 'package:picnic_lib/data/models/user_profiles.dart';
 import 'package:picnic_lib/presentation/providers/navigation_provider.dart';
+import 'package:picnic_lib/presentation/providers/required_agreement_gate_provider.dart';
 import 'package:picnic_lib/presentation/providers/user_info_provider_helper.dart';
 import 'package:picnic_lib/supabase_options.dart';
 import 'package:riverpod_annotation/riverpod_annotation.dart';
@@ -55,6 +57,15 @@ class UserInfo extends _$UserInfo {
     if (!isSupabaseLoggedSafely) {
       logger.i('User is not logged in');
       return null;
+    }
+    if (RequiredAgreementPolicy.enforced) {
+      // 동의를 확인한 회원만 프로필을 읽는다. 확인되면 다시 빌드된다(PICNIC-3353).
+      final member = ref.watch(
+        requiredAgreementGateProvider.select(
+          (s) => s is MemberGateMember ? s.userId : null,
+        ),
+      );
+      if (member == null || member != currentUserId) return null;
     }
 
     final owner = _AvatarOwner(client, currentUserId!);
@@ -131,6 +142,11 @@ class UserInfo extends _$UserInfo {
 
     final client = supabase;
     final ownerId = client.auth.currentUser!.id;
+    if (RequiredAgreementPolicy.enforced &&
+        !isConfirmedMember(ref.read(requiredAgreementGateProvider), ownerId)) {
+      // 동의 전에는 회원 프로필을 읽지 않는다(PICNIC-3353).
+      return null;
+    }
     final owner = _AvatarOwner(client, ownerId);
     final generation = _profileGeneration;
     // A direct caller (login/withdrawal) still needs its owned result if the

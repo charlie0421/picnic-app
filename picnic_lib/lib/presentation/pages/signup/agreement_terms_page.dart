@@ -10,7 +10,6 @@ import 'package:picnic_lib/presentation/pages/signup/agreement_privacy_page.dart
 import 'package:picnic_lib/presentation/pages/signup/sign_up_host.dart';
 import 'package:picnic_lib/presentation/providers/navigation_provider.dart';
 import 'package:picnic_lib/presentation/providers/policy_provider.dart';
-import 'package:picnic_lib/presentation/providers/user_info_provider.dart';
 import 'package:picnic_lib/presentation/widgets/error.dart';
 import 'package:picnic_lib/ui/style.dart';
 
@@ -57,8 +56,8 @@ class _AgreementTermsPageState extends ConsumerState<AgreementTermsPage> {
 
   @override
   Widget build(BuildContext context) {
+    // 동의 전이므로 회원 프로필을 지켜보지 않는다(PICNIC-3353).
     final asyncPolicyState = ref.watch(asyncPolicyProvider);
-    ref.watch(userInfoProvider);
 
     return asyncPolicyState.when(
       data: (PolicyModel data) => _buildTerms(data),

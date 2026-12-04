@@ -18,6 +18,7 @@ import 'package:picnic_lib/core/config/environment.dart';
 import 'package:picnic_lib/core/errors/anti_abuse_exception.dart';
 import 'package:picnic_lib/core/services/auth/auth_owner.dart';
 import 'package:picnic_lib/core/services/auth/auth_service.dart';
+import 'package:picnic_lib/core/utils/date.dart';
 import 'package:picnic_lib/core/utils/route_manager.dart';
 import 'package:picnic_lib/data/models/common/social_login_result.dart';
 import 'package:picnic_lib/navigation_stack.dart';
@@ -30,6 +31,7 @@ import 'package:picnic_lib/presentation/pages/signup/agreement_terms_page.dart';
 import 'package:picnic_lib/presentation/pages/signup/login_page.dart';
 import 'package:picnic_lib/presentation/pages/signup/sign_up_host.dart';
 import 'package:picnic_lib/presentation/providers/navigation_provider.dart';
+import 'package:picnic_lib/presentation/providers/required_agreement_gate_provider.dart';
 import 'package:picnic_lib/presentation/providers/user_info_provider.dart';
 import 'package:picnic_lib/presentation/screens/signup/signup_screen.dart';
 import 'package:picnic_lib/supabase_options.dart';
@@ -562,7 +564,7 @@ void main() {
         'success dialog',
       );
       expect(_agreementWrites(), [
-        {'id': _userId, 'terms': 'now', 'privacy': 'now'},
+        {'id': _userId, 'p_terms_accepted': true, 'p_privacy_accepted': true},
       ]);
 
       await app.settle();
@@ -966,7 +968,7 @@ void main() {
     (app) async {
       await app.openAgreement(_Entry.myPage);
       await app.openPrivacy();
-      tableResponseDelays['user_agreement'] = const Duration(seconds: 1);
+      tableResponseDelays[submitAgreementRpcKey] = const Duration(seconds: 1);
       await app.tester.tap(
         find.text(app.l.label_button_agreement).hitTestable(),
       );
@@ -985,7 +987,7 @@ void main() {
     (app) async {
       await app.openAgreement(_Entry.myPage);
       await app.openPrivacy();
-      tableResponseDelays['user_agreement'] = const Duration(seconds: 1);
+      tableResponseDelays[submitAgreementRpcKey] = const Duration(seconds: 1);
       await app.tester.tap(
         find.text(app.l.label_button_agreement).hitTestable(),
       );
@@ -1008,7 +1010,7 @@ void main() {
   ) async {
     await app.openAgreement(_Entry.myPage);
     await app.openPrivacy();
-    tableResponseDelays['user_agreement'] = const Duration(seconds: 1);
+    tableResponseDelays[submitAgreementRpcKey] = const Duration(seconds: 1);
     final agree = find.text(app.l.label_button_agreement);
     final where = app.tester.getCenter(agree.hitTestable());
     await app.tester.tapAt(where);
@@ -1030,7 +1032,7 @@ void main() {
   ) async {
     await app.openAgreement(_Entry.myPage);
     await app.openPrivacy();
-    statusCodes['user_agreement'] = 500;
+    statusCodes[submitAgreementRpcKey] = 500;
     await app.tester.tap(find.text(app.l.label_button_agreement).hitTestable());
     await app.until(
       () => find.text(app.l.message_agreement_fail).evaluate().isNotEmpty,
@@ -1113,17 +1115,30 @@ void main() {
     );
   }
 
-  appTest('AF-05: an existing consent is not reported as a new one', (
+  appTest('AF-05: an existing consent is shown with its first server time', (
     app,
   ) async {
     await app.openAgreement(_Entry.myPage);
     await app.openPrivacy();
-    rawTableBodies['POST:user_agreement'] = '[]';
+    // 다른 기기에서 먼저 동의했다. 서버는 그 시각을 바꾸지 않는다.
+    mockRequiredAgreements[_userId] = {
+      'terms': '2025-01-01T00:00:00Z',
+      'privacy': '2025-01-01T00:00:00Z',
+    };
     await app.tester.tap(find.text(app.l.label_button_agreement).hitTestable());
-    await app.settle();
-
-    expect(find.text(app.l.message_agreement_success), findsNothing);
-    expect(app.routes.stack, ['/']);
+    await app.until(
+      () => find.text(app.l.message_agreement_success).evaluate().isNotEmpty,
+      'success dialog',
+    );
+    expect(
+      find.text(formatDateTimeSeconds(DateTime.utc(2025))),
+      findsOneWidget,
+    );
+    expect(mockRequiredAgreements[_userId], {
+      'terms': '2025-01-01T00:00:00Z',
+      'privacy': '2025-01-01T00:00:00Z',
+    });
+    expect(_agreementWrites(), hasLength(1));
   });
 
   appTest('AF-05: the shown time is the stored time', (app) async {
@@ -1149,7 +1164,7 @@ void main() {
     (app) async {
       await app.openAgreement(_Entry.myPage);
       await app.openPrivacy();
-      tableResponseDelays['user_agreement'] = const Duration(seconds: 1);
+      tableResponseDelays[submitAgreementRpcKey] = const Duration(seconds: 1);
       await app.tester.tap(
         find.text(app.l.label_button_agreement).hitTestable(),
       );
@@ -1166,7 +1181,8 @@ void main() {
   ) async {
     await app.openAgreement(_Entry.myPage);
     await app.openPrivacy();
-    tableResponseDelays['user_agreement'] = const Duration(seconds: 20);
+    tableResponseDelays[submitAgreementRpcKey] = const Duration(seconds: 20);
+    tableResponseDelays[agreementStatusRpcKey] = const Duration(seconds: 20);
     await app.tester.tap(find.text(app.l.label_button_agreement).hitTestable());
     await app.turn();
     navigatorKey.currentState!.pop();
@@ -1619,7 +1635,7 @@ void main() {
     appTest('$ending closes the notice of a failed consent', (app) async {
       await app.openAgreement(_Entry.myPage);
       await app.openPrivacy();
-      statusCodes['user_agreement'] = 500;
+      statusCodes[submitAgreementRpcKey] = 500;
       await app.tester.tap(
         find.text(app.l.label_button_agreement).hitTestable(),
       );
@@ -1705,7 +1721,7 @@ void main() {
     'consent failure': (app) async {
       await app.openAgreement(_Entry.myPage);
       await app.openPrivacy();
-      statusCodes['user_agreement'] = 500;
+      statusCodes[submitAgreementRpcKey] = 500;
       await app.tester.tap(
         find.text(app.l.label_button_agreement).hitTestable(),
       );
@@ -1854,14 +1870,62 @@ void main() {
 
   // ---- 실제 UserInfo(계정이 바뀌면 스스로 다시 읽는다)와 함께 ----
 
+  // 로그인은 회원 프로필 전체를 읽지 않는다. 탈퇴 여부만 id·deleted_at 으로 읽는다
+  // (PICNIC-3353). 프로필을 읽는 것은 다시 빌드되는 UserInfo 뿐이다.
   late List<Completer<int?>> reads;
+  late List<Uri> readUris;
+  late int profileRequestsBefore;
+  List<Uri> profileRequests() => [
+    for (final u in capturedMockRequests)
+      if (u.path.endsWith('/rest/v1/user_profiles')) u,
+  ];
   void holdReads() {
     reads = [];
+    profileRequestsBefore = profileRequests().length;
     tableGates['user_profiles'] = (i) {
       final gate = Completer<int?>();
       reads.add(gate);
       return gate.future;
     };
+  }
+
+  /// 다시 빌드된 UserInfo 의 프로필 조회와 로그인의 탈퇴 여부 조회를 기다린다.
+  /// 실패하면 어떤 조회가 있었는지와 동의 확인 상태를 알린다.
+  Future<void> waitForBothReads(_App app) async {
+    // 로그인은 이제 프로필 전체가 아니라 탈퇴 여부(id,deleted_at)만 읽는다.
+    for (var i = 0; i < 160 && reads.isEmpty; i++) {
+      await app.turn();
+    }
+    // 프로필을 지켜보는 첫 화면은 로그인 화면 아래에 가려져 있다. Riverpod 3 는
+    // 가려진 화면의 구독을 멈추므로, 다시 빌드되는 UserInfo 는 누가 읽을 때까지
+    // 기다린다. 보이는 화면이 프로필을 지켜보는 경우처럼 읽어서, 두 조회가 동시에
+    // 진행되는 경우를 그대로 시험한다.
+    app.ref.read(userInfoProvider);
+    for (var i = 0; i < 160 && reads.length < 2; i++) {
+      await app.turn();
+    }
+    final selects = [
+      for (final u in profileRequests().skip(profileRequestsBefore))
+        u.queryParameters['select'],
+    ];
+    expect(
+      reads.length,
+      2,
+      reason:
+          'the rebuild reads the profile and the login reads the standing; '
+          'reads: $selects; gate: '
+          '${app.ref.read(requiredAgreementGateProvider).runtimeType}',
+    );
+  }
+
+  /// [reads] 중 로그인의 탈퇴 여부 조회의 순서.
+  int standingRead() {
+    readUris = profileRequests().skip(profileRequestsBefore).toList();
+    final i = readUris.indexWhere(
+      (u) => u.queryParameters['select'] == 'id,deleted_at',
+    );
+    expect(i, isNot(-1), reason: 'the login reads the account standing');
+    return i;
   }
 
   for (final rebuildFirst in [true, false]) {
@@ -1876,11 +1940,11 @@ void main() {
         await app.openLogin(_Entry.myPage);
         holdReads();
         await app.tapGoogle();
-        await app.until(
-          () => reads.length == 2,
-          'the rebuild and the login read the profile',
-        );
-        for (final i in rebuildFirst ? [0, 1] : [1, 0]) {
+        await waitForBothReads(app);
+        final standing = standingRead();
+        final rebuild = 1 - standing;
+        expect(readUris[rebuild].queryParameters['select'], contains('star_candy'));
+        for (final i in rebuildFirst ? [rebuild, standing] : [standing, rebuild]) {
           reads[i].complete(null);
           await app.settle();
         }
@@ -1898,11 +1962,10 @@ void main() {
         await app.openLogin(_Entry.communityHome);
         holdReads();
         await app.tapGoogle();
-        await app.until(
-          () => reads.length == 2,
-          'the rebuild and the login read the profile',
-        );
-        for (final i in rebuildFirst ? [0, 1] : [1, 0]) {
+        await waitForBothReads(app);
+        final standing = standingRead();
+        final rebuild = 1 - standing;
+        for (final i in rebuildFirst ? [rebuild, standing] : [standing, rebuild]) {
           reads[i].complete(null);
           await app.settle();
         }
@@ -1918,42 +1981,39 @@ void main() {
   }
 
   appTest(
-    'real UserInfo: a failed rebuild does not hide the profile that the login read',
+    'real UserInfo: a failed rebuild does not stop an agreed login',
     agreed: true,
     realUserInfo: true,
     (app) async {
       await app.openLogin(_Entry.myPage);
       holdReads();
       await app.tapGoogle();
-      await app.until(
-        () => reads.length == 2,
-        'the rebuild and the login read the profile',
-      );
-      reads[0].complete(500);
+      await waitForBothReads(app);
+      final standing = standingRead();
+      reads[1 - standing].complete(500);
       await app.settle();
-      reads[1].complete(null);
+      reads[standing].complete(null);
       await app.settle();
 
       expect(app.routes.stack, ['/']);
-      expect(app.ref.read(userInfoProvider).value?.id, _userId);
+      expect(app.agreementVisible, isFalse);
+      expect(app.retryShown(), isFalse);
     },
   );
 
   appTest(
-    'real UserInfo: a failed login read offers a retry and keeps the profile of the rebuild',
+    'real UserInfo: a failed standing read offers a retry and keeps the profile of the rebuild',
     agreed: true,
     realUserInfo: true,
     (app) async {
       await app.openLogin(_Entry.myPage);
       holdReads();
       await app.tapGoogle();
-      await app.until(
-        () => reads.length == 2,
-        'the rebuild and the login read the profile',
-      );
-      reads[0].complete(null);
+      await waitForBothReads(app);
+      final standing = standingRead();
+      reads[1 - standing].complete(null);
       await app.settle();
-      reads[1].complete(500);
+      reads[standing].complete(500);
       await app.until(app.retryShown, 'retry dialog');
       await app.settle();
       expect(app.ref.read(userInfoProvider).value?.id, _userId);
@@ -1981,7 +2041,7 @@ void main() {
           )
           .first,
     );
-    tableResponseDelays['user_agreement'] = const Duration(seconds: 1);
+    tableResponseDelays[submitAgreementRpcKey] = const Duration(seconds: 1);
     await app.tester.tap(find.text(app.l.label_button_agreement).hitTestable());
     await app.turn();
     await app.tester.tapAt(arrow);
@@ -2027,9 +2087,31 @@ class _FakeLogin implements SocialLogin {
   Future<void> logout() async {}
 }
 
-/// `user_agreement` 에 쓴 요청의 본문. 조회(GET)는 들어 있지 않다.
-List<Map<String, dynamic>> _agreementWrites() => [
-  for (final r in capturedMockWrites)
-    if (r.url.path.endsWith('/rest/v1/user_agreement'))
-      (jsonDecode(r.body) as Map).cast<String, dynamic>(),
-];
+/// 동의 저장 RPC 에 보낸 요청의 본문과, 그 요청을 보낸 계정(`id`). 상태 조회 RPC 는
+/// 들어 있지 않다. 예전 표(`user_agreement`)에 직접 쓴 요청은 없어야 한다.
+List<Map<String, dynamic>> _agreementWrites() {
+  expect(
+    capturedMockWrites.where(
+      (r) => r.url.path.endsWith('/rest/v1/user_agreement'),
+    ),
+    isEmpty,
+    reason: 'nothing is written to the legacy table',
+  );
+  return [
+    for (final r in capturedMockWrites)
+      if (r.url.path.endsWith('/rest/v1/$submitAgreementRpcKey'))
+        {
+          'id': _subOf(r.headers['Authorization']),
+          ...(jsonDecode(r.body) as Map).cast<String, dynamic>(),
+        },
+  ];
+}
+
+String? _subOf(String? authorization) {
+  final parts = authorization?.substring('Bearer '.length).split('.');
+  if (parts == null || parts.length != 3) return null;
+  final payload = jsonDecode(
+    utf8.decode(base64Url.decode(base64Url.normalize(parts[1]))),
+  );
+  return (payload as Map)['sub'] as String?;
+}
