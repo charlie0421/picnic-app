@@ -25,7 +25,10 @@ import 'package:picnic_lib/presentation/screens/terms.dart';
 ///
 /// Handles URL parsing, duplicate detection, and portal-specific navigation.
 class DeepLinkHandler {
-  static final _starCandyStoreUri = Uri.parse('picnic://store');
+  static final _starCandyStoreLinks = {
+    Uri.parse('picnic://store'),
+    Uri.https('applink.picnic.fan', '/vote/store'),
+  };
 
   // Duplicate deep link prevention state
   static String? _lastDeepLinkUrl;
@@ -49,7 +52,7 @@ class DeepLinkHandler {
       final uri = Uri.parse(longUrl);
       final navigationNotifier = ref.read(navigationInfoProvider.notifier);
 
-      if (uri == _starCandyStoreUri) {
+      if (_starCandyStoreLinks.contains(uri)) {
         _pushToCurrentPortal(
           ref,
           navigationNotifier,

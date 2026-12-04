@@ -317,49 +317,58 @@ void main() {
   }
 
   group('CommonBanner render', () {
-    testWidgets('ordinary HOME banner opens the Star Candy purchase tab', (
-      tester,
-    ) async {
-      const home = CommonBanner('vote_home', 393 / 200);
-      MutableBannerList.items = [
-        ordinaryBanner(1, '').copyWith(link: 'picnic://store'),
-      ];
-      await pumpAndDrain(
-        tester,
-        buildTestApp(
-          const PicnicAnimatedSwitcher(),
-          navigation: Navigation.initial().copyWith(
-            voteNavigationStack: NavigationStack(initialPage: home),
-          ),
-          extraOverrides: [
-            asyncBannerListProvider.overrideWith(MutableBannerList.new),
-            homePromotionCampaignProvider(
-              'ko',
-            ).overrideWith((ref) async => emptyHomeResolution()),
-            serverProductsProvider.overrideWithBuild((ref, notifier) => []),
-            storeProductsProvider.overrideWithBuild((ref, notifier) => []),
-            paymentBadgePromotionProvider.overrideWith((ref) async => null),
-            paymentBadgePromotionPeriodProvider.overrideWith(
-              (ref) async => null,
+    for (final link in [
+      'picnic://store',
+      'https://applink.picnic.fan/vote/store',
+    ]) {
+      testWidgets(
+        'ordinary HOME banner opens the Star Candy purchase tab: $link',
+        (tester) async {
+          const home = CommonBanner('vote_home', 393 / 200);
+          MutableBannerList.items = [
+            ordinaryBanner(1, '').copyWith(link: link),
+          ];
+          await pumpAndDrain(
+            tester,
+            buildTestApp(
+              const PicnicAnimatedSwitcher(),
+              navigation: Navigation.initial().copyWith(
+                voteNavigationStack: NavigationStack(initialPage: home),
+              ),
+              extraOverrides: [
+                asyncBannerListProvider.overrideWith(MutableBannerList.new),
+                homePromotionCampaignProvider(
+                  'ko',
+                ).overrideWith((ref) async => emptyHomeResolution()),
+                serverProductsProvider.overrideWithBuild((ref, notifier) => []),
+                storeProductsProvider.overrideWithBuild((ref, notifier) => []),
+                paymentBadgePromotionProvider.overrideWith((ref) async => null),
+                paymentBadgePromotionPeriodProvider.overrideWith(
+                  (ref) async => null,
+                ),
+              ],
             ),
-          ],
-        ),
+          );
+
+          final image = find.byKey(const ValueKey('banner_1'));
+          final container = ProviderScope.containerOf(tester.element(image));
+          await tester.tap(image);
+          await tester.pump();
+          expect(find.byType(PurchaseStarCandy), findsOneWidget);
+          expect(
+            tester.widget<TabBar>(find.byType(TabBar)).controller!.index,
+            0,
+          );
+
+          await container.read(navigationInfoProvider.notifier).goBack();
+          await tester.pump();
+          expect(image, findsOneWidget);
+          expect(find.byType(PurchaseStarCandy), findsNothing);
+          await tester.pumpWidget(const SizedBox.shrink());
+          await tester.pump(const Duration(seconds: 5));
+        },
       );
-
-      final image = find.byKey(const ValueKey('banner_1'));
-      final container = ProviderScope.containerOf(tester.element(image));
-      await tester.tap(image);
-      await tester.pump();
-      expect(find.byType(PurchaseStarCandy), findsOneWidget);
-      expect(tester.widget<TabBar>(find.byType(TabBar)).controller!.index, 0);
-
-      await container.read(navigationInfoProvider.notifier).goBack();
-      await tester.pump();
-      expect(image, findsOneWidget);
-      expect(find.byType(PurchaseStarCandy), findsNothing);
-      await tester.pumpWidget(const SizedBox.shrink());
-      await tester.pump(const Duration(seconds: 5));
-    });
+    }
 
     testWidgets('renders with empty banner list', (WidgetTester tester) async {
       await pumpAndDrain(
