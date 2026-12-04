@@ -5,16 +5,22 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:picnic_lib/data/models/common/banner.dart';
+import 'package:picnic_lib/data/models/common/navigation.dart';
 import 'package:picnic_lib/data/models/promotion/promotion_campaign.dart';
 import 'package:picnic_lib/data/models/promotion/promotion_campaign_v2.dart';
+import 'package:picnic_lib/navigation_stack.dart';
 import 'package:picnic_lib/presentation/common/candy_boost_banner.dart';
 import 'package:picnic_lib/presentation/common/common_banner.dart';
 import 'package:picnic_lib/presentation/common/custom_pagination.dart';
 import 'package:picnic_lib/presentation/common/picnic_cached_network_image.dart';
 import 'package:picnic_lib/presentation/providers/banner_list_provider.dart';
+import 'package:picnic_lib/presentation/providers/navigation_provider.dart';
+import 'package:picnic_lib/presentation/providers/product_provider.dart';
 import 'package:picnic_lib/presentation/providers/promotion_badge_resolver_provider.dart';
 import 'package:picnic_lib/presentation/providers/promotion_campaign_provider.dart';
 import 'package:picnic_lib/presentation/providers/promotion_campaign_v2_provider.dart';
+import 'package:picnic_lib/presentation/widgets/ui/picnic_animated_switcher.dart';
+import 'package:picnic_lib/presentation/widgets/vote/store/purchase/purchase_star_candy.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 import 'package:visibility_detector/visibility_detector.dart';
 
@@ -311,6 +317,59 @@ void main() {
   }
 
   group('CommonBanner render', () {
+    for (final link in [
+      'picnic://store',
+      'https://applink.picnic.fan/vote/store',
+    ]) {
+      testWidgets(
+        'ordinary HOME banner opens the Star Candy purchase tab: $link',
+        (tester) async {
+          const home = CommonBanner('vote_home', 393 / 200);
+          MutableBannerList.items = [
+            ordinaryBanner(1, '').copyWith(link: link),
+          ];
+          await pumpAndDrain(
+            tester,
+            buildTestApp(
+              const PicnicAnimatedSwitcher(),
+              navigation: Navigation.initial().copyWith(
+                voteNavigationStack: NavigationStack(initialPage: home),
+              ),
+              extraOverrides: [
+                asyncBannerListProvider.overrideWith(MutableBannerList.new),
+                homePromotionCampaignProvider(
+                  'ko',
+                ).overrideWith((ref) async => emptyHomeResolution()),
+                serverProductsProvider.overrideWithBuild((ref, notifier) => []),
+                storeProductsProvider.overrideWithBuild((ref, notifier) => []),
+                paymentBadgePromotionProvider.overrideWith((ref) async => null),
+                paymentBadgePromotionPeriodProvider.overrideWith(
+                  (ref) async => null,
+                ),
+              ],
+            ),
+          );
+
+          final image = find.byKey(const ValueKey('banner_1'));
+          final container = ProviderScope.containerOf(tester.element(image));
+          await tester.tap(image);
+          await tester.pump();
+          expect(find.byType(PurchaseStarCandy), findsOneWidget);
+          expect(
+            tester.widget<TabBar>(find.byType(TabBar)).controller!.index,
+            0,
+          );
+
+          await container.read(navigationInfoProvider.notifier).goBack();
+          await tester.pump();
+          expect(image, findsOneWidget);
+          expect(find.byType(PurchaseStarCandy), findsNothing);
+          await tester.pumpWidget(const SizedBox.shrink());
+          await tester.pump(const Duration(seconds: 5));
+        },
+      );
+    }
+
     testWidgets('renders with empty banner list', (WidgetTester tester) async {
       await pumpAndDrain(
         tester,
