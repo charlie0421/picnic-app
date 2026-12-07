@@ -1,5 +1,14 @@
 {
   "blue_check_title": "Blue Check",
+  "blue_check_phone_status": "Pag-verify ng telepono",
+  "blue_check_phone_complete": "Na-verify na",
+  "blue_check_phone_incomplete": "Hindi pa na-verify",
+  "blue_check_bonus_status": "Bonus sa pagbili",
+  "blue_check_bonus_eligible": "Kwalipikado",
+  "blue_check_bonus_ineligible": "Hindi kwalipikado",
+  "blue_check_bonus_setup_needed": "Kailangang kumpletuhin ang profile",
+  "blue_check_start_verification": "I-verify ang telepono",
+  "blue_check_enter_profile": "Ilagay ang detalye ng profile",
   "blue_check_verified": "Beripikado ang numero",
   "blue_check_benefit_setup": "Kumpletuhin ang kulang na impormasyon para sa mga benepisyo. Magkahiwalay ang badge at pagiging kwalipikado sa benepisyo.",
   "blue_check_privacy": "Ginagamit ang numero mo para magpadala ng SMS na pangberipikasyon at maiwasan ang pang-aabuso.",
@@ -22,6 +31,8 @@
   "blue_check_error_expired": "Nag-expire na ang code. Magsimula ulit para humingi ng bago.",
   "blue_check_error_code": "Mali ang code. Suriin ang SMS at subukan ulit.",
   "blue_check_error_limited": "Masyadong maraming pagsubok. Maghintay bago subukan ulit.",
+  "blue_check_error_phone_in_use": "Na-verify na ang numerong ito. Gumamit ng ibang numero ng telepono.",
+  "blue_check_change_number": "Gumamit ng ibang numero",
   "blue_check_error_unavailable": "Hindi makumpirma ang resulta. Ulitin ang parehong kahilingan o magsimula ulit matapos maghintay.",
   "achieve": "Nakamit",
   "@achieve": {
@@ -2584,6 +2595,6 @@
   "expiry_tonight_at_midnight": "Hatinggabi ngayong gabi",
   "error_ad_device_account_restricted_message": "Pansamantalang pinaghihigpitan ang paggamit ng mga ad ng account na ito sa device na ito.",
   "profile_photo_change": "Palitan ang larawan sa profile",
-  "purchase_reward_blue_estimate": "Blue bonus (tinataya)",
-  "wallet_blue_purchase_bonus": "Blue bonus sa pagbili"
+  "purchase_reward_blue_estimate": "Tinatayang {amount} sa Blue Check",
+  "wallet_blue_purchase_bonus": "Bonus ng Blue Check sa pagbili"
 }

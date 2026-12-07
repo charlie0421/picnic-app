@@ -19,7 +19,7 @@ import 'package:picnic_lib/l10n/app_localizations_ko.dart';
 import 'package:picnic_lib/l10n/app_localizations_vi.dart';
 
 /// FNV-1a 32 of the arb files this was generated from.
-const int longestArbChecksum = 0x60767B2E;
+const int longestArbChecksum = 0x93EA8AD9;
 
 class LongestAppLocalizations extends AppLocalizationsEn {
   LongestAppLocalizations() : super('en');
@@ -33,6 +33,33 @@ class LongestAppLocalizations extends AppLocalizationsEn {
 
   @override
   String get blue_check_title => _ja.blue_check_title;
+
+  @override
+  String get blue_check_phone_status => _es.blue_check_phone_status;
+
+  @override
+  String get blue_check_phone_complete => _id.blue_check_phone_complete;
+
+  @override
+  String get blue_check_phone_incomplete => _id.blue_check_phone_incomplete;
+
+  @override
+  String get blue_check_bonus_status => _fil.blue_check_bonus_status;
+
+  @override
+  String get blue_check_bonus_eligible => _es.blue_check_bonus_eligible;
+
+  @override
+  String get blue_check_bonus_ineligible => _es.blue_check_bonus_ineligible;
+
+  @override
+  String get blue_check_bonus_setup_needed => _fil.blue_check_bonus_setup_needed;
+
+  @override
+  String get blue_check_start_verification => _id.blue_check_start_verification;
+
+  @override
+  String get blue_check_enter_profile => _fil.blue_check_enter_profile;
 
   @override
   String get blue_check_verified => _id.blue_check_verified;
@@ -84,6 +111,9 @@ class LongestAppLocalizations extends AppLocalizationsEn {
 
   @override
   String get blue_check_error_limited => _es.blue_check_error_limited;
+
+  @override
+  String get blue_check_change_number => _id.blue_check_change_number;
 
   @override
   String get blue_check_error_unavailable => _id.blue_check_error_unavailable;
@@ -1885,6 +1915,10 @@ class LongestAppLocalizations extends AppLocalizationsEn {
   @override
   String expiring_today_cotton_and_bonus(String cotton, String bonus) =>
       _id.expiring_today_cotton_and_bonus(cotton, bonus);
+
+  @override
+  String purchase_reward_blue_estimate(String amount) =>
+      _fil.purchase_reward_blue_estimate(amount);
 }
 
 /// Serves [LongestAppLocalizations] for whatever locale the app asks for.

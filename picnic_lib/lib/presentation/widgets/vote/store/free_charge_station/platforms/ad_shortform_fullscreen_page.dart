@@ -483,6 +483,7 @@ class _AdShortformFullscreenPageState
       if (widget.loadAd != null) {
         try {
           final result = await widget.loadAd!();
+          if (!mounted) return;
           _resolvedVideoUrl = result.videoUrl;
           _resolvedCtaUrl = result.ctaUrl;
           blocked = result.blocked;
@@ -515,7 +516,6 @@ class _AdShortformFullscreenPageState
         }
         return;
       }
-      if (!mounted) return;
       try {
         await _initPlayer(resolvedUrl);
       } catch (e, s) {

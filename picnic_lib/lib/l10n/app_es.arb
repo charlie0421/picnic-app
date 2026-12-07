@@ -1,5 +1,14 @@
 {
   "blue_check_title": "Blue Check",
+  "blue_check_phone_status": "Verificación del teléfono",
+  "blue_check_phone_complete": "Verificado",
+  "blue_check_phone_incomplete": "Sin verificar",
+  "blue_check_bonus_status": "Bono por compra",
+  "blue_check_bonus_eligible": "Cumple los requisitos",
+  "blue_check_bonus_ineligible": "No cumple los requisitos",
+  "blue_check_bonus_setup_needed": "Faltan datos del perfil",
+  "blue_check_start_verification": "Verificar teléfono",
+  "blue_check_enter_profile": "Completar el perfil",
   "blue_check_verified": "Teléfono verificado",
   "blue_check_benefit_setup": "Completa los datos del perfil para los beneficios. La insignia de verificación y la elegibilidad se evalúan por separado.",
   "blue_check_privacy": "Usamos tu número para enviar un SMS de verificación y prevenir abusos.",
@@ -22,6 +31,8 @@
   "blue_check_error_expired": "El código ha caducado. Reinicia para solicitar otro.",
   "blue_check_error_code": "El código es incorrecto. Revisa el SMS y vuelve a intentarlo.",
   "blue_check_error_limited": "Demasiados intentos. Espera antes de volver a intentarlo.",
+  "blue_check_error_phone_in_use": "Este número ya está verificado. Usa otro número de teléfono.",
+  "blue_check_change_number": "Verificar con otro número",
   "blue_check_error_unavailable": "No pudimos confirmar el resultado. Reintenta la misma solicitud o reinicia tras el tiempo de espera.",
   "@@locale": "es",
   "achieve": "Logro",
@@ -2584,6 +2595,6 @@
   "expiry_tonight_at_midnight": "Esta noche a medianoche",
   "error_ad_device_account_restricted_message": "El acceso a anuncios de esta cuenta en este dispositivo está restringido temporalmente.",
   "profile_photo_change": "Cambiar foto de perfil",
-  "purchase_reward_blue_estimate": "Bono Blue (estimado)",
-  "wallet_blue_purchase_bonus": "Bono Blue por compra"
+  "purchase_reward_blue_estimate": "Blue Check {amount} estimado",
+  "wallet_blue_purchase_bonus": "Bono de Blue Check por compra"
 }

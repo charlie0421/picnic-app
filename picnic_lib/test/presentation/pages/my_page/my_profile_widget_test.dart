@@ -23,11 +23,27 @@ void main() {
   });
 
   group('MyProfilePage widget test', () {
+    testWidgets('profile offers no playback measurement switch', (
+      tester,
+    ) async {
+      await setupMockSupabaseWithAuth({}, userId: 'profile-owner');
+      await tester.pumpWidget(buildTestAppPage(const MyProfilePage()));
+      await pumpAndIgnoreErrors(tester);
+      final profile = tester.widget<ListView>(find.byType(ListView).first);
+      final entries = profile.childrenDelegate as SliverChildListDelegate;
+      expect(
+        entries.children.where(
+          (entry) =>
+              entry.key == const ValueKey('shortform-consent:profile-owner'),
+        ),
+        isEmpty,
+      );
+      await tester.pumpWidget(const SizedBox.shrink());
+    });
+
     testWidgets('renders without crashing', (WidgetTester tester) async {
       await tester.pumpWidget(
-        buildTestAppPage(
-          const Scaffold(body: MyProfilePage()),
-        ),
+        buildTestAppPage(const Scaffold(body: MyProfilePage())),
       );
       await pumpAndIgnoreErrors(tester);
       await pumpAndIgnoreErrors(tester, const Duration(milliseconds: 100));
@@ -37,9 +53,7 @@ void main() {
 
     testWidgets('contains ListView', (WidgetTester tester) async {
       await tester.pumpWidget(
-        buildTestAppPage(
-          const Scaffold(body: MyProfilePage()),
-        ),
+        buildTestAppPage(const Scaffold(body: MyProfilePage())),
       );
       await pumpAndIgnoreErrors(tester);
       await pumpAndIgnoreErrors(tester, const Duration(milliseconds: 100));
@@ -47,12 +61,11 @@ void main() {
       expect(find.byType(ListView), findsOneWidget);
     });
 
-    testWidgets('contains TextFormField for nickname input',
-        (WidgetTester tester) async {
+    testWidgets('contains TextFormField for nickname input', (
+      WidgetTester tester,
+    ) async {
       await tester.pumpWidget(
-        buildTestAppPage(
-          const Scaffold(body: MyProfilePage()),
-        ),
+        buildTestAppPage(const Scaffold(body: MyProfilePage())),
       );
       await pumpAndIgnoreErrors(tester);
       await pumpAndIgnoreErrors(tester, const Duration(milliseconds: 100));
@@ -60,7 +73,9 @@ void main() {
       expect(find.byType(TextFormField), findsOneWidget);
     });
 
-    testWidgets('renders with custom user profile', (WidgetTester tester) async {
+    testWidgets('renders with custom user profile', (
+      WidgetTester tester,
+    ) async {
       await tester.pumpWidget(
         buildTestAppPage(
           const Scaffold(body: MyProfilePage()),

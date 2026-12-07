@@ -1,5 +1,14 @@
 {
   "blue_check_title": "蓝色认证",
+  "blue_check_phone_status": "手机验证",
+  "blue_check_phone_complete": "已验证",
+  "blue_check_phone_incomplete": "未验证",
+  "blue_check_bonus_status": "购买奖励",
+  "blue_check_bonus_eligible": "符合条件",
+  "blue_check_bonus_ineligible": "不符合条件",
+  "blue_check_bonus_setup_needed": "需完善个人资料",
+  "blue_check_start_verification": "验证手机",
+  "blue_check_enter_profile": "填写个人资料",
   "blue_check_verified": "手机号已验证",
   "blue_check_benefit_setup": "请补全领取权益所需的个人资料。认证标记与权益资格分别判定。",
   "blue_check_privacy": "手机号用于发送验证短信和防止滥用。",
@@ -22,6 +31,8 @@
   "blue_check_error_expired": "验证码已过期。请重新开始以获取新验证码。",
   "blue_check_error_code": "验证码不正确。请检查短信后重试。",
   "blue_check_error_limited": "尝试次数过多。请稍后重试。",
+  "blue_check_error_phone_in_use": "此号码已通过验证。请使用其他手机号码验证。",
+  "blue_check_change_number": "使用其他号码验证",
   "blue_check_error_unavailable": "无法确认结果。请重试同一请求，或等待后重新开始。",
   "@@locale": "zh_CN",
   "achieve": "成就",
@@ -2584,6 +2595,6 @@
   "expiry_tonight_at_midnight": "今晚午夜",
   "error_ad_device_account_restricted_message": "此账号在此设备上的广告使用权限暂时受到限制。",
   "profile_photo_change": "更换头像",
-  "purchase_reward_blue_estimate": "蓝色奖励（预计）",
-  "wallet_blue_purchase_bonus": "蓝色购买奖励"
+  "purchase_reward_blue_estimate": "蓝色认证预计 {amount}",
+  "wallet_blue_purchase_bonus": "蓝色认证购买奖励"
 }

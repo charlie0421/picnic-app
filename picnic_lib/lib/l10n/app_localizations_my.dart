@@ -12,6 +12,34 @@ class AppLocalizationsMy extends AppLocalizations {
   String get blue_check_title => 'Blue Check';
 
   @override
+  String get blue_check_phone_status => 'ဖုန်းနံပါတ် အတည်ပြုခြင်း';
+
+  @override
+  String get blue_check_phone_complete => 'အတည်ပြုပြီး';
+
+  @override
+  String get blue_check_phone_incomplete => 'အတည်မပြုရသေး';
+
+  @override
+  String get blue_check_bonus_status => 'ဝယ်ယူမှု ဘောနပ်စ်';
+
+  @override
+  String get blue_check_bonus_eligible => 'အကျုံးဝင်သည်';
+
+  @override
+  String get blue_check_bonus_ineligible => 'အကျုံးမဝင်ပါ';
+
+  @override
+  String get blue_check_bonus_setup_needed =>
+      'ပရိုဖိုင် အချက်အလက် ဖြည့်ရန် လိုအပ်သည်';
+
+  @override
+  String get blue_check_start_verification => 'ဖုန်းနံပါတ် အတည်ပြုရန်';
+
+  @override
+  String get blue_check_enter_profile => 'ပရိုဖိုင် အချက်အလက် ဖြည့်ရန်';
+
+  @override
   String get blue_check_verified => 'ဖုန်းနံပါတ် အတည်ပြုပြီး';
 
   @override
@@ -91,6 +119,13 @@ class AppLocalizationsMy extends AppLocalizations {
   @override
   String get blue_check_error_limited =>
       'ကြိုးစားမှုများလွန်းသည်။ ပြန်မကြိုးစားမီ စောင့်ပါ။';
+
+  @override
+  String get blue_check_error_phone_in_use =>
+      'ဤနံပါတ်ကို အတည်ပြုပြီးပါပြီ။ အခြားဖုန်းနံပါတ်ဖြင့် အတည်ပြုပါ။';
+
+  @override
+  String get blue_check_change_number => 'အခြားနံပါတ်ဖြင့် အတည်ပြုရန်';
 
   @override
   String get blue_check_error_unavailable =>
@@ -2215,8 +2250,10 @@ class AppLocalizationsMy extends AppLocalizations {
   String get profile_photo_change => 'ပရိုဖိုင်ဓာတ်ပုံ ပြောင်းရန်';
 
   @override
-  String get purchase_reward_blue_estimate => 'Blue ဘောနပ်စ် (ခန့်မှန်း)';
+  String purchase_reward_blue_estimate(String amount) {
+    return 'ခန့်မှန်း Blue Check $amount';
+  }
 
   @override
-  String get wallet_blue_purchase_bonus => 'Blue ဝယ်ယူမှု ဘောနပ်စ်';
+  String get wallet_blue_purchase_bonus => 'Blue Check ဝယ်ယူမှု ဘောနပ်စ်';
 }

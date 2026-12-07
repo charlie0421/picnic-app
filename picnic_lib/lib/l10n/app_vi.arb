@@ -1,5 +1,14 @@
 {
   "blue_check_title": "Blue Check",
+  "blue_check_phone_status": "Xác minh số điện thoại",
+  "blue_check_phone_complete": "Đã xác minh",
+  "blue_check_phone_incomplete": "Chưa xác minh",
+  "blue_check_bonus_status": "Thưởng mua hàng",
+  "blue_check_bonus_eligible": "Đủ điều kiện",
+  "blue_check_bonus_ineligible": "Chưa đủ điều kiện",
+  "blue_check_bonus_setup_needed": "Cần bổ sung thông tin hồ sơ",
+  "blue_check_start_verification": "Xác minh điện thoại",
+  "blue_check_enter_profile": "Nhập thông tin hồ sơ",
   "blue_check_verified": "Đã xác minh số điện thoại",
   "blue_check_benefit_setup": "Bổ sung thông tin hồ sơ còn thiếu để nhận quyền lợi. Huy hiệu xác minh và điều kiện nhận quyền lợi được xét riêng.",
   "blue_check_privacy": "Chúng tôi dùng số điện thoại để gửi SMS xác minh và ngăn chặn lạm dụng.",
@@ -22,6 +31,8 @@
   "blue_check_error_expired": "Mã đã hết hạn. Bắt đầu lại để yêu cầu mã mới.",
   "blue_check_error_code": "Mã không đúng. Kiểm tra SMS rồi thử lại.",
   "blue_check_error_limited": "Quá nhiều lần thử. Hãy chờ trước khi thử lại.",
+  "blue_check_error_phone_in_use": "Số điện thoại này đã được xác minh. Vui lòng dùng số khác.",
+  "blue_check_change_number": "Xác minh bằng số khác",
   "blue_check_error_unavailable": "Không thể xác nhận kết quả. Thử lại cùng yêu cầu hoặc bắt đầu lại sau thời gian chờ.",
   "@@locale": "vi",
   "achieve": "Đã đạt",
@@ -2584,6 +2595,6 @@
   "expiry_tonight_at_midnight": "Nửa đêm nay",
   "error_ad_device_account_restricted_message": "Quyền truy cập quảng cáo của tài khoản này trên thiết bị này tạm thời bị hạn chế.",
   "profile_photo_change": "Thay đổi ảnh hồ sơ",
-  "purchase_reward_blue_estimate": "Thưởng Blue (ước tính)",
-  "wallet_blue_purchase_bonus": "Thưởng mua hàng Blue"
+  "purchase_reward_blue_estimate": "Blue Check dự kiến {amount}",
+  "wallet_blue_purchase_bonus": "Thưởng mua hàng Blue Check"
 }

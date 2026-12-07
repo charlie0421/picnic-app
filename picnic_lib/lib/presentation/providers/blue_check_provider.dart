@@ -87,6 +87,7 @@ enum BlueCheckFailure {
   expired,
   incorrectCode,
   limited,
+  phoneInUse,
   unavailable,
 }
 
@@ -102,6 +103,7 @@ BlueCheckFailure _failure(Object? data) {
     'BLUE_SMS_EXPIRED' => BlueCheckFailure.expired,
     'BLUE_SMS_INCORRECT_CODE' => BlueCheckFailure.incorrectCode,
     'BLUE_SMS_LIMITED' => BlueCheckFailure.limited,
+    'BLUE_SMS_PHONE_IN_USE' => BlueCheckFailure.phoneInUse,
     _ => BlueCheckFailure.unavailable,
   };
 }
@@ -177,6 +179,7 @@ class BlueCheckController extends ChangeNotifier {
   bool get hasChallenge => _challenge != null && !pending;
   // A device wall clock is advisory only. Expiry is a server verdict.
   bool get expired => failure == BlueCheckFailure.expired;
+  bool get phoneInUse => failure == BlueCheckFailure.phoneInUse;
   int get resendSeconds =>
       ((_resendWait - _resendClock.elapsed).inMilliseconds / 1000).ceil().clamp(
         0,
@@ -191,6 +194,7 @@ class BlueCheckController extends ChangeNotifier {
   bool get canRetry =>
       _canAct &&
       !expired &&
+      !phoneInUse &&
       ![
         BlueCheckFailure.requestConflict,
         BlueCheckFailure.invalidInput,
@@ -387,7 +391,7 @@ class BlueCheckController extends ChangeNotifier {
     bool resend = false,
   }) async {
     if (!_canAct || status!.phoneVerified) return;
-    if (hasRequest && (!resend || !canRestart)) return;
+    if (hasRequest && (phoneInUse || !resend || !canRestart)) return;
     if (phone.trim().isEmpty || !status!.supportedRegions.contains(region)) {
       failure = BlueCheckFailure.invalidInput;
       _notify();
@@ -424,6 +428,11 @@ class BlueCheckController extends ChangeNotifier {
   void _finish(int revision) {
     if (!_revisionCurrent(revision)) return;
     busy = false;
+    if (phoneInUse) {
+      _resendWait = Duration.zero;
+      _timer?.cancel();
+      _timer = null;
+    }
     if (failure == BlueCheckFailure.disabled) {
       _knownAudience = false;
       _status = null;
@@ -489,7 +498,7 @@ class BlueCheckController extends ChangeNotifier {
   }
 
   Future<void> confirm(String code) async {
-    if (!_canAct || !hasChallenge || expired) return;
+    if (!_canAct || !hasChallenge || expired || phoneInUse) return;
     if (!RegExp(r'^\d{4,10}$').hasMatch(code)) {
       failure = BlueCheckFailure.invalidInput;
       _notify();

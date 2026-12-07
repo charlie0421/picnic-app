@@ -6,7 +6,6 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_screenutil/flutter_screenutil.dart';
 import 'package:overlay_loading_progress/overlay_loading_progress.dart';
 import 'package:picnic_lib/core/utils/logger.dart';
-import 'package:picnic_lib/core/config/environment.dart';
 import 'package:picnic_lib/core/utils/deeplink.dart';
 import 'package:picnic_lib/core/utils/vote_share_util.dart';
 import 'package:picnic_lib/data/models/vote/vote.dart';
@@ -194,7 +193,7 @@ class _VoteInfoCardState extends ConsumerState<VoteInfoCard>
       onStart: _showOverlay,
       downloadLink: await createShareLink(
         getLocaleTextFromJson(_voteData.title, context),
-        '${Environment.appLinkPrefix}/vote/detail/${widget.vote.id}',
+        voteShareUrl(widget.vote.id),
       ),
       onComplete: _hideOverlay,
     );

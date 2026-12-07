@@ -125,6 +125,60 @@ abstract class AppLocalizations {
   /// **'Blue Check'**
   String get blue_check_title;
 
+  /// No description provided for @blue_check_phone_status.
+  ///
+  /// In en, this message translates to:
+  /// **'Phone verification'**
+  String get blue_check_phone_status;
+
+  /// No description provided for @blue_check_phone_complete.
+  ///
+  /// In en, this message translates to:
+  /// **'Verified'**
+  String get blue_check_phone_complete;
+
+  /// No description provided for @blue_check_phone_incomplete.
+  ///
+  /// In en, this message translates to:
+  /// **'Not verified'**
+  String get blue_check_phone_incomplete;
+
+  /// No description provided for @blue_check_bonus_status.
+  ///
+  /// In en, this message translates to:
+  /// **'Purchase bonus'**
+  String get blue_check_bonus_status;
+
+  /// No description provided for @blue_check_bonus_eligible.
+  ///
+  /// In en, this message translates to:
+  /// **'Eligible'**
+  String get blue_check_bonus_eligible;
+
+  /// No description provided for @blue_check_bonus_ineligible.
+  ///
+  /// In en, this message translates to:
+  /// **'Not eligible'**
+  String get blue_check_bonus_ineligible;
+
+  /// No description provided for @blue_check_bonus_setup_needed.
+  ///
+  /// In en, this message translates to:
+  /// **'Profile setup needed'**
+  String get blue_check_bonus_setup_needed;
+
+  /// No description provided for @blue_check_start_verification.
+  ///
+  /// In en, this message translates to:
+  /// **'Verify phone'**
+  String get blue_check_start_verification;
+
+  /// No description provided for @blue_check_enter_profile.
+  ///
+  /// In en, this message translates to:
+  /// **'Enter profile details'**
+  String get blue_check_enter_profile;
+
   /// No description provided for @blue_check_verified.
   ///
   /// In en, this message translates to:
@@ -256,6 +310,18 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Too many attempts. Wait before trying again.'**
   String get blue_check_error_limited;
+
+  /// No description provided for @blue_check_error_phone_in_use.
+  ///
+  /// In en, this message translates to:
+  /// **'This number is already verified. Please use a different phone number.'**
+  String get blue_check_error_phone_in_use;
+
+  /// No description provided for @blue_check_change_number.
+  ///
+  /// In en, this message translates to:
+  /// **'Verify with another number'**
+  String get blue_check_change_number;
 
   /// No description provided for @blue_check_error_unavailable.
   ///
@@ -4023,16 +4089,16 @@ abstract class AppLocalizations {
   /// **'Change profile photo'**
   String get profile_photo_change;
 
-  /// No description provided for @purchase_reward_blue_estimate.
+  /// The estimated additional reward from Blue Check. The amount includes its plus sign.
   ///
   /// In en, this message translates to:
-  /// **'Blue bonus (estimated)'**
-  String get purchase_reward_blue_estimate;
+  /// **'Blue Check {amount} estimated'**
+  String purchase_reward_blue_estimate(String amount);
 
   /// No description provided for @wallet_blue_purchase_bonus.
   ///
   /// In en, this message translates to:
-  /// **'Blue purchase bonus'**
+  /// **'Blue Check purchase bonus'**
   String get wallet_blue_purchase_bonus;
 }
 

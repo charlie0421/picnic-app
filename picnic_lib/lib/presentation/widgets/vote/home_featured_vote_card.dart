@@ -2,7 +2,6 @@ import 'package:flutter/material.dart';
 import 'package:flutter_svg/flutter_svg.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_screenutil/flutter_screenutil.dart';
-import 'package:picnic_lib/core/config/environment.dart';
 import 'package:picnic_lib/core/utils/deeplink.dart';
 import 'package:picnic_lib/core/utils/vote_share_util.dart';
 import 'package:picnic_lib/data/models/vote/vote.dart';
@@ -132,7 +131,7 @@ class _HomeFeaturedVoteCardState extends ConsumerState<HomeFeaturedVoteCard> {
       onStart: _showOverlay,
       downloadLink: await createShareLink(
         getLocaleTextFromJson(widget.vote.title, context),
-        '${Environment.appLinkPrefix}/vote/detail/${widget.vote.id}',
+        voteShareUrl(widget.vote.id),
       ),
       onComplete: _hideOverlay,
     );

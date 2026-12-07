@@ -550,7 +550,7 @@ void main() {
         ),
       );
       expect(find.textContaining('Blue'), findsWidgets);
-      expect(find.textContaining('113'), findsWidgets);
+      expect(find.text('Blue Check +113 estimated'), findsOneWidget);
       expect(tester.takeException(), isNull);
       await tester.pumpWidget(
         buildTestApp(
@@ -570,6 +570,7 @@ void main() {
         ),
       );
       expect(find.textContaining('Blue'), findsWidgets);
+      expect(find.text('Blue Check +113 estimated'), findsOneWidget);
       expect(find.textContaining('363'), findsWidgets);
       expect(tester.takeException(), isNull);
       controller.setActive(false);

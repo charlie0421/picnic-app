@@ -12,6 +12,34 @@ class AppLocalizationsFil extends AppLocalizations {
   String get blue_check_title => 'Blue Check';
 
   @override
+  String get blue_check_phone_status => 'Pag-verify ng telepono';
+
+  @override
+  String get blue_check_phone_complete => 'Na-verify na';
+
+  @override
+  String get blue_check_phone_incomplete => 'Hindi pa na-verify';
+
+  @override
+  String get blue_check_bonus_status => 'Bonus sa pagbili';
+
+  @override
+  String get blue_check_bonus_eligible => 'Kwalipikado';
+
+  @override
+  String get blue_check_bonus_ineligible => 'Hindi kwalipikado';
+
+  @override
+  String get blue_check_bonus_setup_needed =>
+      'Kailangang kumpletuhin ang profile';
+
+  @override
+  String get blue_check_start_verification => 'I-verify ang telepono';
+
+  @override
+  String get blue_check_enter_profile => 'Ilagay ang detalye ng profile';
+
+  @override
   String get blue_check_verified => 'Beripikado ang numero';
 
   @override
@@ -90,6 +118,13 @@ class AppLocalizationsFil extends AppLocalizations {
   @override
   String get blue_check_error_limited =>
       'Masyadong maraming pagsubok. Maghintay bago subukan ulit.';
+
+  @override
+  String get blue_check_error_phone_in_use =>
+      'Na-verify na ang numerong ito. Gumamit ng ibang numero ng telepono.';
+
+  @override
+  String get blue_check_change_number => 'Gumamit ng ibang numero';
 
   @override
   String get blue_check_error_unavailable =>
@@ -2235,8 +2270,10 @@ class AppLocalizationsFil extends AppLocalizations {
   String get profile_photo_change => 'Palitan ang larawan sa profile';
 
   @override
-  String get purchase_reward_blue_estimate => 'Blue bonus (tinataya)';
+  String purchase_reward_blue_estimate(String amount) {
+    return 'Tinatayang $amount sa Blue Check';
+  }
 
   @override
-  String get wallet_blue_purchase_bonus => 'Blue bonus sa pagbili';
+  String get wallet_blue_purchase_bonus => 'Bonus ng Blue Check sa pagbili';
 }
