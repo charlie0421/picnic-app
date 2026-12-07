@@ -58,6 +58,9 @@ final class RequiredAgreementStatus {
     final userId = body['user_id'];
     final agreed = body['agreed'];
     if (userId is! String || userId.isEmpty || agreed is! bool) return null;
+    // 서버는 두 시각 칸을 언제나 보낸다(없으면 null). 칸이 빠진 응답은 "동의 없음"이
+    // 아니라 읽지 못한 응답이다.
+    if (!body.containsKey('terms') || !body.containsKey('privacy')) return null;
     final terms = _timestamp(body['terms']);
     final privacy = _timestamp(body['privacy']);
     if (!terms.ok || !privacy.ok) return null;
@@ -73,16 +76,36 @@ final class RequiredAgreementStatus {
 
   /// 시간대(`Z` 또는 `±hh[:mm]`)가 있는 ISO 8601 시각만 받는다.
   static final _withZone = RegExp(
-    r'^\d{4}-\d{2}-\d{2}[T ]\d{2}:\d{2}(:\d{2}(\.\d{1,6})?)?([zZ]|[+-]\d{2}(:?\d{2})?)$',
+    r'^(\d{4})-(\d{2})-(\d{2})[T ](\d{2}):(\d{2})(?::(\d{2})(?:\.\d{1,6})?)?'
+    r'(?:[zZ]|[+-](\d{2})(?::?(\d{2}))?)$',
   );
 
   static ({bool ok, DateTime? value}) _timestamp(Object? value) {
     if (value == null) return (ok: true, value: null);
-    if (value is! String || !_withZone.hasMatch(value)) {
-      return (ok: false, value: null);
-    }
+    if (value is! String) return (ok: false, value: null);
+    final match = _withZone.firstMatch(value);
+    if (match == null || !_inRange(match)) return (ok: false, value: null);
     final parsed = DateTime.tryParse(value);
     return (ok: parsed != null, value: parsed);
+  }
+
+  /// 날짜와 시각의 각 칸이 달력 범위 안인가.
+  ///
+  /// [DateTime.tryParse] 는 범위를 벗어난 값(13월, 30일까지인 달의 31일, 24시)을 다음
+  /// 단위로 넘겨 받아들인다. 그 결과는 서버가 저장한 시각이 아니므로 받지 않는다.
+  static bool _inRange(RegExpMatch match) {
+    int part(int group) => int.parse(match.group(group) ?? '0');
+    final (year, month, day) = (part(1), part(2), part(3));
+    final (hour, minute, second) = (part(4), part(5), part(6));
+    final civil = DateTime.utc(year, month, day, hour, minute, second);
+    return civil.year == year &&
+        civil.month == month &&
+        civil.day == day &&
+        civil.hour == hour &&
+        civil.minute == minute &&
+        civil.second == second &&
+        part(7) <= 23 &&
+        part(8) <= 59;
   }
 }
 

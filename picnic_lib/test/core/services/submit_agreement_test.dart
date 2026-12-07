@@ -559,6 +559,38 @@ void main() {
       },
       'a number as a time': (b) => {...b, 'terms': 1764558000},
       'no agreed field': (b) => {...b}..remove('agreed'),
+      'not agreed without the terms field': (b) => {...b}..remove('terms'),
+      'not agreed without the privacy field': (b) => {...b}..remove('privacy'),
+      'month 13': (b) => {
+        ...b,
+        'agreed': true,
+        'terms': '2026-13-01T03:00:00+00:00',
+        'privacy': _t1,
+      },
+      'day 31 of a 30-day month': (b) => {
+        ...b,
+        'agreed': true,
+        'terms': _t1,
+        'privacy': '2026-11-31T03:00:00+00:00',
+      },
+      'hour 24': (b) => {
+        ...b,
+        'agreed': true,
+        'terms': '2026-12-01T24:00:00+00:00',
+        'privacy': _t1,
+      },
+      'minute 60': (b) => {
+        ...b,
+        'agreed': true,
+        'terms': '2026-12-01T03:60:00+00:00',
+        'privacy': _t1,
+      },
+      'a zone of 25 hours': (b) => {
+        ...b,
+        'agreed': true,
+        'terms': '2026-12-01T03:00:00+25:00',
+        'privacy': _t1,
+      },
       'null': (_) => null,
       'a list': (b) => [b],
     };
@@ -569,6 +601,25 @@ void main() {
         final read = await readRequiredAgreementStatus(o);
         expect(read.read, AgreementStatusRead.failed);
         expect(read.status, isNull);
+      });
+    }
+
+    for (final (text, moment) in [
+      ('2028-02-29T23:59:59.123456+09:00', DateTime.utc(2028, 2, 29, 14, 59, 59, 123, 456)),
+      ('2026-12-01 03:00:00+00', DateTime.utc(2026, 12, 1, 3)),
+      ('2026-12-01T03:00:00Z', DateTime.utc(2026, 12, 1, 3)),
+    ]) {
+      test('the stored time $text is read as that moment', () async {
+        final o = await owner();
+        server.onStatusReply = (body) => {
+          ...body,
+          'agreed': true,
+          'terms': text,
+          'privacy': text,
+        };
+        final read = await readRequiredAgreementStatus(o);
+        expect(read.read, AgreementStatusRead.ok);
+        expect(read.status!.terms!.isAtSameMomentAs(moment), isTrue);
       });
     }
 
