@@ -129,6 +129,7 @@ class _AppState extends ConsumerState<App> with WidgetsBindingObserver {
     BranchLinkService.instance.accountOf = liveAuthUserId;
     _branchHandlerOwner = BranchLinkService.instance.attachHandler(
       (url) => AppInitializer.handleDeepLink(ref, url),
+      canOpen: _canOpenLink,
     );
 
     // 구매 스트림 구독을 앱 첫 프레임에 세운다. iOS 는 큐 옵저버가 붙는
@@ -485,6 +486,18 @@ class _AppState extends ConsumerState<App> with WidgetsBindingObserver {
 
   /// 지금 포털을 보여 주는가. 시작·오류·차단·강제 업데이트 화면에서는 false 다.
   bool _portalShown = false;
+
+  /// 기다리는 링크를 지금 열어도 되는가. 링크 줄이 링크를 꺼내는 바로 그때 묻는다.
+  ///
+  /// 준비 상태는 프레임 끝에 알리므로 한 프레임 늦다. 그 사이에 회원 확인이 닫혔으면
+  /// 링크는 줄에 남고, 다시 열린 뒤에 한 번 열린다. 링크 줄은 준비됐다고 알린 뒤에만
+  /// 묻는다. 그래서 포털 전에 동의 확인 provider 를 만들지 않는다.
+  bool _canOpenLink() =>
+      mounted &&
+      isMemberGateOpen(
+        ref.read(requiredAgreementGateProvider),
+        liveAuthUserId(),
+      );
 
   /// 플랫폼이 보낸 경로(Android: 실행 중인 앱에 온 링크 인텐트)를 앱 내비게이터에
   /// 넘기지 않을 때 true 를 돌려줘 여기서 끝낸다(PICNIC-3353).

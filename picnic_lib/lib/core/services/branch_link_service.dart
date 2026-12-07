@@ -33,6 +33,16 @@ class BranchLinkService {
   final Set<String> _inFlight = <String>{};
   StreamSubscription<Map<dynamic, dynamic>>? _subscription;
   BranchDestinationHandler? _handler;
+
+  /// 지금 링크를 열어도 되는가. 핸들러를 붙인 앱이 정한다.
+  ///
+  /// 준비 상태([setHandlerReady])는 앱이 프레임 끝에 알리므로 한 프레임 늦다. 그 사이에
+  /// 앱이 닫혔으면(회원 확인이 닫힘, 포털이 내려감) 링크를 열지 않고 줄에 둔다. 그래서
+  /// 링크를 꺼내는 바로 그때 다시 묻는다. 핸들러가 준비됐다고 알린 뒤에만 묻는다.
+  bool Function() _canOpen = _always;
+
+  static bool _always() => true;
+
   bool _handlerReady = false;
   bool _acceptEvents = true;
   bool _draining = false;
@@ -64,10 +74,14 @@ class BranchLinkService {
     }
   }
 
-  int attachHandler(BranchDestinationHandler handler) {
+  int attachHandler(
+    BranchDestinationHandler handler, {
+    bool Function()? canOpen,
+  }) {
     if (_disposed) return -1;
     final owner = ++_handlerGeneration;
     _handler = handler;
+    _canOpen = canOpen ?? _always;
     _handlerReady = false;
     _acceptEvents = true;
     _drain();
@@ -78,8 +92,9 @@ class BranchLinkService {
     if (_disposed || owner != _handlerGeneration) return;
     // 앱은 화면을 다시 그릴 때마다 준비 상태를 알린다. 값이 같아도 계정은 본다.
     _syncAccount();
-    if (_handlerReady == ready) return;
     _handlerReady = ready;
+    // 값이 같아도 줄을 다시 본다. 준비된 채로 [_canOpen] 이 막은 링크가 남아 있을 수
+    // 있다. 줄이 비었으면 아무 일도 하지 않는다.
     if (ready) _drain();
   }
 
@@ -87,6 +102,7 @@ class BranchLinkService {
     if (_disposed || owner != _handlerGeneration) return;
     _handlerGeneration++;
     _handler = null;
+    _canOpen = _always;
     _handlerReady = false;
     _acceptEvents = false;
     _pending.clear();
@@ -134,7 +150,8 @@ class BranchLinkService {
         _draining ||
         !_handlerReady ||
         _handler == null ||
-        _pending.isEmpty) {
+        _pending.isEmpty ||
+        !_canOpen()) {
       return;
     }
     _draining = true;
@@ -146,7 +163,7 @@ class BranchLinkService {
             _handlerReady &&
             _handler != null) {
           _syncAccount();
-          if (_pending.isEmpty) break;
+          if (_pending.isEmpty || !_canOpen()) break;
           final url = _pending.first;
           _pending.remove(url);
           _inFlight.add(url);

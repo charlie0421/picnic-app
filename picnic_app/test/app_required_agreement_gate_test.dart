@@ -11,8 +11,10 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:picnic_app/app.dart';
 import 'package:picnic_lib/core/config/environment.dart';
+import 'package:picnic_lib/core/services/auth/auth_owner.dart';
 import 'package:picnic_lib/core/services/auth/auth_service.dart';
 import 'package:picnic_lib/core/services/branch_link_service.dart';
+import 'package:picnic_lib/core/services/required_agreement_signal.dart';
 import 'package:picnic_lib/l10n/app_localizations.dart';
 import 'package:picnic_lib/presentation/common/navigator_key.dart';
 import 'package:picnic_lib/presentation/pages/vote/vote_detail_page.dart';
@@ -369,6 +371,55 @@ void main() {
       );
       await frames(tester, 3);
       expect(votePages(), isEmpty);
+
+      await agreeToBoth(tester);
+
+      expect(find.text('portal $_a'), findsOneWidget);
+      expect(votePages(), hasLength(1));
+      await stop(tester);
+    },
+  );
+
+  testWidgets(
+    'App holds a link that arrives in the frame where the member gate closes, and opens it once after the same account agrees',
+    (tester) async {
+      _agree(_a);
+      await start(tester);
+      expect(find.text('portal $_a'), findsOneWidget);
+      expect(BranchLinkService.instance.isHandlerReady, isTrue);
+
+      // 보호된 요청이 거절돼 회원 확인이 닫힌다. 앱은 다음 프레임 끝에야 링크 줄에
+      // "준비 안 됨"을 알린다. 그 프레임 전에 알림 탭이 링크를 세운다.
+      mockRequiredAgreements.clear();
+      RequiredAgreementSignals.report(
+        RequiredAgreementRejection(
+          userId: _a,
+          sessionId: authSessionIdOf(supabase.auth.currentSession),
+          epoch: RequiredAgreementSignals.epoch,
+        ),
+      );
+      await tester.idle();
+      expect(
+        container.read(requiredAgreementGateProvider),
+        isNot(isA<MemberGateMember>()),
+        reason: 'the gate closed before any frame',
+      );
+      expect(
+        BranchLinkService.instance.isHandlerReady,
+        isTrue,
+        reason: 'the readiness report is one frame late',
+      );
+      BranchLinkService.instance.hold(
+        'https://applink.picnic.fan/vote/detail/33534',
+      );
+      await frames(tester);
+
+      expect(terms(), findsOneWidget);
+      expect(
+        votePages(),
+        isEmpty,
+        reason: 'the link is not opened behind the consent screen',
+      );
 
       await agreeToBoth(tester);
 

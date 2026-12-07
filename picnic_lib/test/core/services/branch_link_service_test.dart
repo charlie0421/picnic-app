@@ -228,6 +228,138 @@ void main() {
     );
   });
 
+  group('the app is asked again at the moment a link is opened', () {
+    late StreamController<Map<dynamic, dynamic>> sessions;
+    late List<String> opened;
+    late BranchLinkService service;
+    late bool open;
+
+    setUp(() {
+      sessions = StreamController<Map<dynamic, dynamic>>.broadcast();
+      opened = [];
+      open = true;
+      service = BranchLinkService(sessionEvents: () => sessions.stream);
+    });
+
+    tearDown(() async {
+      await service.dispose();
+      await sessions.close();
+    });
+
+    Future<void> turns() async {
+      await Future<void>.delayed(Duration.zero);
+      await Future<void>.delayed(Duration.zero);
+    }
+
+    test(
+      'a link held after the app closed waits although the last report said ready, and opens at the next report',
+      () async {
+        final owner = service.attachHandler(
+          (url) async => opened.add(url),
+          canOpen: () => open,
+        );
+        service.setHandlerReady(owner, true);
+
+        // 앱은 준비 상태를 프레임 끝에 알린다. 그 전에 회원 확인이 닫혔고, 그 사이에
+        // 알림 탭이 링크를 세웠다.
+        open = false;
+        service.hold('https://x/qna/42');
+        await turns();
+        expect(opened, isEmpty);
+
+        // 다시 열렸다. 앱은 같은 값(준비됨)을 다시 알린다.
+        open = true;
+        service.setHandlerReady(owner, true);
+        await turns();
+        expect(opened, ['https://x/qna/42']);
+      },
+    );
+
+    test('a Branch link that arrives in the same window waits too', () async {
+      final owner = service.attachHandler(
+        (url) async => opened.add(url),
+        canOpen: () => open,
+      );
+      service.setHandlerReady(owner, true);
+      await service.start();
+
+      open = false;
+      sessions.add({
+        '+clicked_branch_link': true,
+        r'$desktop_url': 'https://x/vote/1',
+      });
+      await turns();
+      expect(opened, isEmpty);
+
+      open = true;
+      service.setHandlerReady(owner, true);
+      await turns();
+      expect(opened, ['https://x/vote/1']);
+    });
+
+    test(
+      'the app closes while the first link is opening: the next one waits',
+      () async {
+        final first = Completer<void>();
+        final owner = service.attachHandler((url) async {
+          opened.add(url);
+          if (url.endsWith('/1')) await first.future;
+        }, canOpen: () => open);
+        service
+          ..hold('https://x/vote/1')
+          ..hold('https://x/vote/2')
+          ..setHandlerReady(owner, true);
+        await turns();
+        expect(opened, ['https://x/vote/1']);
+
+        open = false;
+        first.complete();
+        await turns();
+        expect(opened, ['https://x/vote/1']);
+
+        open = true;
+        service.setHandlerReady(owner, true);
+        await turns();
+        expect(opened, ['https://x/vote/1', 'https://x/vote/2']);
+      },
+    );
+
+    test('the app is not asked while the handler is not ready', () async {
+      var asked = 0;
+      service.attachHandler(
+        (url) async => opened.add(url),
+        canOpen: () {
+          asked++;
+          return true;
+        },
+      );
+      service.hold('https://x/vote/1');
+      await turns();
+
+      // 앱은 포털이 준비되기 전에는 회원 확인을 읽지 않는다.
+      expect(asked, 0);
+      expect(opened, isEmpty);
+    });
+
+    test('a new handler does not inherit the answer of the old one', () async {
+      final old = service.attachHandler(
+        (url) async => opened.add('old:$url'),
+        canOpen: () => false,
+      );
+      service.setHandlerReady(old, true);
+      service.detachHandler(old);
+
+      final owner = service.attachHandler(
+        (url) async => opened.add('new:$url'),
+      );
+      service.setHandlerReady(owner, true);
+      service.hold('https://x/vote/1');
+      await turns();
+
+      expect(opened, ['new:https://x/vote/1']);
+    });
+  });
+
   test('listener start can retry after SDK readiness catches up', () async {
     final sessions = StreamController<Map<dynamic, dynamic>>.broadcast();
     var sdkReady = false;
