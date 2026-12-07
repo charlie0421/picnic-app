@@ -419,6 +419,51 @@ void main() {
   );
 
   testWidgets(
+    'App keeps the page and the navigator of a confirmed member across a return from background',
+    (tester) async {
+      _agree(_a);
+      await start(tester);
+      container
+          .read(navigationInfoProvider.notifier)
+          .pushVotePageKeepScreen(const Text('vote detail 8'));
+      await frames(tester, 3);
+      expect(find.text('vote detail 8'), findsOneWidget);
+      final navigator = navigatorKey.currentState;
+      final portalBuilds = builds.length;
+      final held = Completer<int?>();
+      tableGates[agreementStatusRpcKey] = (_) => held.future;
+
+      for (final s in [
+        AppLifecycleState.inactive,
+        AppLifecycleState.hidden,
+        AppLifecycleState.paused,
+        AppLifecycleState.hidden,
+        AppLifecycleState.inactive,
+        AppLifecycleState.resumed,
+      ]) {
+        tester.binding.handleAppLifecycleStateChanged(s);
+      }
+      await frames(tester, 5);
+
+      expect(terms(), findsNothing);
+      expect(find.text('vote detail 8'), findsOneWidget);
+      expect(navigatorKey.currentState, same(navigator));
+      expect(BranchLinkService.instance.isHandlerReady, isTrue);
+
+      held.complete(null);
+      await frames(tester);
+      expect(find.text('vote detail 8'), findsOneWidget);
+      expect(navigatorKey.currentState, same(navigator));
+      expect(
+        builds.skip(portalBuilds).where((id) => id != _a),
+        isEmpty,
+        reason: 'the Portal was never built for anyone else or without a member',
+      );
+      await stop(tester);
+    },
+  );
+
+  testWidgets(
     'App returns to the page the member was on after consent, without resending anything',
     (tester) async {
       _agree(_a);

@@ -124,9 +124,9 @@ class _RequiredAgreementGateViewState
     if (_liveUserId() != _builtForLive) setState(() {});
   }
 
-  /// 앱이 화면에서 사라졌다(hidden·paused). 다시 앞으로 오면 회원 화면을 닫고
-  /// 지금 상태를 다시 확인한다. 권한 창·제어 센터 같은 inactive 만으로는 닫지
-  /// 않는다. 그때 닫으면 열려 있던 화면이 사라진다.
+  /// 앱이 화면에서 사라졌다(hidden·paused). 다시 앞으로 오면 서버 상태를 다시
+  /// 읽는다. 확인된 회원의 화면은 그대로 두고, 서버가 아니라고 답할 때만 닫는다.
+  /// 권한 창·제어 센터 같은 inactive 만으로는 다시 읽지 않는다.
   bool _wasBackgrounded = false;
 
   @override

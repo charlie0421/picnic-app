@@ -271,23 +271,34 @@ void main() {
     expect(gate(), isA<MemberGateGuest>());
   });
 
+  // 앱 복귀. 이미 확인된 회원은 화면을 그대로 두고 뒤에서 다시 읽는다. 서버가 동의가
+  // 없다고 하거나 탈퇴했다고 답할 때만 닫는다(2026-12-08 결정). 닫고 확인하면 앱을
+  // 오갈 때마다 열려 있던 화면과 창이 사라진다.
   test(
-    'foreground: member access closes while checking and opens again only when the server confirms',
+    'foreground: a confirmed member stays a member while the server is asked again',
     () async {
       agree(_a);
       watch();
       await settle();
+      final before = states.length;
+      final reads = statusReads().length;
       final held = Completer<int?>();
       tableGates[agreementStatusRpcKey] = (_) => held.future;
 
       notifier().recheck();
-      expect(gate(), isA<MemberGateChecking>(), reason: 'closed at once');
+      expect(gate(), isA<MemberGateMember>(), reason: 'not closed');
       await turns();
-      expect(gate(), isA<MemberGateChecking>());
+      expect(statusReads().length, reads + 1, reason: 'the server is asked');
+      expect(gate(), isA<MemberGateMember>());
       held.complete(null);
       await turns();
 
       expect(gate(), isA<MemberGateMember>());
+      expect(
+        states.skip(before),
+        isEmpty,
+        reason: 'nothing that watches the gate is rebuilt',
+      );
       expect(submits(), isEmpty);
     },
   );
@@ -299,11 +310,31 @@ void main() {
     mockRequiredAgreements.clear();
 
     notifier().recheck();
-    expect(await settle(), isA<MemberGatePending>());
+    await turns();
+    expect(gate(), isA<MemberGatePending>());
+  });
+
+  test('foreground: the server says withdrawn, so the member is inactive', () async {
+    agree(_a);
+    watch();
+    await settle();
+    rawTableBodies['user_profiles'] =
+        '[{"id":"$_a","deleted_at":"2026-01-01T00:00:00Z"}]';
+
+    notifier().recheck();
+    await turns();
+    expect(
+      gate(),
+      isA<MemberGateInactive>().having(
+        (s) => s.reason,
+        'reason',
+        MemberInactiveReason.withdrawn,
+      ),
+    );
   });
 
   test(
-    'foreground: a failed read is unavailable with retry, never the old member',
+    'foreground: a failed read keeps the confirmed member, and the next return asks again',
     () async {
       agree(_a);
       watch();
@@ -312,15 +343,51 @@ void main() {
       rawTableBodies[agreementStatusRpcKey] = '{oops';
 
       notifier().recheck();
+      await turns();
+      expect(gate(), isA<MemberGateMember>());
+      expect(states.skip(before), isEmpty, reason: 'no retry screen');
+
+      // 다음 복귀에서는 서버가 동의가 없다고 답한다.
+      rawTableBodies.remove(agreementStatusRpcKey);
+      mockRequiredAgreements.clear();
+      notifier().recheck();
+      await turns();
+      expect(gate(), isA<MemberGatePending>());
+    },
+  );
+
+  test(
+    'foreground: the answer for a member who then logged out is discarded',
+    () async {
+      agree(_a);
+      watch();
+      await settle();
+      mockRequiredAgreements.clear();
+      final held = Completer<int?>();
+      tableGates[agreementStatusRpcKey] = (_) => held.future;
+
+      notifier().recheck();
+      await turns();
+      await supabase.auth.signOut(scope: SignOutScope.local);
+      await turns();
+      held.complete(null);
+      await turns();
+
+      expect(gate(), isA<MemberGateGuest>());
+    },
+  );
+
+  test(
+    'foreground: an account whose status could not be read is closed and checked from the start',
+    () async {
+      agree(_a);
+      rawTableBodies[agreementStatusRpcKey] = '{oops';
+      watch();
       expect(await settle(), isA<MemberGateUnavailable>());
-      expect(
-        states.skip(before).whereType<MemberGateMember>(),
-        isEmpty,
-        reason: 'member access is not kept after a failed resume read',
-      );
 
       rawTableBodies.remove(agreementStatusRpcKey);
-      notifier().retry();
+      notifier().recheck();
+      expect(gate(), isA<MemberGateChecking>());
       expect(await settle(), isA<MemberGateMember>());
     },
   );

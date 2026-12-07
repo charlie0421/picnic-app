@@ -172,13 +172,22 @@ class RequiredAgreementGate extends Notifier<MemberGateState> {
     }
   }
 
-  /// 앱이 다시 앞으로 왔을 때 다시 확인한다. 확인하는 동안 회원 화면을 닫는다.
-  /// 지금 상태를 읽어 회원으로 확인될 때만 다시 연다. 읽지 못하면 다시 시도·
-  /// 로그아웃 화면이다.
+  /// 앱이 다시 앞으로 왔을 때 서버 상태를 다시 읽는다.
+  ///
+  /// 이미 확인된 회원은 화면을 그대로 두고 뒤에서 읽는다. 서버가 동의가 없다고 하거나
+  /// 탈퇴했다고 답할 때만 닫는다. 읽지 못하면 지금 상태를 유지하고 다음 복귀 때 다시
+  /// 읽는다. 닫고 확인하면 앱을 오갈 때마다(잠금 화면, 이미지 자르기, 광고) 열려 있던
+  /// 화면과 창이 사라지고, 오프라인 복귀는 회원을 다시 시도 화면에 세운다.
+  ///
+  /// 동의 대기와 읽기 실패 상태는 닫힌 채로 처음부터 다시 확인한다.
   void recheck() {
     if (!ref.mounted) return;
     switch (state) {
-      case MemberGateMember() || MemberGatePending() || MemberGateUnavailable():
+      case MemberGateMember():
+        // 더 새 확인이나 계정 전환이 있으면 이 읽기의 결과는 버려진다.
+        final generation = ++_generation;
+        scheduleMicrotask(() => _check(generation));
+      case MemberGatePending() || MemberGateUnavailable():
         _restart();
       case MemberGateGuest() || MemberGateChecking() || MemberGateInactive():
         break;
@@ -244,6 +253,9 @@ class RequiredAgreementGate extends Notifier<MemberGateState> {
 
   /// 지금 계정의 동의 상태와 탈퇴 여부를 읽어 상태를 정한다. 읽지 못하면 회원이
   /// 아니라 [MemberGateUnavailable] 이다.
+  ///
+  /// 이미 확인된 회원을 다시 읽은 경우([recheck])는 다르다. 서버가 아니라고 답할 때만
+  /// 상태를 바꾼다. 읽지 못했거나 여전히 회원이면 지금 상태를 그대로 둔다.
   Future<void> _check(int generation) async {
     if (!ref.mounted || generation != _generation) return;
     final owner = AuthOwner.captureRef(ref);
@@ -261,13 +273,16 @@ class RequiredAgreementGate extends Notifier<MemberGateState> {
       return;
     }
 
+    final confirmed = isConfirmedMember(state, userId);
     final MemberGateState next;
     if (standing == AccountStandingRead.withdrawn) {
       next = MemberGateInactive(userId, MemberInactiveReason.withdrawn);
     } else if (status.read == AgreementStatusRead.failed ||
         standing == AccountStandingRead.failed) {
+      if (confirmed) return;
       next = MemberGateUnavailable(userId);
     } else if (status.status!.isMemberOf(userId)) {
+      if (confirmed) return;
       next = MemberGateMember(userId, status.status!);
     } else {
       next = MemberGatePending(userId);

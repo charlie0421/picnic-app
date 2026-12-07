@@ -547,25 +547,66 @@ void main() {
     }
   }
 
+  int statusReads() => capturedMockRequests
+      .where((u) => u.path.endsWith('/rest/v1/$agreementStatusRpcKey'))
+      .length;
+
   testWidgets(
-    'resume from background closes the app at once and opens it again after the server confirms',
+    'resume from background keeps the screens a confirmed member opened while the server is asked again',
     (tester) async {
       _agree(_a);
       await start(tester);
       await settle(tester);
       expect(find.text('protected $_a'), findsOneWidget);
+      // 회원이 연 상세 화면. 닫고 확인하면 앱 내비게이터와 함께 사라진다.
+      unawaited(
+        navigatorKey.currentState!.push(
+          MaterialPageRoute<void>(
+            builder: (_) =>
+                const Scaffold(body: Text('detail the member opened')),
+          ),
+        ),
+      );
+      await settle(tester, 5);
+      expect(find.text('detail the member opened'), findsOneWidget);
+      final navigator = navigatorKey.currentState;
+      final reads = statusReads();
       final held = Completer<int?>();
       tableGates[agreementStatusRpcKey] = (_) => held.future;
 
       background(tester);
       foreground(tester);
-      await tester.pump();
-      expect(find.textContaining('protected'), findsNothing);
-      expect(find.byKey(const ValueKey('member-gate-checking')), findsOneWidget);
+      await settle(tester, 5);
+
+      expect(statusReads(), reads + 1, reason: 'the server is asked again');
+      expect(find.byKey(const ValueKey('member-gate-checking')), findsNothing);
+      expect(find.text('detail the member opened'), findsOneWidget);
+      expect(navigatorKey.currentState, same(navigator));
 
       held.complete(null);
       await settle(tester);
+      expect(find.text('detail the member opened'), findsOneWidget);
+      expect(navigatorKey.currentState, same(navigator));
+      await stop(tester);
+    },
+  );
+
+  testWidgets(
+    'resume from background closes the app of a member the server reports as withdrawn',
+    (tester) async {
+      _agree(_a);
+      await start(tester);
+      await settle(tester);
       expect(find.text('protected $_a'), findsOneWidget);
+
+      rawTableBodies['user_profiles'] =
+          '[{"id":"$_a","deleted_at":"2026-01-01T00:00:00Z"}]';
+      background(tester);
+      foreground(tester);
+      await settle(tester);
+
+      expect(find.textContaining('protected'), findsNothing);
+      expect(find.byKey(const ValueKey('member-gate-inactive')), findsOneWidget);
       await stop(tester);
     },
   );
@@ -589,26 +630,25 @@ void main() {
   );
 
   testWidgets(
-    'a failed read on resume shows retry and logout, never the member screen',
+    'a failed read on resume keeps a confirmed member in the app',
     (tester) async {
       _agree(_a);
       await start(tester);
       await settle(tester);
-      final before = builds.length;
+      final reads = statusReads();
 
+      // 오프라인으로 돌아왔다.
       rawTableBodies[agreementStatusRpcKey] = '{oops';
       background(tester);
       foreground(tester);
       await settle(tester);
 
-      expect(find.textContaining('protected'), findsNothing);
+      expect(statusReads(), reads + 1);
+      expect(find.text('protected $_a'), findsOneWidget);
       expect(
         find.byKey(const ValueKey('member-gate-unavailable')),
-        findsOneWidget,
+        findsNothing,
       );
-      expect(find.text(l(tester).label_retry), findsOneWidget);
-      expect(find.text(l(tester).label_mypage_logout), findsOneWidget);
-      expect(builds.length, before, reason: 'no protected build after failure');
       await stop(tester);
     },
   );
