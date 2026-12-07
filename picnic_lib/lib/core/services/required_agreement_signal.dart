@@ -42,13 +42,27 @@ abstract final class RequiredAgreementSignals {
       _rejections.add(rejection);
 }
 
-/// 403 응답 본문이 필수 동의 거절인가. 최상위 `code` 나 `error.code` 가
-/// [requiredAgreementCode] 와 정확히 같을 때만 true 다.
+/// 보호된 DB 함수가 필수 동의 없음으로 거절할 때의 SQLSTATE. PostgREST 가 HTTP
+/// 403 으로 바꾸고, 본문의 `code` 에 이 값을, `message` 에 raise 의 문구를 싣는다.
+const _postgrestForbidden = 'PT403';
+
+/// 403 응답 본문이 필수 동의 거절인가. 아래 셋 중 하나와 정확히 같을 때만 true 다.
+///
+/// - DB 함수의 거절: `code` 가 `PT403` 이고 `message` 가 [requiredAgreementCode]
+/// - 최상위 `code` 가 [requiredAgreementCode]
+/// - `error.code` 가 [requiredAgreementCode]
+///
+/// `message` 만 같은 본문은 거절로 보지 않는다. 다른 오류의 문구일 수 있다.
 bool isRequiredAgreementBody(List<int> bytes) {
   try {
     final json = jsonDecode(utf8.decode(bytes));
     if (json is! Map) return false;
-    if (json['code'] == requiredAgreementCode) return true;
+    final code = json['code'];
+    if (code == requiredAgreementCode) return true;
+    if (code == _postgrestForbidden &&
+        json['message'] == requiredAgreementCode) {
+      return true;
+    }
     final error = json['error'];
     return error is Map && error['code'] == requiredAgreementCode;
   } catch (_) {

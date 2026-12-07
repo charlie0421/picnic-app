@@ -106,8 +106,48 @@ void main() {
     expect(seen.map((r) => r.userId), [_a]);
   });
 
+  test(
+    'the refusal of a database function (PostgREST: code PT403, message '
+    'REQUIRED_AGREEMENT) is reported',
+    () async {
+      // 운영 서버의 보호된 DB 함수가 실제로 돌려주는 본문이다. PostgREST 는
+      // SQLSTATE 를 code 에, raise 의 문구를 message 에 싣는다.
+      final inner = _Inner(
+        (r) async => _response(r, 403, {
+          'code': 'PT403',
+          'details': null,
+          'hint': null,
+          'message': 'REQUIRED_AGREEMENT',
+        }),
+      );
+      final epoch = RequiredAgreementSignals.epoch;
+
+      final response = await RetryHttpClient(
+        inner,
+      ).post(_url, headers: {'Authorization': 'Bearer $_memberToken'});
+      await delivered();
+
+      expect(response.statusCode, 403);
+      expect(inner.sends, 1);
+      expect(seen, hasLength(1));
+      expect(seen.single.userId, _a);
+      expect(seen.single.sessionId, 'session-1');
+      expect(seen.single.epoch, epoch);
+    },
+  );
+
   final ignored = <String, (int, Object?, String?)>{
     'another 403 code': (403, {'code': '42501'}, 'Bearer $_memberToken'),
+    'PT403 with another message': (
+      403,
+      {'code': 'PT403', 'details': null, 'hint': null, 'message': 'FORBIDDEN'},
+      'Bearer $_memberToken',
+    ),
+    'the agreement message under another SQLSTATE': (
+      403,
+      {'code': '42501', 'message': 'REQUIRED_AGREEMENT'},
+      'Bearer $_memberToken',
+    ),
     'the code in the message only': (
       403,
       {'message': 'REQUIRED_AGREEMENT'},
