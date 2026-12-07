@@ -15,6 +15,7 @@ import 'package:picnic_lib/core/services/auth/auth_service.dart';
 import 'package:picnic_lib/core/services/branch_link_service.dart';
 import 'package:picnic_lib/l10n/app_localizations.dart';
 import 'package:picnic_lib/presentation/common/navigator_key.dart';
+import 'package:picnic_lib/presentation/providers/app_initialization_provider.dart';
 import 'package:picnic_lib/presentation/providers/navigation_provider.dart';
 import 'package:picnic_lib/presentation/providers/required_agreement_gate_provider.dart';
 import 'package:picnic_lib/presentation/providers/user_info_provider.dart';
@@ -291,6 +292,46 @@ void main() {
       expect(terms(), findsOneWidget);
       expect(portal(), findsNothing);
       expect(BranchLinkService.instance.isHandlerReady, isFalse);
+      await stop(tester);
+    },
+  );
+
+  testWidgets(
+    'App keeps a platform route off the navigator while the Portal is not shown',
+    (tester) async {
+      await start(tester);
+      expect(terms(), findsOneWidget);
+      // 네트워크 오류 화면이다. 동의 확인은 꺼지고 앱 내비게이터가 그 화면을 보여 준다.
+      container
+          .read(appInitializationProvider.notifier)
+          .updateState(hasNetwork: false);
+      await frames(tester, 3);
+      expect(terms(), findsNothing);
+      expect(navigatorKey.currentState!.canPop(), isFalse);
+
+      // Android 는 실행 중인 앱에 링크 인텐트가 오면 그 경로를 이렇게 넘긴다.
+      await tester.binding.handlePushRoute('/purchase');
+
+      expect(
+        navigatorKey.currentState!.canPop(),
+        isFalse,
+        reason: 'no member route on top of the error screen',
+      );
+      await stop(tester);
+    },
+  );
+
+  testWidgets(
+    'App still hands a platform route to the navigator while the Portal is shown',
+    (tester) async {
+      await supabase.auth.signOut(scope: SignOutScope.local);
+      await start(tester);
+      expect(find.text('portal none'), findsOneWidget);
+
+      await tester.binding.handlePushRoute('/purchase');
+
+      expect(navigatorKey.currentState!.canPop(), isTrue);
+      // 올라간 경로를 그리기 전에 끝낸다.
       await stop(tester);
     },
   );

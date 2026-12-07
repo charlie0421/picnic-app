@@ -335,6 +335,7 @@ class _AppState extends ConsumerState<App> with WidgetsBindingObserver {
           ref.watch(requiredAgreementGateProvider),
           liveAuthUserId(),
         );
+    _portalShown = isPortalReady;
 
     // 라우트 처리
     final routes = RouteManager.mergeRoutes(_appSpecificRoutes);
@@ -477,6 +478,28 @@ class _AppState extends ConsumerState<App> with WidgetsBindingObserver {
     AppLifecycleInitializer.disposeAppListeners(null, _appLinksSubscription);
 
     super.dispose();
+  }
+
+  /// 지금 포털을 보여 주는가. 시작·오류·차단·강제 업데이트 화면에서는 false 다.
+  bool _portalShown = false;
+
+  /// 플랫폼이 보낸 경로(Android: 실행 중인 앱에 온 링크 인텐트)를 앱 내비게이터에
+  /// 넘기지 않을 때 true 를 돌려줘 여기서 끝낸다(PICNIC-3353).
+  ///
+  /// 넘기면 WidgetsApp 이 `/purchase` 처럼 등록된 경로를 지금 화면 위에 바로 올린다.
+  /// 포털이 아닌 화면(시작, 오류, 차단, 강제 업데이트)과, 회원으로 확인되지 않은
+  /// 로그인 계정에게는 넘기지 않는다. 이 관찰자는 WidgetsApp 보다 먼저 등록되므로
+  /// 먼저 불린다. 판단은 불린 때의 세션으로 한다.
+  @override
+  Future<bool> didPushRouteInformation(
+    RouteInformation routeInformation,
+  ) async {
+    // 포털 전에는 동의 확인 provider 를 만들지 않는다(세션을 관측하지 못한다).
+    if (!_portalShown) return true;
+    return !isMemberGateOpen(
+      ref.read(requiredAgreementGateProvider),
+      liveAuthUserId(),
+    );
   }
 
   @override
