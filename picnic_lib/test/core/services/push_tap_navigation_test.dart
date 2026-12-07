@@ -15,6 +15,8 @@ import 'package:picnic_lib/core/utils/app_initializer.dart';
 import 'package:picnic_lib/presentation/pages/vote/vote_detail_page.dart';
 import 'package:picnic_lib/presentation/providers/navigation_provider.dart';
 import 'package:picnic_lib/presentation/providers/required_agreement_gate_provider.dart';
+import 'package:picnic_lib/supabase_options.dart';
+import 'package:supabase_flutter/supabase_flutter.dart' show SignOutScope;
 import 'package:visibility_detector/visibility_detector.dart';
 
 import '../../helpers/ignore_image_errors.dart';
@@ -478,5 +480,128 @@ void main() {
         expect(handed, [voteLink, qnaLink]);
       },
     );
+
+    // 탭은 다음 프레임 뒤에 처리된다. 그 사이에 로그인이 바뀌면 그 탭은 다음 사람의
+    // 것이 아니다.
+    group('a tap and the login that made it', () {
+      const other = '00000000-0000-4000-8000-00000000000b';
+      const voteLink = 'https://applink.picnic.fan/vote/detail/3353';
+      late List<String> handed;
+      late int owner;
+      late StreamController<Object> opened;
+
+      Future<void> startHarness(WidgetTester tester) async {
+        handed = [];
+        owner = BranchLinkService.instance.attachHandler(
+          (url) async => handed.add(url),
+        );
+        addTearDown(() => BranchLinkService.instance.detachHandler(owner));
+        opened = StreamController<Object>.broadcast();
+        addTearDown(opened.close);
+        PushTokenService.debugUseMessageSources(
+          PushMessageSources(
+            tokenRefreshes: const Stream.empty(),
+            foregroundMessages: const Stream.empty(),
+            openedMessages: opened.stream,
+            getInitialMessage: () async => null,
+          ),
+        );
+        await tester.pumpWidget(const ProviderScope(child: _ProbeHarness()));
+        for (var i = 0; i < 20 && tester.binding.hasScheduledFrame; i++) {
+          await tester.pump();
+        }
+      }
+
+      /// 탭을 전달한다. 프레임은 그리지 않는다.
+      Future<void> tapBeforeTheFrame(WidgetTester tester) async {
+        opened.add(voteTap(3353));
+        await tester.idle();
+      }
+
+      /// 프레임을 그린 뒤, 앱이 준비됐다고 알렸을 때 줄에서 나온 링크.
+      Future<List<String>> handedWhenReady(WidgetTester tester) async {
+        for (var i = 0; i < 5; i++) {
+          await tester.pump(const Duration(milliseconds: 20));
+        }
+        expect(find.text('VoteDetailPage'), findsNothing);
+        BranchLinkService.instance.setHandlerReady(owner, true);
+        for (var i = 0; i < 5; i++) {
+          await tester.pump(const Duration(milliseconds: 20));
+        }
+        return handed;
+      }
+
+      testWidgets(
+        'another account signs in before the frame: the tap is dropped',
+        (tester) async {
+          await startHarness(tester);
+          await tapBeforeTheFrame(tester);
+
+          nextSignInUserId = other;
+          await supabase.auth.signInWithPassword(
+            email: 'b@test.com',
+            password: 'x',
+          );
+
+          expect(await handedWhenReady(tester), isEmpty);
+        },
+      );
+
+      testWidgets(
+        'the same account logs out and signs in again before the frame: the tap is dropped',
+        (tester) async {
+          await startHarness(tester);
+          await tapBeforeTheFrame(tester);
+
+          await supabase.auth.signOut(scope: SignOutScope.local);
+          await supabase.auth.signInWithPassword(
+            email: 'a@test.com',
+            password: 'x',
+          );
+
+          expect(await handedWhenReady(tester), isEmpty);
+        },
+      );
+
+      testWidgets('the account logs out before the frame: the tap is dropped', (
+        tester,
+      ) async {
+        await startHarness(tester);
+        await tapBeforeTheFrame(tester);
+
+        await supabase.auth.signOut(scope: SignOutScope.local);
+
+        expect(await handedWhenReady(tester), isEmpty);
+        expect(find.text('VoteDetailPage'), findsNothing);
+      });
+
+      testWidgets('a token refresh before the frame keeps the tap', (
+        tester,
+      ) async {
+        await startHarness(tester);
+        await tapBeforeTheFrame(tester);
+
+        await supabase.auth.refreshSession();
+
+        expect(await handedWhenReady(tester), [voteLink]);
+      });
+
+      testWidgets(
+        'a tap made while nobody was signed in is kept for the account that signs in',
+        (tester) async {
+          // 줄에서 기다리는 링크와 같은 규칙이다(콜드 스타트: 링크가 세션 복원보다 먼저).
+          await supabase.auth.signOut(scope: SignOutScope.local);
+          await startHarness(tester);
+          await tapBeforeTheFrame(tester);
+
+          await supabase.auth.signInWithPassword(
+            email: 'a@test.com',
+            password: 'x',
+          );
+
+          expect(await handedWhenReady(tester), [voteLink]);
+        },
+      );
+    });
   });
 }

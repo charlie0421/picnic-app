@@ -10,6 +10,7 @@ import 'package:picnic_lib/core/config/environment.dart';
 import 'package:picnic_lib/core/services/account_deletion_handler.dart';
 import 'package:picnic_lib/core/services/profile_image_diagnostics.dart';
 import 'package:picnic_lib/core/services/purchase_diagnostics.dart';
+import 'package:picnic_lib/core/services/auth/auth_owner.dart';
 import 'package:picnic_lib/core/services/auth/auth_service.dart';
 import 'package:picnic_lib/core/services/device_manager.dart';
 import 'package:picnic_lib/core/services/network_connectivity_service.dart';
@@ -712,8 +713,16 @@ class AppInitializer {
     bool Function() isActive,
   ) {
     final binding = WidgetsBinding.instance;
+    // 탭한 사람의 로그인. 탭은 다음 프레임 뒤에 처리되므로, 그 사이에 로그아웃하거나
+    // 로그인이 바뀌면(다른 계정, 같은 계정의 새 로그인) 그 탭을 버린다. 아무도
+    // 로그인하지 않았을 때의 탭은 그 뒤에 로그인한 계정에게 남는다(링크 대기 줄과 같은
+    // 규칙이다. 콜드 스타트에서는 탭이 세션 복원보다 먼저 올 수 있다).
+    final tappedBy = liveAuthLogin();
     binding.addPostFrameCallback((_) {
       if (!isActive()) return;
+      if (tappedBy != null && !isSameAuthLogin(liveAuthLogin(), tappedBy)) {
+        return;
+      }
       // 로그인했지만 회원으로 확인되지 않은 계정에게는 열지 않는다(PICNIC-3353).
       // 링크 대기 줄에 세운다. 같은 계정이 확인돼 앱이 준비됐다고 알리면 한 번 열리고,
       // 그 계정이 로그아웃하거나 바뀌면 버려진다.
