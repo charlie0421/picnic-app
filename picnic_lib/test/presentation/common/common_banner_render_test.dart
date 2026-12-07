@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:ui' show SemanticsAction;
 
 import 'package:card_swiper/card_swiper.dart';
 import 'package:flutter/material.dart';
@@ -317,16 +318,125 @@ void main() {
   }
 
   group('CommonBanner render', () {
-    for (final link in [
-      'picnic://store',
-      'https://applink.picnic.fan/vote/store',
+    testWidgets('ordinary banner follows the selected Chinese locale', (
+      tester,
+    ) async {
+      MutableBannerList.items = [
+        ordinaryBanner(42, '').copyWith(
+          image: {
+            'zh': 'simplified.webp',
+            'zh_TW': 'traditional.webp',
+            'en': 'english.webp',
+          },
+          title: {'zh': '简体', 'zh-TW': '繁體', 'en': 'English'},
+        ),
+      ];
+      for (final (locale, image, title) in [
+        (const Locale('zh', 'TW'), 'traditional.webp', '繁體'),
+        (const Locale('zh', 'CN'), 'simplified.webp', '简体'),
+        (const Locale('es'), 'english.webp', 'English'),
+      ]) {
+        await pumpAndDrain(
+          tester,
+          buildTestApp(
+            const CommonBanner('pic_home', 393 / 200),
+            locale: locale,
+            extraOverrides: [
+              asyncBannerListProvider.overrideWith(MutableBannerList.new),
+            ],
+          ),
+        );
+        final widget = tester.widget<PicnicCachedNetworkImage>(
+          find.byKey(const ValueKey('banner_42')),
+        );
+        expect(widget.imageUrl, image);
+        expect(widget.imageRequest!.imageUrl, image);
+        expect(find.text(title), findsOneWidget);
+        expect(find.bySemanticsLabel(title), findsOneWidget);
+      }
+    });
+
+    testWidgets(
+      'empty regional image falls back while an empty title stays hidden',
+      (tester) async {
+        MutableBannerList.items = [
+          ordinaryBanner(288, '').copyWith(
+            image: {'zh-TW': '', 'zh': 'replacement.webp'},
+            title: {'zh-TW': '', 'zh': '其他海報'},
+          ),
+        ];
+        await pumpAndDrain(
+          tester,
+          buildTestApp(
+            const CommonBanner('pic_home', 393 / 200),
+            locale: const Locale('zh', 'TW'),
+            extraOverrides: [
+              asyncBannerListProvider.overrideWith(MutableBannerList.new),
+            ],
+          ),
+        );
+        expect(
+          tester
+              .widget<PicnicCachedNetworkImage>(
+                find.byKey(const ValueKey('banner_288')),
+              )
+              .imageUrl,
+          'replacement.webp',
+        );
+        expect(find.text('其他海報'), findsNothing);
+        expect(find.bySemanticsLabel(RegExp('兩倍的星糖')), findsNothing);
+      },
+    );
+
+    for (final linked in [false, true]) {
+      testWidgets(
+        'image-only banner describes the approved artwork (linked: $linked)',
+        (tester) async {
+          const description =
+              '每週一至週三（韓國時間 KST），購買指定商品可獲得平常兩倍的星糖。平常的總量為基本星糖加上一般獎勵星糖，額外部分以獎勵星糖發放。';
+          MutableBannerList.items = [
+            ordinaryBanner(288, '').copyWith(
+              image: {
+                'zh-TW': 'banner/81acad6b-97f8-48a7-b89e-eddfd3f7d0e8.webp',
+              },
+              link: linked ? 'https://applink.picnic.fan/vote/store' : null,
+            ),
+          ];
+          await pumpAndDrain(
+            tester,
+            buildTestApp(
+              const CommonBanner('vote_home', 393 / 200),
+              locale: const Locale('zh', 'TW'),
+              extraOverrides: [
+                asyncBannerListProvider.overrideWith(MutableBannerList.new),
+                homePromotionCampaignProvider(
+                  'zh',
+                ).overrideWith((ref) async => emptyHomeResolution()),
+              ],
+            ),
+          );
+          final label = find.bySemanticsLabel(description);
+          expect(label, findsOneWidget);
+          expect(find.text(description), findsNothing);
+          final semantics = tester.getSemantics(label).getSemanticsData();
+          expect(semantics.hasAction(SemanticsAction.tap), linked);
+        },
+      );
+    }
+
+    for (final (link, screenReader) in [
+      ('picnic://store', false),
+      ('https://applink.picnic.fan/vote/store', true),
     ]) {
       testWidgets(
-        'ordinary HOME banner opens the Star Candy purchase tab: $link',
+        'ordinary HOME banner opens the Star Candy purchase tab: $link (screen reader: $screenReader)',
         (tester) async {
           const home = CommonBanner('vote_home', 393 / 200);
           MutableBannerList.items = [
-            ordinaryBanner(1, '').copyWith(link: link),
+            ordinaryBanner(288, '').copyWith(
+              link: link,
+              image: {'ko': 'banner/0fa7b88c-d31a-4d15-ae25-e523053bd906.webp'},
+            ),
           ];
           await pumpAndDrain(
             tester,
@@ -350,9 +460,21 @@ void main() {
             ),
           );
 
-          final image = find.byKey(const ValueKey('banner_1'));
+          final image = find.byKey(const ValueKey('banner_288'));
           final container = ProviderScope.containerOf(tester.element(image));
-          await tester.tap(image);
+          if (screenReader) {
+            final offer = find.bySemanticsLabel(RegExp('매주 월요일부터 수요일까지 대상 상품'));
+            tester
+                .renderObject(offer)
+                .owner!
+                .semanticsOwner!
+                .performAction(
+                  tester.getSemantics(offer).id,
+                  SemanticsAction.tap,
+                );
+          } else {
+            await tester.tap(image);
+          }
           await tester.pump();
           expect(find.byType(PurchaseStarCandy), findsOneWidget);
           expect(
