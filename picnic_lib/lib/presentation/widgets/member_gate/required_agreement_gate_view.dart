@@ -204,6 +204,10 @@ class _RequiredAgreementGateViewState
         : MemberGateChecking(live);
     if (isMemberGateOpen(shown, live)) {
       _gated = false;
+      // 열렸다. 같은 로그인에서 다시 닫히면 동의를 이용약관 단계부터 새로 받는다.
+      // 앞선 회차에 누른 이용약관 동의를 다음 회차에 쓰지 않는다.
+      _step.value = 0;
+      _consentOwner = null;
       return widget.child;
     }
     _gated = true;

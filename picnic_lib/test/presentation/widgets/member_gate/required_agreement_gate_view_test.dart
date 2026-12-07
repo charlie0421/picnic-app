@@ -653,6 +653,48 @@ void main() {
     },
   );
 
+  testWidgets(
+    'consent that the server no longer confirms in the same login is asked again from the terms step',
+    (tester) async {
+      await start(tester);
+      await settle(tester);
+      await tapAgree(tester);
+      await tapAgree(tester);
+      await settle(tester);
+      expect(find.text('protected $_a'), findsOneWidget);
+      expect(_submits(), hasLength(1));
+
+      // 같은 로그인에서 서버의 동의가 없어졌다. 앱이 돌아와 다시 읽는다.
+      mockRequiredAgreements.clear();
+      background(tester);
+      foreground(tester);
+      await settle(tester);
+
+      expect(
+        terms(),
+        findsOneWidget,
+        reason: 'a new consent round starts with the terms',
+      );
+      expect(privacy(), findsNothing);
+      expect(find.text('policy text terms ko'), findsOneWidget);
+      expect(
+        _submits(),
+        hasLength(1),
+        reason: 'nothing is sent for the new round before both presses',
+      );
+
+      // 새로 두 번 눌러야 저장한다.
+      await tapAgree(tester);
+      expect(privacy(), findsOneWidget);
+      expect(_submits(), hasLength(1));
+      await tapAgree(tester);
+      await settle(tester);
+      expect(_submits(), hasLength(2));
+      expect(find.text('protected $_a'), findsOneWidget);
+      await stop(tester);
+    },
+  );
+
   testWidgets('inactive alone (a system dialog) does not close the app', (
     tester,
   ) async {
