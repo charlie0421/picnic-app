@@ -472,6 +472,61 @@ void main() {
     },
   );
 
+  testWidgets(
+    'a late answer to the submit of A does not unlock the pending submit of B',
+    (tester) async {
+      final heldA = Completer<int?>();
+      final heldB = Completer<int?>();
+      tableGates[submitAgreementRpcKey] = (i) =>
+          i == 0 ? heldA.future : heldB.future;
+      await start(tester);
+      await settle(tester);
+      await tapAgree(tester);
+      await tapAgree(tester);
+      expect(_submits(), hasLength(1), reason: 'the submit of A is pending');
+
+      // A 의 응답을 기다리는 동안 로그인이 B 로 바뀌었다.
+      nextSignInUserId = _b;
+      rawTableBodies['user_profiles'] = jsonEncode([_profile(_b)]);
+      await supabase.auth.signInWithPassword(email: 'b@test.com', password: 'x');
+      await settle(tester);
+      expect(terms(), findsOneWidget);
+      await tapAgree(tester);
+      await tapAgree(tester);
+      expect(_submits(), hasLength(2), reason: 'the submit of B is pending');
+
+      heldA.complete(null);
+      await settle(tester);
+
+      expect(
+        tester
+            .widget<ElevatedButton>(
+              find.widgetWithText(
+                ElevatedButton,
+                l(tester).label_button_agreement,
+              ),
+            )
+            .onPressed,
+        isNull,
+        reason: 'B is still waiting for its own answer',
+      );
+      expect(
+        tester
+            .widget<TextButton>(
+              find.widgetWithText(TextButton, l(tester).label_mypage_logout),
+            )
+            .onPressed,
+        isNull,
+      );
+
+      heldB.complete(null);
+      await settle(tester);
+      expect(_submits(), hasLength(2));
+      expect(find.text('protected $_b'), findsOneWidget);
+      await stop(tester);
+    },
+  );
+
   void background(WidgetTester tester) {
     for (final s in [
       AppLifecycleState.inactive,

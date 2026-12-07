@@ -61,6 +61,20 @@ class _RequiredAgreementGateViewState
   final ValueNotifier<int> _step = ValueNotifier<int>(0);
   final ValueNotifier<bool> _busy = ValueNotifier<bool>(false);
 
+  /// 잠금을 건 저장·탈퇴 요청의 번호. 계정이 바뀌면 올린다. 이전 계정의 늦은 응답이
+  /// 새 계정의 잠금을 풀지 못하게 한다.
+  int _busyOp = 0;
+
+  int _lock() {
+    _busy.value = true;
+    return ++_busyOp;
+  }
+
+  /// [op] 가 지금 잠금을 건 요청일 때만 푼다.
+  void _unlock(int op) {
+    if (op == _busyOp) _busy.value = false;
+  }
+
   /// 이용약관에 동의한 계정과 로그인. 개인정보 동의는 이 소유자가 그대로일 때만
   /// 저장한다.
   AuthOwner? _consentOwner;
@@ -197,6 +211,7 @@ class _RequiredAgreementGateViewState
       _shownUser = live;
       _navigatorKey = GlobalKey<NavigatorState>();
       _step.value = 0;
+      _busyOp++;
       _busy.value = false;
       _consentOwner = null;
     }
@@ -244,10 +259,10 @@ class _RequiredAgreementGateViewState
       _step.value = 0;
       return;
     }
-    _busy.value = true;
+    final op = _lock();
     final outcome = await submitAgreement(owner);
     if (!mounted) return;
-    _busy.value = false;
+    _unlock(op);
     if (!owner.isCurrent) return;
     switch (outcome.result) {
       case AgreementResult.stored:
@@ -375,10 +390,10 @@ class _RequiredAgreementGateViewState
     if (confirmed != true || !mounted || !owner.isCurrent || _busy.value) {
       return;
     }
-    _busy.value = true;
+    final op = _lock();
     final deleted = await deleteOwnAccount(owner);
     if (!mounted) return;
-    _busy.value = false;
+    _unlock(op);
     if (!owner.isCurrent) return;
     if (!deleted) {
       _showNotice((l) => l.error_title, (l) => l.withdrawal_failed);
