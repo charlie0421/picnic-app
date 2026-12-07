@@ -147,6 +147,17 @@ final class AuthOwner {
         _isSameLogin(_sessionIdOf(client?.auth.currentSession));
   }
 
+  /// 이 소유자가 아직 지금 로그인이면 그 세션의 접근 토큰, 아니면 null.
+  ///
+  /// 계정을 바꿔 쓰면 안 되는 요청에 직접 싣는다. SDK 는 요청을 보내기 직전에
+  /// "지금 세션"의 토큰을 고르므로, 토큰 갱신을 기다리는 사이 로그인이 바뀌면 다른
+  /// 계정의 토큰이 실린다. 값은 요청 머리에만 쓰고 기록하지 않는다.
+  String? get accessToken {
+    if (!isCurrent) return null;
+    final session = _tracker.client?.auth.currentSession;
+    return session?.user.id == userId ? session?.accessToken : null;
+  }
+
   /// 세션 ID 가 없는 토큰은 비교할 수 없다. 그때는 계정과 전환 횟수로만 판단한다.
   bool _isSameLogin(String? sessionId) =>
       sessionId == null || _sessionId == null || sessionId == _sessionId;

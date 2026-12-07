@@ -18,22 +18,40 @@ const _b = '00000000-0000-4000-8000-00000000000b';
 const _t1 = '2026-12-01T03:00:00+00:00';
 const _t2 = '2026-12-01T04:00:00+00:00';
 
-String _jwt(String id) {
+String _jwt(String id, {Duration life = const Duration(hours: 1)}) {
   String part(Object o) =>
       base64Url.encode(utf8.encode(jsonEncode(o))).replaceAll('=', '');
-  final exp =
-      DateTime.now().add(const Duration(hours: 1)).millisecondsSinceEpoch ~/
-      1000;
+  final exp = DateTime.now().add(life).millisecondsSinceEpoch ~/ 1000;
   return '${part({'alg': 'HS256', 'typ': 'JWT'})}.'
       '${part({'sub': id, 'aud': 'authenticated', 'role': 'authenticated', 'exp': exp})}.s';
 }
 
+/// 요청의 Bearer 토큰이 가리키는 계정. 실제 서버의 `auth.uid()` 와 같다.
+String? _callerOf(http.BaseRequest r) {
+  final authorization = r.headers['authorization'];
+  if (authorization == null || !authorization.startsWith('Bearer ')) return null;
+  final parts = authorization.substring('Bearer '.length).split('.');
+  if (parts.length != 3) return null;
+  final claims = jsonDecode(
+    utf8.decode(base64Url.decode(base64Url.normalize(parts[1]))),
+  );
+  return claims is Map ? claims['sub'] as String? : null;
+}
+
 /// 필수 동의 서버 함수 두 개와 프로필 표. 저장은 처음 시각을 바꾸지 않는다.
+///
+/// 실제 서버처럼 요청의 토큰으로 계정을 정한다. [userId] 는 로그인 응답에만 쓴다.
 class _Server {
   final Map<String, Map<String, dynamic>> rows = {};
   String clock = _t1;
   String userId = _a;
   int authRequests = 0;
+
+  /// 로그인 응답으로 주는 접근 토큰의 수명.
+  Duration tokenLife = const Duration(hours: 1);
+
+  /// 토큰 갱신 요청을 이 상태 코드의 오류로 끝낸다. 응답하기 전에 실행된다.
+  Future<int> Function()? onRefresh;
 
   /// 저장 함수의 응답 상태.
   int submitStatus = 200;
@@ -88,8 +106,13 @@ class _Server {
     );
     if (r.url.path.contains('/auth/v1/')) {
       authRequests++;
+      final refresh = onRefresh;
+      if (refresh != null &&
+          r.url.queryParameters['grant_type'] == 'refresh_token') {
+        return reply({'message': 'unavailable'}, await refresh());
+      }
       return reply({
-        'access_token': _jwt(userId),
+        'access_token': _jwt(userId, life: tokenLife),
         'token_type': 'bearer',
         'expires_in': 3600,
         'refresh_token': 'r-$userId',
@@ -104,19 +127,21 @@ class _Server {
       }, 200);
     }
     requests.add(r);
+    final caller = _callerOf(r);
     if (r.url.path == '/rest/v1/rpc/submit_required_agreement') {
       if (submitStatus >= 400) return reply({'message': 'no'}, submitStatus);
+      if (caller == null) return reply({'message': 'no caller'}, 403);
       final choices = jsonDecode(r.body) as Map;
       if (choices['p_terms_accepted'] != true ||
           choices['p_privacy_accepted'] != true) {
         return reply({'message': 'Both choices must be accepted'}, 400);
       }
-      final stored = {'id': userId, 'terms': clock, 'privacy': clock};
-      final answer = rows[userId] ?? stored;
-      if (!dropSubmits) rows.putIfAbsent(userId, () => stored);
+      final stored = {'id': caller, 'terms': clock, 'privacy': clock};
+      final answer = rows[caller] ?? stored;
+      if (!dropSubmits) rows.putIfAbsent(caller, () => stored);
       await afterWrite?.call();
       final body = {
-        'user_id': userId,
+        'user_id': caller,
         'agreed': true,
         'terms': answer['terms'],
         'privacy': answer['privacy'],
@@ -127,7 +152,8 @@ class _Server {
       if (statusReadStatus >= 400) {
         return reply({'message': 'no'}, statusReadStatus);
       }
-      final body = statusOf(userId);
+      if (caller == null) return reply({'message': 'no caller'}, 403);
+      final body = statusOf(caller);
       return reply(onStatusReply == null ? body : onStatusReply!(body), 200);
     }
     if (r.url.path == '/rest/v1/user_profiles') {
@@ -308,6 +334,33 @@ void main() {
     expect((await submitAgreement(o)).result, AgreementResult.accountChanged);
     expect(server.rows.keys, [_a]);
   });
+
+  test(
+    'B signs in while the SDK refreshes the token of A: the consent goes out '
+    'with the token of A only',
+    () async {
+      // A 의 토큰은 만료 여유(30초) 안이다. SDK 는 요청을 보내기 전에 갱신을 기다린다.
+      server.tokenLife = const Duration(seconds: 10);
+      final o = await owner();
+      server
+        ..tokenLife = const Duration(hours: 1)
+        ..onRefresh = () async {
+          // 갱신을 기다리는 동안 B 가 로그인하고, A 의 갱신은 일시 오류로 끝난다.
+          await signIn(_b);
+          return 503;
+        };
+
+      final outcome = await submitAgreement(o);
+
+      expect(outcome.result, AgreementResult.accountChanged);
+      expect(
+        server.submits.map(_callerOf),
+        [_a],
+        reason: 'B did not press agree; the request of A carries the token of A',
+      );
+      expect(server.rows.containsKey(_b), isFalse);
+    },
+  );
 
   test('logout during the read-back: does not report success', () async {
     final o = await owner();

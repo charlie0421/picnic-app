@@ -220,6 +220,11 @@ Future<AgreementOutcome> submitAgreement(AuthOwner owner) async {
   if (userId == null || !await _owns(owner)) {
     return _result(AgreementResult.accountChanged);
   }
+  // 동의를 누른 로그인의 토큰을 요청에 직접 싣는다. SDK 에 맡기면 토큰 갱신을
+  // 기다리는 사이 로그인한 다른 계정의 토큰으로 나가, 그 계정의 동의로 저장된다.
+  // 위 확인과 이 줄 사이에 await 가 없어야 한다.
+  final token = owner.accessToken;
+  if (token == null) return _result(AgreementResult.accountChanged);
 
   RequiredAgreementStatus? written;
   try {
@@ -228,6 +233,7 @@ Future<AgreementOutcome> submitAgreement(AuthOwner owner) async {
           submitRequiredAgreementRpc,
           params: {'p_terms_accepted': true, 'p_privacy_accepted': true},
         )
+        .setHeader('Authorization', 'Bearer $token')
         .timeout(_requestTimeout);
     if (!await _owns(owner)) return _result(AgreementResult.accountChanged);
     written = RequiredAgreementStatus.parse(body);
