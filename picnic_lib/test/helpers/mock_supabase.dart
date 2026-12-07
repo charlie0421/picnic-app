@@ -53,6 +53,9 @@ final Map<String, Duration> tableResponseDelays = {};
 /// 테이블 요청을 하나씩 붙잡는다. 몇 번째 요청인지(0부터)를 받아, 끝나면 응답한다.
 /// 돌려준 값이 400 이상이면 그 상태의 오류로 응답한다.
 final Map<String, Future<int?> Function(int index)> tableGates = {};
+
+/// Edge Function 요청을 붙잡는다. 함수 이름별로, 돌려준 Future 가 끝나면 응답한다.
+final Map<String, Future<void> Function()> functionGates = {};
 final Map<String, int> _tableGateCounts = {};
 
 /// 테이블별 REST 응답 본문을 그대로(200) 돌려준다. 깨진 본문·빈 본문을 만들 때 쓴다.
@@ -249,6 +252,7 @@ void _setupClient(Map<String, dynamic> tableResponses, {
   capturedMockRequests.clear();
   capturedMockWrites.clear();
   functionStatusQueues.clear();
+  functionGates.clear();
   tableResponseDelays.clear();
   rawTableBodies.clear();
   rawTableErrors.clear();
@@ -313,6 +317,8 @@ void _setupClient(Map<String, dynamic> tableResponses, {
     if (path.contains('/functions/v1/')) {
       final funcName = path.split('/functions/v1/').last;
       final method = request.method.toUpperCase();
+      final functionGate = functionGates[funcName];
+      if (functionGate != null) await functionGate();
       // Support method-specific keys like 'functions:attendance-check:POST'
       final methodKey = 'functions:$funcName:$method';
       final genericKey = 'functions:$funcName';
@@ -482,6 +488,7 @@ void tearDownMockSupabase() {
   capturedMockRequests.clear();
   capturedMockWrites.clear();
   functionStatusQueues.clear();
+  functionGates.clear();
   tableResponseDelays.clear();
   rawTableBodies.clear();
   rawTableErrors.clear();

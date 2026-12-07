@@ -600,6 +600,12 @@ void main() {
         'terms': '2026-12-01T03:00:00+25:00',
         'privacy': _t1,
       },
+      'a zone minute of 60': (b) => {
+        ...b,
+        'agreed': true,
+        'terms': '2026-12-01T03:00:00+09:60',
+        'privacy': _t1,
+      },
       'null': (_) => null,
       'a list': (b) => [b],
     };

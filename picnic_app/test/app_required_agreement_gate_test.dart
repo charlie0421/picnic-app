@@ -455,6 +455,36 @@ void main() {
   );
 
   testWidgets(
+    'App keeps a platform route off the navigator while a confirmed member sees the network error screen',
+    (tester) async {
+      _agree(_a);
+      await start(tester);
+      expect(find.text('portal $_a'), findsOneWidget);
+      // 확인된 회원이다. 회원 확인만으로는 이 경로를 막지 못한다. 포털이 아닌 화면
+      // (네트워크 오류)이 보이는 동안에는 포털 여부로 막는다.
+      container
+          .read(appInitializationProvider.notifier)
+          .updateState(hasNetwork: false);
+      await frames(tester, 3);
+      expect(portal(), findsNothing);
+      expect(
+        container.read(requiredAgreementGateProvider),
+        isA<MemberGateMember>(),
+      );
+      expect(navigatorKey.currentState!.canPop(), isFalse);
+
+      await tester.binding.handlePushRoute('/purchase');
+
+      expect(
+        navigatorKey.currentState!.canPop(),
+        isFalse,
+        reason: 'no member route on top of the error screen',
+      );
+      await stop(tester);
+    },
+  );
+
+  testWidgets(
     'App still hands a platform route to the navigator while the Portal is shown',
     (tester) async {
       await supabase.auth.signOut(scope: SignOutScope.local);

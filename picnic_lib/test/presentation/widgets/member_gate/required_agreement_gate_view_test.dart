@@ -527,6 +527,63 @@ void main() {
     },
   );
 
+  testWidgets(
+    'a late answer to the withdrawal of A does not unlock the pending submit of B',
+    (tester) async {
+      final heldA = Completer<void>();
+      final heldB = Completer<int?>();
+      functionGates['delete-user'] = () => heldA.future;
+      tableGates[submitAgreementRpcKey] = (_) => heldB.future;
+      await openWithdrawal(tester);
+      await tester.tap(
+        find.text(l(tester).dialog_withdraw_button_ok).hitTestable(),
+      );
+      await untilReal(tester, () => deletes().length == 1);
+      expect(deletes(), hasLength(1), reason: 'the withdrawal of A is pending');
+
+      // A 의 응답을 기다리는 동안 로그인이 B 로 바뀌었다.
+      nextSignInUserId = _b;
+      rawTableBodies['user_profiles'] = jsonEncode([_profile(_b)]);
+      await supabase.auth.signInWithPassword(email: 'b@test.com', password: 'x');
+      await settle(tester);
+      expect(terms(), findsOneWidget);
+      await tapAgree(tester);
+      await tapAgree(tester);
+      expect(_submits(), hasLength(1), reason: 'the submit of B is pending');
+
+      heldA.complete();
+      await untilReal(tester, () => false);
+
+      expect(
+        tester
+            .widget<ElevatedButton>(
+              find.widgetWithText(
+                ElevatedButton,
+                l(tester).label_button_agreement,
+              ),
+            )
+            .onPressed,
+        isNull,
+        reason: 'B is still waiting for its own answer',
+      );
+      expect(
+        tester
+            .widget<TextButton>(
+              find.widgetWithText(TextButton, l(tester).label_mypage_logout),
+            )
+            .onPressed,
+        isNull,
+      );
+      expect(supabase.auth.currentUser?.id, _b);
+
+      heldB.complete(null);
+      await settle(tester);
+      expect(_submits(), hasLength(1));
+      expect(find.text('protected $_b'), findsOneWidget);
+      await stop(tester);
+    },
+  );
+
   void background(WidgetTester tester) {
     for (final s in [
       AppLifecycleState.inactive,
