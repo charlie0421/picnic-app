@@ -259,16 +259,43 @@ class RequiredAgreementGate extends Notifier<MemberGateState> {
   ///
   /// 서버의 답은 셋이다: 탈퇴한 계정이다, 이 계정을 거절한다, 동의가 없다. 뒤의 둘은
   /// 탈퇴 여부를 읽지 못했어도 답이다. 그때는 확인된 회원도 닫는다.
+  ///
+  /// 확인된 회원의 화면은 읽는 동안 열려 있다. 그래서 두 읽기 가운데 먼저 온 답이
+  /// "아니다"이면 다른 읽기를 기다리지 않고 닫는다. 응답이 없는 읽기는 30초 뒤에야
+  /// 끝나므로, 기다리면 그동안 회원 화면이 열려 있다.
   Future<void> _check(int generation) async {
     if (!ref.mounted || generation != _generation) return;
     final owner = AuthOwner.captureRef(ref);
     final userId = owner.userId;
     if (userId == null || userId != _userId) return;
 
-    final (status, standing) = await (
-      readRequiredAgreementStatus(owner),
-      readAccountStanding(owner),
-    ).wait;
+    final statusRead = readRequiredAgreementStatus(owner);
+    final standingRead = readAccountStanding(owner);
+    if (isConfirmedMember(state, userId)) {
+      // 이 확인이 아직 유효하고, 그 회원의 화면이 아직 열려 있는가. 먼저 온 답이 이미
+      // 닫았으면 뒤에 온 답은 상태를 바꾸지 않는다(마지막 상태는 아래에서 정한다).
+      bool open() =>
+          ref.mounted &&
+          generation == _generation &&
+          owner.isCurrent &&
+          isConfirmedMember(state, userId);
+      unawaited(
+        statusRead.then((status) {
+          if (!open() || !_isNotMember(status, userId)) return;
+          // 마지막 상태(동의 대기, 다시 시도, 탈퇴)는 탈퇴 여부까지 읽은 뒤 정한다.
+          _settled ??= Completer<MemberGateState>();
+          _set(MemberGateChecking(userId));
+        }),
+      );
+      unawaited(
+        standingRead.then((standing) {
+          if (!open() || standing != AccountStandingRead.withdrawn) return;
+          _set(MemberGateInactive(userId, MemberInactiveReason.withdrawn));
+        }),
+      );
+    }
+
+    final (status, standing) = await (statusRead, standingRead).wait;
     if (!ref.mounted || generation != _generation || !owner.isCurrent) return;
     if (status.read == AgreementStatusRead.accountChanged ||
         standing == AccountStandingRead.accountChanged) {
@@ -300,6 +327,13 @@ class RequiredAgreementGate extends Notifier<MemberGateState> {
     }
     _set(next);
   }
+
+  /// 상태 읽기의 답이 "이 계정은 회원이 아니다"인가: 서버가 계정을 거절했거나, 답한
+  /// 동의가 이 계정의 완전한 동의가 아니다. 읽지 못한 것은 답이 아니다.
+  static bool _isNotMember(AgreementStatusOutcome status, String userId) =>
+      status.read == AgreementStatusRead.refused ||
+      (status.read == AgreementStatusRead.ok &&
+          !status.status!.isMemberOf(userId));
 
   void _set(MemberGateState next) {
     state = next;

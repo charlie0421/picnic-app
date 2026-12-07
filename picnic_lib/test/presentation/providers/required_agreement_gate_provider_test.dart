@@ -535,6 +535,210 @@ void main() {
     },
   );
 
+  // 확인된 회원을 다시 읽을 때는 두 읽기(동의 상태, 탈퇴 여부)를 함께 보낸다. 화면은
+  // 열려 있다. 먼저 온 답이 "아니다"이면 다른 읽기(최대 30초)를 기다리지 않고 닫는다.
+  group('foreground: the first negative answer closes the member', () {
+    late Completer<int?> held;
+
+    Future<void> confirmedMember() async {
+      agree(_a);
+      watch();
+      expect(await settle(), isA<MemberGateMember>());
+      held = Completer<int?>();
+    }
+
+    test(
+      'no consent while the standing read is outstanding: closed at once, then pending',
+      () async {
+        await confirmedMember();
+        mockRequiredAgreements.clear();
+        tableGates['user_profiles'] = (_) => held.future;
+
+        notifier().recheck();
+        await turns();
+        expect(gate(), isA<MemberGateChecking>(), reason: 'closed already');
+
+        held.complete(null);
+        await turns();
+        expect(gate(), isA<MemberGatePending>());
+      },
+    );
+
+    test(
+      'a refusal while the standing read is outstanding: closed at once, then unavailable',
+      () async {
+        await confirmedMember();
+        rawTableErrors[agreementStatusRpcKey] = (
+          status: 403,
+          body: refusal('REQUIRED_AGREEMENT_AUTH_REQUIRED'),
+        );
+        tableGates['user_profiles'] = (_) => held.future;
+
+        notifier().recheck();
+        await turns();
+        expect(gate(), isA<MemberGateChecking>(), reason: 'closed already');
+
+        held.complete(null);
+        await turns();
+        expect(gate(), isA<MemberGateUnavailable>());
+      },
+    );
+
+    test(
+      'no consent, and then the standing read fails: unavailable, consent is not asked',
+      () async {
+        await confirmedMember();
+        mockRequiredAgreements.clear();
+        tableGates['user_profiles'] = (_) => held.future;
+
+        notifier().recheck();
+        await turns();
+        expect(gate(), isA<MemberGateChecking>());
+
+        held.complete(500);
+        await turns();
+        expect(gate(), isA<MemberGateUnavailable>());
+      },
+    );
+
+    test(
+      'withdrawn while the status read is outstanding: inactive at once',
+      () async {
+        await confirmedMember();
+        rawTableBodies['user_profiles'] =
+            '[{"id":"$_a","deleted_at":"2026-01-01T00:00:00Z"}]';
+        tableGates[agreementStatusRpcKey] = (_) => held.future;
+
+        notifier().recheck();
+        await turns();
+        expect(gate(), isWithdrawn, reason: 'closed already');
+
+        held.complete(null);
+        await turns();
+        expect(gate(), isWithdrawn);
+      },
+    );
+
+    test(
+      'withdrawn, and then the server also refuses the account: inactive throughout',
+      () async {
+        await confirmedMember();
+        final before = states.length;
+        serverAnswersForWithdrawn();
+        tableGates[agreementStatusRpcKey] = (_) => held.future;
+
+        notifier().recheck();
+        await turns();
+        expect(gate(), isWithdrawn);
+
+        held.complete(null);
+        await turns();
+        expect(gate(), isWithdrawn);
+        expect(
+          states.skip(before),
+          everyElement(isWithdrawn),
+          reason: 'the withdrawal notice is not replaced by a loading screen',
+        );
+      },
+    );
+
+    test(
+      'a login screen that waits for the gate gets the final state, not the closed one',
+      () async {
+        await confirmedMember();
+        mockRequiredAgreements.clear();
+        tableGates['user_profiles'] = (_) => held.future;
+
+        notifier().recheck();
+        await turns();
+        expect(gate(), isA<MemberGateChecking>());
+        final settled = settle();
+        held.complete(null);
+
+        expect(await settled, isA<MemberGatePending>());
+      },
+    );
+
+    test(
+      'a member answer while the standing read is outstanding keeps the member',
+      () async {
+        await confirmedMember();
+        final before = states.length;
+        tableGates['user_profiles'] = (_) => held.future;
+
+        notifier().recheck();
+        await turns();
+        expect(gate(), isA<MemberGateMember>());
+
+        held.complete(null);
+        await turns();
+        expect(gate(), isA<MemberGateMember>());
+        expect(states.skip(before), isEmpty);
+      },
+    );
+
+    test(
+      'a status read that fails while the standing read is outstanding keeps the member',
+      () async {
+        await confirmedMember();
+        final before = states.length;
+        rawTableBodies[agreementStatusRpcKey] = '{oops';
+        tableGates['user_profiles'] = (_) => held.future;
+
+        notifier().recheck();
+        await turns();
+        expect(gate(), isA<MemberGateMember>());
+
+        held.complete(null);
+        await turns();
+        expect(gate(), isA<MemberGateMember>());
+        expect(states.skip(before), isEmpty);
+      },
+    );
+
+    test(
+      'an active standing while the status read is outstanding keeps the member',
+      () async {
+        await confirmedMember();
+        final before = states.length;
+        tableGates[agreementStatusRpcKey] = (_) => held.future;
+
+        notifier().recheck();
+        await turns();
+        expect(gate(), isA<MemberGateMember>());
+
+        held.complete(null);
+        await turns();
+        expect(gate(), isA<MemberGateMember>());
+        expect(states.skip(before), isEmpty);
+      },
+    );
+
+    test(
+      'no consent for a member who then logged out closes nothing',
+      () async {
+        await confirmedMember();
+        mockRequiredAgreements.clear();
+        final status = Completer<int?>();
+        tableGates[agreementStatusRpcKey] = (_) => status.future;
+        tableGates['user_profiles'] = (_) => held.future;
+
+        notifier().recheck();
+        await turns();
+        await supabase.auth.signOut(scope: SignOutScope.local);
+        await turns();
+        expect(gate(), isA<MemberGateGuest>());
+        status.complete(null);
+        await turns();
+
+        expect(gate(), isA<MemberGateGuest>(), reason: 'not closed for a guest');
+        held.complete(null);
+        await turns();
+        expect(gate(), isA<MemberGateGuest>());
+      },
+    );
+  });
+
   group('REQUIRED_AGREEMENT', () {
     RequiredAgreementRejection current({
       String userId = _a,
