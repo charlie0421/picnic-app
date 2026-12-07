@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:picnic_lib/core/services/auth/auth_owner.dart';
 import 'package:picnic_lib/core/utils/logger.dart';
 import 'package:picnic_lib/supabase_options.dart';
+import 'package:supabase_flutter/supabase_flutter.dart' show PostgrestException;
 
 /// 필수 동의 상태를 읽는 서버 함수 (PICNIC-3353).
 const requiredAgreementStatusRpc = 'get_required_agreement_status';
@@ -116,6 +117,10 @@ enum AgreementStatusRead {
   /// 읽지 못했거나 응답을 믿을 수 없다(형식 오류, 다른 계정).
   failed,
 
+  /// 서버가 이 계정의 조회를 거절했다(로그인이 필요하다, 쓸 수 없는 계정이다).
+  /// 읽기 실패가 아니라 서버의 답이다.
+  refused,
+
   /// 요청한 계정이 더 이상 로그인 계정이 아니다.
   accountChanged,
 }
@@ -137,11 +142,31 @@ const AgreementStatusOutcome _statusFailed = (
   read: AgreementStatusRead.failed,
   status: null,
 );
+const AgreementStatusOutcome _statusRefused = (
+  read: AgreementStatusRead.refused,
+  status: null,
+);
+
+/// 상태 함수가 호출 계정을 거절할 때의 SQLSTATE 와 문구. 서버가 고정한 값이다.
+/// 로그인이 필요하거나(익명, 토큰 없음) 쓸 수 없는 계정(인증이 지워짐, 차단됨,
+/// 미확인, 탈퇴)일 때 이렇게 답한다.
+const _refusedSqlState = '42501';
+const _refusedMessages = {
+  'REQUIRED_AGREEMENT_AUTH_REQUIRED',
+  'REQUIRED_AGREEMENT_ACCOUNT_INACTIVE',
+};
+
+/// [error] 가 상태 함수의 계정 거절인가. SQLSTATE 와 문구가 둘 다 같을 때만 true 다.
+/// 문구만 같은 오류, 다른 42501(권한 없음)은 읽기 실패로 둔다.
+bool _isAccountRefusal(Object error) =>
+    error is PostgrestException &&
+    error.code == _refusedSqlState &&
+    _refusedMessages.contains(error.message);
 
 /// [owner] 의 필수 동의 상태를 서버에서 읽는다.
 ///
-/// 응답의 `user_id` 가 [owner] 가 아니면 실패다. 오류 내용과 계정 ID 는 기록하지
-/// 않는다.
+/// 응답의 `user_id` 가 [owner] 가 아니면 실패다. 서버가 이 계정을 거절하면
+/// [AgreementStatusRead.refused] 다. 오류 내용과 계정 ID 는 기록하지 않는다.
 Future<AgreementStatusOutcome> readRequiredAgreementStatus(
   AuthOwner owner,
 ) async {
@@ -158,8 +183,12 @@ Future<AgreementStatusOutcome> readRequiredAgreementStatus(
       return _statusFailed;
     }
     return (read: AgreementStatusRead.ok, status: status);
-  } catch (_) {
+  } catch (error) {
     if (!await _owns(owner)) return _statusChanged;
+    if (_isAccountRefusal(error)) {
+      logger.e('The required agreement status was refused');
+      return _statusRefused;
+    }
     logger.e('Error reading the required agreement status');
     return _statusFailed;
   }
@@ -270,7 +299,7 @@ Future<AgreementOutcome> submitAgreement(AuthOwner owner) async {
   switch (reread.read) {
     case AgreementStatusRead.accountChanged:
       return _result(AgreementResult.accountChanged);
-    case AgreementStatusRead.failed:
+    case AgreementStatusRead.failed || AgreementStatusRead.refused:
       return _result(AgreementResult.failed);
     case AgreementStatusRead.ok:
       break;

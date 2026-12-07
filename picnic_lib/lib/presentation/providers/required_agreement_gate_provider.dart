@@ -256,6 +256,9 @@ class RequiredAgreementGate extends Notifier<MemberGateState> {
   ///
   /// 이미 확인된 회원을 다시 읽은 경우([recheck])는 다르다. 서버가 아니라고 답할 때만
   /// 상태를 바꾼다. 읽지 못했거나 여전히 회원이면 지금 상태를 그대로 둔다.
+  ///
+  /// 서버의 답은 셋이다: 탈퇴한 계정이다, 이 계정을 거절한다, 동의가 없다. 뒤의 둘은
+  /// 탈퇴 여부를 읽지 못했어도 답이다. 그때는 확인된 회원도 닫는다.
   Future<void> _check(int generation) async {
     if (!ref.mounted || generation != _generation) return;
     final owner = AuthOwner.captureRef(ref);
@@ -274,18 +277,26 @@ class RequiredAgreementGate extends Notifier<MemberGateState> {
     }
 
     final confirmed = isConfirmedMember(state, userId);
+    final standingFailed = standing == AccountStandingRead.failed;
     final MemberGateState next;
     if (standing == AccountStandingRead.withdrawn) {
       next = MemberGateInactive(userId, MemberInactiveReason.withdrawn);
-    } else if (status.read == AgreementStatusRead.failed ||
-        standing == AccountStandingRead.failed) {
+    } else if (status.read == AgreementStatusRead.refused) {
+      next = MemberGateUnavailable(userId);
+    } else if (status.read == AgreementStatusRead.failed) {
       if (confirmed) return;
       next = MemberGateUnavailable(userId);
-    } else if (status.status!.isMemberOf(userId)) {
+    } else if (!status.status!.isMemberOf(userId)) {
+      // 탈퇴 여부를 모르는 계정에게는 동의를 받지 않는다.
+      next = standingFailed
+          ? MemberGateUnavailable(userId)
+          : MemberGatePending(userId);
+    } else if (standingFailed) {
+      if (confirmed) return;
+      next = MemberGateUnavailable(userId);
+    } else {
       if (confirmed) return;
       next = MemberGateMember(userId, status.status!);
-    } else {
-      next = MemberGatePending(userId);
     }
     _set(next);
   }

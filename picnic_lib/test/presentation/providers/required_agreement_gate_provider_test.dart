@@ -402,6 +402,98 @@ void main() {
     expect(await settle(), isA<MemberGateMember>());
   });
 
+  /// 상태 함수가 호출 계정을 거절할 때의 응답 본문(SQLSTATE 42501 → HTTP 403).
+  String refusal(String message) => jsonEncode({
+    'code': '42501',
+    'details': null,
+    'hint': null,
+    'message': message,
+  });
+
+  for (final message in [
+    'REQUIRED_AGREEMENT_ACCOUNT_INACTIVE',
+    'REQUIRED_AGREEMENT_AUTH_REQUIRED',
+  ]) {
+    test(
+      'foreground: the server refuses the account with $message, so the confirmed member is closed',
+      () async {
+        agree(_a);
+        watch();
+        await settle();
+        // 서버의 답이다. 읽기 실패가 아니다. 프로필 행은 그대로라 탈퇴 여부 읽기는
+        // 정상이라고 답한다(차단된 계정, 인증이 지워진 계정).
+        rawTableErrors[agreementStatusRpcKey] = (
+          status: 403,
+          body: refusal(message),
+        );
+
+        notifier().recheck();
+        await turns();
+        expect(gate(), isA<MemberGateUnavailable>());
+      },
+    );
+  }
+
+  test(
+    'foreground: a server error that does not refuse the account keeps the confirmed member',
+    () async {
+      agree(_a);
+      watch();
+      await settle();
+      final before = states.length;
+      rawTableErrors[agreementStatusRpcKey] = (
+        status: 403,
+        body: refusal('permission denied for function'),
+      );
+
+      notifier().recheck();
+      await turns();
+      expect(gate(), isA<MemberGateMember>());
+      expect(states.skip(before), isEmpty);
+    },
+  );
+
+  test(
+    'foreground: the server says pending and the standing read fails, so the member is closed',
+    () async {
+      agree(_a);
+      watch();
+      await settle();
+      // 동의가 없다는 답은 탈퇴 여부를 읽지 못했어도 서버의 답이다.
+      mockRequiredAgreements.clear();
+      rawTableBodies['user_profiles'] = '{oops';
+
+      notifier().recheck();
+      await turns();
+      expect(gate(), isA<MemberGateUnavailable>());
+    },
+  );
+
+  test(
+    'foreground: the server still confirms the member and only the standing read fails, so the member stays',
+    () async {
+      agree(_a);
+      watch();
+      await settle();
+      final before = states.length;
+      rawTableBodies['user_profiles'] = '{oops';
+
+      notifier().recheck();
+      await turns();
+      expect(gate(), isA<MemberGateMember>());
+      expect(states.skip(before), isEmpty);
+    },
+  );
+
+  test('a restored session that the server refuses is unavailable', () async {
+    rawTableErrors[agreementStatusRpcKey] = (
+      status: 403,
+      body: refusal('REQUIRED_AGREEMENT_ACCOUNT_INACTIVE'),
+    );
+    watch();
+    expect(await settle(), isA<MemberGateUnavailable>());
+  });
+
   group('REQUIRED_AGREEMENT', () {
     RequiredAgreementRejection current({
       String userId = _a,

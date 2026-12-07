@@ -59,6 +59,9 @@ class _Server {
   /// 상태 함수의 응답 상태.
   int statusReadStatus = 200;
 
+  /// 상태 함수가 오류로 답할 때의 본문. 없으면 `{message: no}` 다.
+  Map<String, dynamic>? statusReadError;
+
   /// 저장 함수가 저장한 것처럼 답하지만 저장하지 않는다.
   bool dropSubmits = false;
 
@@ -150,7 +153,7 @@ class _Server {
     }
     if (r.url.path == '/rest/v1/rpc/get_required_agreement_status') {
       if (statusReadStatus >= 400) {
-        return reply({'message': 'no'}, statusReadStatus);
+        return reply(statusReadError ?? {'message': 'no'}, statusReadStatus);
       }
       if (caller == null) return reply({'message': 'no caller'}, 403);
       final body = statusOf(caller);
@@ -375,6 +378,12 @@ void main() {
     'the submit is rejected': (s) => s.submitStatus = 403,
     'the submit is answered but not stored': (s) => s.dropSubmits = true,
     'the read-back fails': (s) => s.statusReadStatus = 500,
+    'the read-back is refused': (s) => s
+      ..statusReadStatus = 403
+      ..statusReadError = {
+        'code': '42501',
+        'message': 'REQUIRED_AGREEMENT_ACCOUNT_INACTIVE',
+      },
     'the read-back shows another account': (s) =>
         s.onStatusReply = (body) => {...body, 'user_id': _b},
     'the read-back has no terms': (s) =>
@@ -620,6 +629,58 @@ void main() {
         final read = await readRequiredAgreementStatus(o);
         expect(read.read, AgreementStatusRead.ok);
         expect(read.status!.terms!.isAtSameMomentAs(moment), isTrue);
+      });
+    }
+
+    for (final message in [
+      'REQUIRED_AGREEMENT_AUTH_REQUIRED',
+      'REQUIRED_AGREEMENT_ACCOUNT_INACTIVE',
+    ]) {
+      test('the server refuses the caller with $message: refused', () async {
+        final o = await owner();
+        server
+          ..statusReadStatus = 403
+          ..statusReadError = {
+            'code': '42501',
+            'details': null,
+            'hint': null,
+            'message': message,
+          };
+        final read = await readRequiredAgreementStatus(o);
+        expect(read.read, AgreementStatusRead.refused);
+        expect(read.status, isNull);
+      });
+    }
+
+    for (final (name, status, body) in [
+      (
+        'another 42501 error',
+        403,
+        {
+          'code': '42501',
+          'message': 'permission denied for function get_required_agreement_status',
+        },
+      ),
+      (
+        'the refusal message under another SQLSTATE',
+        400,
+        {'code': 'P0001', 'message': 'REQUIRED_AGREEMENT_ACCOUNT_INACTIVE'},
+      ),
+      (
+        'a request to try again',
+        409,
+        {'code': '40001', 'message': 'REQUIRED_AGREEMENT_RETRY'},
+      ),
+      ('a server error', 500, {'message': 'no'}),
+    ]) {
+      test('$name is a failure, not a refusal', () async {
+        final o = await owner();
+        server
+          ..statusReadStatus = status
+          ..statusReadError = body;
+        final read = await readRequiredAgreementStatus(o);
+        expect(read.read, AgreementStatusRead.failed);
+        expect(read.status, isNull);
       });
     }
 

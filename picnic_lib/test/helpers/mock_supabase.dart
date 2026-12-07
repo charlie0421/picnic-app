@@ -59,6 +59,11 @@ final Map<String, int> _tableGateCounts = {};
 /// `'POST:user_agreement'` 처럼 요청 방법을 붙인 키가 먼저다.
 final Map<String, String> rawTableBodies = {};
 
+/// 테이블·RPC 요청에 오류 응답(상태와 본문)을 그대로 돌려준다. 서버가 SQLSTATE 와 고정
+/// 문구로 거절하는 경우를 만들 때 쓴다. `'POST:user_agreement'` 처럼 요청 방법을 붙인
+/// 키가 먼저다.
+final Map<String, ({int status, String body})> rawTableErrors = {};
+
 /// 새 로그인마다 커진다. 토큰 갱신은 같은 세션 ID 를 유지한다(Supabase 와 같다).
 int _signIns = 0;
 
@@ -246,6 +251,7 @@ void _setupClient(Map<String, dynamic> tableResponses, {
   functionStatusQueues.clear();
   tableResponseDelays.clear();
   rawTableBodies.clear();
+  rawTableErrors.clear();
   tableGates.clear();
   _tableGateCounts.clear();
   nextSignInUserId = null;
@@ -344,6 +350,9 @@ void _setupClient(Map<String, dynamic> tableResponses, {
       final raw =
           rawTableBodies['${request.method}:$tableName'] ??
           rawTableBodies[tableName];
+      final rawError =
+          rawTableErrors['${request.method}:$tableName'] ??
+          rawTableErrors[tableName];
 
       final delay = tableResponseDelays[tableName];
       if (delay != null) {
@@ -363,6 +372,15 @@ void _setupClient(Map<String, dynamic> tableResponses, {
             headers: {'content-type': 'application/json'},
           );
         }
+      }
+
+      if (rawError != null) {
+        return http.Response(
+          rawError.body,
+          rawError.status,
+          request: request,
+          headers: {'content-type': 'application/json'},
+        );
       }
 
       if (raw != null) {
@@ -466,6 +484,7 @@ void tearDownMockSupabase() {
   functionStatusQueues.clear();
   tableResponseDelays.clear();
   rawTableBodies.clear();
+  rawTableErrors.clear();
   tableGates.clear();
   _tableGateCounts.clear();
   nextSignInUserId = null;
