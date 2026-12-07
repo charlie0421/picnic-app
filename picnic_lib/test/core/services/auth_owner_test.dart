@@ -118,6 +118,67 @@ void main() {
     container = ProviderContainer();
   });
 
+  group('the live login', () {
+    test('nobody is signed in: there is no login', () {
+      expect(liveAuthLogin(), isNull);
+      expect(isSameAuthLogin(null, null), isTrue);
+    });
+
+    test('a token refresh is the same login', () async {
+      await signIn(_a);
+      final before = liveAuthLogin();
+      await supabase.auth.refreshSession();
+
+      expect(before!.userId, _a);
+      expect(before.sessionId, isNotNull);
+      expect(isSameAuthLogin(before, liveAuthLogin()), isTrue);
+    });
+
+    test('a logout is another login', () async {
+      await signIn(_a);
+      final before = liveAuthLogin();
+      await supabase.auth.signOut();
+
+      expect(liveAuthLogin(), isNull);
+      expect(isSameAuthLogin(before, liveAuthLogin()), isFalse);
+      expect(isSameAuthLogin(liveAuthLogin(), before), isFalse);
+    });
+
+    test(
+      'a logout and a new login of the same account is another login',
+      () async {
+        await signIn(_a);
+        final before = liveAuthLogin();
+        await supabase.auth.signOut();
+        await signIn(_a);
+
+        expect(liveAuthLogin()!.userId, _a);
+        expect(isSameAuthLogin(before, liveAuthLogin()), isFalse);
+      },
+    );
+
+    test('another account is another login', () async {
+      await signIn(_a);
+      final before = liveAuthLogin();
+      await signIn(_b);
+
+      expect(isSameAuthLogin(before, liveAuthLogin()), isFalse);
+    });
+
+    test('without session ids, only the account is compared', () async {
+      Future<void> become(String id) =>
+          supabase.auth.recoverSession(fakeSessionFor(id, withSessionId: false));
+      await become(_a);
+      final before = liveAuthLogin();
+      await become(_a);
+
+      expect(before!.sessionId, isNull);
+      expect(isSameAuthLogin(before, liveAuthLogin()), isTrue);
+      await become(_b);
+      expect(isSameAuthLogin(before, liveAuthLogin()), isFalse);
+    });
+  });
+
   group('whenEnded', () {
     late AuthOwner owner;
     var calls = 0;

@@ -103,13 +103,16 @@ void main() {
     late List<String> opened;
     late BranchLinkService service;
     String? account;
+    String? login;
 
     setUp(() {
       sessions = StreamController<Map<dynamic, dynamic>>.broadcast();
       opened = [];
       account = null;
+      login = null;
       service = BranchLinkService(sessionEvents: () => sessions.stream)
-        ..accountOf = () => account;
+        ..accountOf = (() => account)
+        ..sessionOf = () => login;
     });
 
     tearDown(() async {
@@ -224,6 +227,84 @@ void main() {
         await turns();
 
         expect(opened, ['https://x/vote/1']);
+      },
+    );
+
+    test(
+      'logs out and signs in again before the queue looks: the waiting links are dropped, a later link is kept',
+      () async {
+        account = 'a';
+        login = 'login-1';
+        final owner = service.attachHandler((url) async => opened.add(url));
+        service.hold('https://x/qna/42');
+
+        // 같은 계정이 로그아웃했다가 다시 로그인했다. 그 사이에 줄은 계정을 한 번도 보지
+        // 못했다(프레임이 없었다). 계정은 같고 로그인만 다르다.
+        login = 'login-2';
+        service.hold('https://x/vote/3');
+        service.setHandlerReady(owner, true);
+        await turns();
+
+        expect(opened, ['https://x/vote/3']);
+      },
+    );
+
+    test(
+      'signs in again while the first link is opening: the next one is dropped',
+      () async {
+        account = 'a';
+        login = 'login-1';
+        final first = Completer<void>();
+        final owner = service.attachHandler((url) async {
+          opened.add(url);
+          if (url.endsWith('/1')) await first.future;
+        });
+        service
+          ..hold('https://x/vote/1')
+          ..hold('https://x/vote/2')
+          ..setHandlerReady(owner, true);
+        await turns();
+        expect(opened, ['https://x/vote/1']);
+
+        login = 'login-2';
+        first.complete();
+        await turns();
+
+        expect(opened, ['https://x/vote/1']);
+      },
+    );
+
+    test('keeps its login: the link opens once', () async {
+      // 토큰 갱신은 로그인을 바꾸지 않는다.
+      account = 'a';
+      login = 'login-1';
+      final owner = service.attachHandler((url) async => opened.add(url));
+      service.hold('https://x/qna/42');
+      service.setHandlerReady(owner, false);
+
+      service.setHandlerReady(owner, true);
+      await turns();
+
+      expect(opened, ['https://x/qna/42']);
+    });
+
+    test(
+      'a login that could not be told apart at first is the same login: the link is kept',
+      () async {
+        // 토큰에 세션 ID 가 없으면 로그인을 구분할 수 없다. 그때는 계정만 본다.
+        account = 'a';
+        final owner = service.attachHandler((url) async => opened.add(url));
+        service.hold('https://x/qna/42');
+
+        login = 'login-1';
+        service.setHandlerReady(owner, false);
+        login = null;
+        service.setHandlerReady(owner, false);
+        login = 'login-1';
+        service.setHandlerReady(owner, true);
+        await turns();
+
+        expect(opened, ['https://x/qna/42']);
       },
     );
   });

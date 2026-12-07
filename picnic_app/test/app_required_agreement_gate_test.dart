@@ -363,6 +363,35 @@ void main() {
   );
 
   testWidgets(
+    'App drops a link that waited when the same account logs out and signs in again before the next frame',
+    (tester) async {
+      await start(tester);
+      expect(terms(), findsOneWidget);
+      BranchLinkService.instance.hold(
+        'https://applink.picnic.fan/vote/detail/33535',
+      );
+      await frames(tester, 3);
+      expect(votePages(), isEmpty);
+
+      // 로그아웃과 같은 계정의 새 로그인 사이에 프레임이 없다. 링크 줄은 그 사이에
+      // 계정을 한 번도 보지 못한다. 계정은 같고 로그인만 다르다.
+      _agree(_a);
+      await supabase.auth.signOut(scope: SignOutScope.local);
+      await supabase.auth.signInWithPassword(email: 'a@test.com', password: 'x');
+      await frames(tester);
+
+      expect(find.text('portal $_a'), findsOneWidget);
+      expect(BranchLinkService.instance.isHandlerReady, isTrue);
+      expect(
+        votePages(),
+        isEmpty,
+        reason: 'the link of the earlier login does not open for the new login',
+      );
+      await stop(tester);
+    },
+  );
+
+  testWidgets(
     'App opens a link that waited once after the same account agrees',
     (tester) async {
       await start(tester);

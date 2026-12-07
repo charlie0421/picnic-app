@@ -19,15 +19,27 @@ class BranchLinkService {
 
   /// 지금 로그인 계정을 돌려준다. 앱이 정한다. 정하지 않으면 계정을 구분하지 않는다.
   ///
-  /// 기다리는 링크는 그때 로그인해 있던 계정의 것이다. 그 계정이 로그아웃하거나 다른
-  /// 계정으로 바뀌면 기다리던 링크를 버린다. 로그인 전에 온 링크(콜드 스타트)는
-  /// 로그인한 뒤에도 남는다.
+  /// 기다리는 링크는 그때의 로그인의 것이다. 그 계정이 로그아웃하거나 다른 계정으로
+  /// 바뀌면 기다리던 링크를 버린다. 로그인 전에 온 링크(콜드 스타트)는 로그인한
+  /// 뒤에도 남는다.
   String? Function() accountOf = _noAccount;
 
   static String? _noAccount() => null;
 
+  /// 지금 로그인을 구분하는 값(세션 ID)을 돌려준다. 앱이 정한다. 로그인마다 다르고
+  /// 토큰 갱신에는 같아야 한다.
+  ///
+  /// 줄은 링크를 세울 때, 준비 상태를 받을 때, 링크를 꺼낼 때만 계정을 본다. 같은
+  /// 계정이 그 사이에 로그아웃했다가 다시 로그인하면 계정만으로는 알 수 없다. 이 값이
+  /// 다르면 다른 로그인으로 보고 기다리던 링크를 버린다. 값을 모르면(null) 계정만
+  /// 본다.
+  String? Function() sessionOf = _noAccount;
+
   /// 마지막으로 본 로그인 계정.
   String? _account;
+
+  /// 마지막으로 본 로그인의 세션 ID. 한 번 알면 같은 계정인 동안 유지한다.
+  String? _session;
 
   final LinkedHashSet<String> _pending = LinkedHashSet<String>();
   final Set<String> _inFlight = <String>{};
@@ -130,13 +142,19 @@ class BranchLinkService {
     _enqueue(trimmed);
   }
 
-  /// 계정이 바뀌었으면 기다리던 링크를 버린다. 링크를 세우기 전, 준비 상태를 받을 때,
+  /// 로그인이 바뀌었으면 기다리던 링크를 버린다. 링크를 세우기 전, 준비 상태를 받을 때,
   /// 다음 링크를 꺼내기 전에 부른다. 여는 중인 링크는 핸들러가 스스로 확인한다.
   void _syncAccount() {
     final now = accountOf();
-    if (now == _account) return;
+    final session = now == null ? null : sessionOf();
+    if (now == _account &&
+        (session == null || _session == null || session == _session)) {
+      _session ??= session;
+      return;
+    }
     if (_account != null) _pending.clear();
     _account = now;
+    _session = session;
   }
 
   void _enqueue(String url) {

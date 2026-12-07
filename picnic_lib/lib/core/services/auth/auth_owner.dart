@@ -195,6 +195,30 @@ final class AuthOwner {
 /// 비교에만 쓴다.
 String? authSessionIdOf(Session? session) => _sessionIdOf(session);
 
+/// 한 번의 로그인. 계정과, 토큰에서 읽은 세션 ID(토큰에 없으면 null).
+///
+/// [AuthOwner] 를 잡을 ProviderScope 가 없는 곳(링크 줄, 알림 탭)에서 "그때 그
+/// 로그인이 아직 지금 로그인인가"를 비교하는 데 쓴다. 비교에만 쓰고 기록하지 않는다.
+typedef AuthLogin = ({String userId, String? sessionId});
+
+/// 지금 로그인. 로그인하지 않았거나 클라이언트가 아직 없으면 null.
+AuthLogin? liveAuthLogin() {
+  final session = _authClient()?.auth.currentSession;
+  if (session == null) return null;
+  return (userId: session.user.id, sessionId: _sessionIdOf(session));
+}
+
+/// [a] 와 [b] 가 같은 로그인인가. 토큰 갱신은 같은 로그인이다. 로그아웃, 다른 계정,
+/// 같은 계정의 새 로그인은 다른 로그인이다. 세션 ID 를 모르는 쪽이 있으면 계정만
+/// 비교한다.
+bool isSameAuthLogin(AuthLogin? a, AuthLogin? b) {
+  if (a == null || b == null) return a == null && b == null;
+  return a.userId == b.userId &&
+      (a.sessionId == null ||
+          b.sessionId == null ||
+          a.sessionId == b.sessionId);
+}
+
 /// 접근 토큰의 `session_id`. 같은 계정의 새 로그인과 토큰 갱신을 구분한다.
 String? _sessionIdOf(Session? session) {
   final parts = session?.accessToken.split('.');

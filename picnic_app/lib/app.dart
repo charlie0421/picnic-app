@@ -8,6 +8,7 @@ import 'package:picnic_app/presentation/splash/responsive_splash.dart';
 import 'package:picnic_lib/core/utils/app_builder.dart';
 import 'package:picnic_lib/core/utils/app_initializer.dart';
 import 'package:picnic_lib/core/services/app_badge_service.dart';
+import 'package:picnic_lib/core/services/auth/auth_owner.dart';
 import 'package:picnic_lib/core/services/push_token_service.dart';
 import 'package:picnic_lib/core/services/branch_link_service.dart';
 import 'package:picnic_lib/core/services/ad_reward_lifecycle.dart';
@@ -124,9 +125,12 @@ class _AppState extends ConsumerState<App> with WidgetsBindingObserver {
 
     // 라우트 설정
     AppLifecycleInitializer.setupAppRoutes(ref, _appSpecificRoutes);
-    // 기다리는 링크(Branch, 알림 탭)는 그때 로그인해 있던 계정의 것이다. 그 계정이
-    // 로그아웃하거나 바뀌면 다음 사람에게 열지 않는다(PICNIC-3353).
-    BranchLinkService.instance.accountOf = liveAuthUserId;
+    // 기다리는 링크(Branch, 알림 탭)는 그때의 로그인의 것이다. 그 계정이 로그아웃하거나
+    // 바뀌면 다음 사람에게 열지 않는다. 같은 계정이 다시 로그인해도 열지 않는다
+    // (PICNIC-3353).
+    BranchLinkService.instance
+      ..accountOf = liveAuthUserId
+      ..sessionOf = () => liveAuthLogin()?.sessionId;
     _branchHandlerOwner = BranchLinkService.instance.attachHandler(
       (url) => AppInitializer.handleDeepLink(ref, url),
       canOpen: _canOpenLink,
