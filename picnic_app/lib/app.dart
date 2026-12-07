@@ -124,6 +124,9 @@ class _AppState extends ConsumerState<App> with WidgetsBindingObserver {
 
     // 라우트 설정
     AppLifecycleInitializer.setupAppRoutes(ref, _appSpecificRoutes);
+    // 기다리는 링크(Branch, 알림 탭)는 그때 로그인해 있던 계정의 것이다. 그 계정이
+    // 로그아웃하거나 바뀌면 다음 사람에게 열지 않는다(PICNIC-3353).
+    BranchLinkService.instance.accountOf = liveAuthUserId;
     _branchHandlerOwner = BranchLinkService.instance.attachHandler(
       (url) => AppInitializer.handleDeepLink(ref, url),
     );

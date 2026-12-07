@@ -15,6 +15,7 @@ import 'package:picnic_lib/core/services/auth/auth_service.dart';
 import 'package:picnic_lib/core/services/branch_link_service.dart';
 import 'package:picnic_lib/l10n/app_localizations.dart';
 import 'package:picnic_lib/presentation/common/navigator_key.dart';
+import 'package:picnic_lib/presentation/pages/vote/vote_detail_page.dart';
 import 'package:picnic_lib/presentation/providers/app_initialization_provider.dart';
 import 'package:picnic_lib/presentation/providers/navigation_provider.dart';
 import 'package:picnic_lib/presentation/providers/required_agreement_gate_provider.dart';
@@ -292,6 +293,87 @@ void main() {
       expect(terms(), findsOneWidget);
       expect(portal(), findsNothing);
       expect(BranchLinkService.instance.isHandlerReady, isFalse);
+      await stop(tester);
+    },
+  );
+
+  /// 딥링크가 투표 화면 줄에 올린 상세 페이지. 포털 대역은 이것을 그리지 않는다.
+  List<VoteDetailPage> votePages() => [
+    ...?container
+        .read(navigationInfoProvider)
+        .voteNavigationStack
+        ?.items
+        .whereType<VoteDetailPage>(),
+  ];
+
+  testWidgets(
+    'App drops a link that waited for an account without consent when that account logs out',
+    (tester) async {
+      await start(tester);
+      expect(terms(), findsOneWidget);
+      // 알림 탭이나 Branch 링크가 동의 화면 뒤에서 기다린다.
+      BranchLinkService.instance.hold(
+        'https://applink.picnic.fan/vote/detail/33531',
+      );
+      await frames(tester, 3);
+      expect(votePages(), isEmpty);
+
+      await supabase.auth.signOut(scope: SignOutScope.local);
+      await frames(tester);
+
+      expect(find.text('portal none'), findsOneWidget);
+      expect(BranchLinkService.instance.isHandlerReady, isTrue);
+      expect(
+        votePages(),
+        isEmpty,
+        reason: 'the link of the account that left does not open for the guest',
+      );
+      await stop(tester);
+    },
+  );
+
+  testWidgets(
+    'App drops a link that waited for an account without consent when another account signs in',
+    (tester) async {
+      await start(tester);
+      expect(terms(), findsOneWidget);
+      BranchLinkService.instance.hold(
+        'https://applink.picnic.fan/vote/detail/33532',
+      );
+      await frames(tester, 3);
+
+      _agree(_b);
+      nextSignInUserId = _b;
+      rawTableBodies['user_profiles'] = jsonEncode([_profile(_b)]);
+      await supabase.auth.signInWithPassword(email: 'b@test.com', password: 'x');
+      await frames(tester);
+
+      expect(find.text('portal $_b'), findsOneWidget);
+      expect(BranchLinkService.instance.isHandlerReady, isTrue);
+      expect(
+        votePages(),
+        isEmpty,
+        reason: 'the link of A does not open for B',
+      );
+      await stop(tester);
+    },
+  );
+
+  testWidgets(
+    'App opens a link that waited once after the same account agrees',
+    (tester) async {
+      await start(tester);
+      expect(terms(), findsOneWidget);
+      BranchLinkService.instance.hold(
+        'https://applink.picnic.fan/vote/detail/33533',
+      );
+      await frames(tester, 3);
+      expect(votePages(), isEmpty);
+
+      await agreeToBoth(tester);
+
+      expect(find.text('portal $_a'), findsOneWidget);
+      expect(votePages(), hasLength(1));
       await stop(tester);
     },
   );

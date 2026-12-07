@@ -16,6 +16,19 @@ class BranchLinkService {
   );
 
   final Stream<Map<dynamic, dynamic>> Function() _sessionEvents;
+
+  /// 지금 로그인 계정을 돌려준다. 앱이 정한다. 정하지 않으면 계정을 구분하지 않는다.
+  ///
+  /// 기다리는 링크는 그때 로그인해 있던 계정의 것이다. 그 계정이 로그아웃하거나 다른
+  /// 계정으로 바뀌면 기다리던 링크를 버린다. 로그인 전에 온 링크(콜드 스타트)는
+  /// 로그인한 뒤에도 남는다.
+  String? Function() accountOf = _noAccount;
+
+  static String? _noAccount() => null;
+
+  /// 마지막으로 본 로그인 계정.
+  String? _account;
+
   final LinkedHashSet<String> _pending = LinkedHashSet<String>();
   final Set<String> _inFlight = <String>{};
   StreamSubscription<Map<dynamic, dynamic>>? _subscription;
@@ -62,9 +75,10 @@ class BranchLinkService {
   }
 
   void setHandlerReady(int owner, bool ready) {
-    if (_disposed || owner != _handlerGeneration || _handlerReady == ready) {
-      return;
-    }
+    if (_disposed || owner != _handlerGeneration) return;
+    // 앱은 화면을 다시 그릴 때마다 준비 상태를 알린다. 값이 같아도 계정은 본다.
+    _syncAccount();
+    if (_handlerReady == ready) return;
     _handlerReady = ready;
     if (ready) _drain();
   }
@@ -85,7 +99,31 @@ class BranchLinkService {
     }
     final destination = data[r'$desktop_url'];
     if (destination is! String || destination.trim().isEmpty) return;
-    final url = destination.trim();
+    _enqueue(destination.trim());
+  }
+
+  /// 앱이 직접 받은 링크(알림 탭 등)를 같은 줄에 세운다. 핸들러가 준비되면 한 번 연다.
+  ///
+  /// 지금 열 수 없는 링크를 버리지 않고 미루는 데 쓴다. Branch 링크와 같은 중복 제거를
+  /// 거치므로 같은 링크를 두 번 세워도 한 번만 열린다.
+  void hold(String url) {
+    if (_disposed || !_acceptEvents) return;
+    final trimmed = url.trim();
+    if (trimmed.isEmpty) return;
+    _enqueue(trimmed);
+  }
+
+  /// 계정이 바뀌었으면 기다리던 링크를 버린다. 링크를 세우기 전, 준비 상태를 받을 때,
+  /// 다음 링크를 꺼내기 전에 부른다. 여는 중인 링크는 핸들러가 스스로 확인한다.
+  void _syncAccount() {
+    final now = accountOf();
+    if (now == _account) return;
+    if (_account != null) _pending.clear();
+    _account = now;
+  }
+
+  void _enqueue(String url) {
+    _syncAccount();
     if (_pending.contains(url) || _inFlight.contains(url)) return;
     _pending.add(url);
     _drain();
@@ -106,8 +144,9 @@ class BranchLinkService {
         while (!_disposed &&
             generation == _handlerGeneration &&
             _handlerReady &&
-            _handler != null &&
-            _pending.isNotEmpty) {
+            _handler != null) {
+          _syncAccount();
+          if (_pending.isEmpty) break;
           final url = _pending.first;
           _pending.remove(url);
           _inFlight.add(url);
