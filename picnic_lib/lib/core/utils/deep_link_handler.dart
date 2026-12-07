@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:picnic_lib/core/services/auth/auth_owner.dart';
 import 'package:picnic_lib/core/utils/app_initializer_helper.dart';
 import 'package:picnic_lib/core/utils/deep_link_navigation_plan.dart';
 import 'package:picnic_lib/core/utils/logger.dart';
@@ -17,7 +18,6 @@ import 'package:picnic_lib/presentation/pages/vote/vote_detail_achieve_page.dart
 import 'package:picnic_lib/presentation/pages/vote/vote_detail_page.dart';
 import 'package:picnic_lib/presentation/pages/vote/vote_list_page.dart';
 import 'package:picnic_lib/presentation/providers/navigation_provider.dart';
-import 'package:picnic_lib/presentation/providers/required_agreement_gate_provider.dart';
 import 'package:picnic_lib/presentation/providers/user_info_provider.dart';
 import 'package:picnic_lib/presentation/screens/privacy.dart';
 import 'package:picnic_lib/presentation/screens/terms.dart';
@@ -205,11 +205,12 @@ class DeepLinkHandler {
 
     try {
       final threadId = int.parse(questionIdStr);
-      // 문의는 계정의 것이다. 링크를 연 계정이 응답을 기다리는 사이 로그아웃하거나
-      // 다른 계정으로 바뀌면 열지 않는다(PICNIC-3353). 열면 앞 계정의 문의 제목과
-      // 상태가 다음 사람의 화면에 보인다.
-      final account = liveAuthUserId();
-      bool sameAccount() => liveAuthUserId() == account;
+      // 문의는 계정의 것이다. 링크를 연 로그인이 응답을 기다리는 사이 끝나면(로그아웃,
+      // 다른 계정, 같은 계정의 새 로그인) 열지 않는다(PICNIC-3353). 열면 앞 로그인의
+      // 문의 제목과 상태가 다음 사람의 화면에 보인다. 계정 ID 만 비교하면 A → B → A 와
+      // 같은 계정의 재로그인을 놓치므로 로그인(세션)으로 비교한다.
+      final openedBy = liveAuthLogin();
+      bool sameAccount() => isSameAuthLogin(liveAuthLogin(), openedBy);
       // 앱의 클라이언트를 그대로 쓴다(운영에서는 같은 인스턴스다).
       final repo = QnaRepository(client: supabase);
       final withMsgs = await repo.getQaThreadById(threadId);

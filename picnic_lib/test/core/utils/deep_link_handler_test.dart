@@ -327,6 +327,98 @@ void main() {
       },
     );
 
+    // 계정 ID 만 비교하면 아래 세 경우를 같은 계정으로 본다. 로그인(세션)으로 비교한다.
+    testWidgets(
+      'logs out and signs in again while the answer is outstanding: nothing opens',
+      (tester) async {
+        final before = await mountNavigator(tester);
+        final held = Completer<int?>();
+        tableGates['qna_threads'] = (_) => held.future;
+
+        final handled = DeepLinkHandler.handleDeepLink(ref, qnaUrl());
+        await tester.pump();
+        await supabase.auth.signOut(scope: SignOutScope.local);
+        await supabase.auth.signInWithPassword(
+          email: 'a@test.com',
+          password: 'x',
+        );
+        held.complete(null);
+        await handled;
+        await tester.pump();
+
+        expect(supabase.auth.currentUser?.id, a);
+        expect(pushed.skip(before), isEmpty);
+        await unmount(tester);
+      },
+    );
+
+    testWidgets(
+      'another account signs in and the first one comes back while the answer is outstanding: nothing opens',
+      (tester) async {
+        final before = await mountNavigator(tester);
+        final held = Completer<int?>();
+        tableGates['qna_threads'] = (_) => held.future;
+
+        final handled = DeepLinkHandler.handleDeepLink(ref, qnaUrl());
+        await tester.pump();
+        nextSignInUserId = b;
+        await supabase.auth.signInWithPassword(
+          email: 'b@test.com',
+          password: 'x',
+        );
+        nextSignInUserId = null;
+        await supabase.auth.signInWithPassword(
+          email: 'a@test.com',
+          password: 'x',
+        );
+        held.complete(null);
+        await handled;
+        await tester.pump();
+
+        expect(supabase.auth.currentUser?.id, a);
+        expect(pushed.skip(before), isEmpty);
+        await unmount(tester);
+      },
+    );
+
+    testWidgets(
+      'logs out and signs in again after the answer, before the frame: nothing opens',
+      (tester) async {
+        final before = await mountNavigator(tester);
+
+        await DeepLinkHandler.handleDeepLink(ref, qnaUrl());
+        await supabase.auth.signOut(scope: SignOutScope.local);
+        await supabase.auth.signInWithPassword(
+          email: 'a@test.com',
+          password: 'x',
+        );
+        await tester.pump();
+
+        expect(pushed.skip(before), isEmpty);
+        expect(ref.read(navigationInfoProvider).showBottomNavigation, isTrue);
+        await unmount(tester);
+      },
+    );
+
+    testWidgets(
+      'a token refresh while the answer is outstanding: the thread opens',
+      (tester) async {
+        final before = await mountNavigator(tester);
+        final held = Completer<int?>();
+        tableGates['qna_threads'] = (_) => held.future;
+
+        final handled = DeepLinkHandler.handleDeepLink(ref, qnaUrl());
+        await tester.pump();
+        await supabase.auth.refreshSession();
+        held.complete(null);
+        await handled;
+        await tester.pump();
+
+        expect(pushed.skip(before), hasLength(1));
+        await unmount(tester);
+      },
+    );
+
     testWidgets('logs out after the answer, before the frame: nothing opens', (
       tester,
     ) async {
