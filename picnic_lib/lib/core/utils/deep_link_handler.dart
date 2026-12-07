@@ -12,6 +12,7 @@ import 'package:picnic_lib/presentation/pages/community/community_home_page.dart
 import 'package:picnic_lib/presentation/pages/community/community_post_detail_screen.dart';
 import 'package:picnic_lib/presentation/pages/my_page/notice_detail_page.dart';
 import 'package:picnic_lib/presentation/pages/my_page/qna/qna_thread_detail_page.dart';
+import 'package:picnic_lib/presentation/pages/vote/store_page.dart';
 import 'package:picnic_lib/presentation/pages/vote/vote_detail_achieve_page.dart';
 import 'package:picnic_lib/presentation/pages/vote/vote_detail_page.dart';
 import 'package:picnic_lib/presentation/pages/vote/vote_list_page.dart';
@@ -24,6 +25,11 @@ import 'package:picnic_lib/presentation/screens/terms.dart';
 ///
 /// Handles URL parsing, duplicate detection, and portal-specific navigation.
 class DeepLinkHandler {
+  static final _starCandyStoreLinks = {
+    Uri.parse('picnic://store'),
+    Uri.https('applink.picnic.fan', '/vote/store'),
+  };
+
   // Duplicate deep link prevention state
   static String? _lastDeepLinkUrl;
   static DateTime? _lastDeepLinkTime;
@@ -45,6 +51,16 @@ class DeepLinkHandler {
 
       final uri = Uri.parse(longUrl);
       final navigationNotifier = ref.read(navigationInfoProvider.notifier);
+
+      if (_starCandyStoreLinks.contains(uri)) {
+        _pushToCurrentPortal(
+          ref,
+          navigationNotifier,
+          const StorePage(),
+          fallbackPortal: PortalType.vote,
+        );
+        return;
+      }
 
       if (uri.pathSegments.isNotEmpty) {
         final portal = uri.pathSegments[0];

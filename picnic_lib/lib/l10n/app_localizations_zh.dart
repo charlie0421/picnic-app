@@ -5694,7 +5694,7 @@ class AppLocalizationsZhTw extends AppLocalizationsZh {
   String get label_pic_pic_synthesizing_image => '合成影象...';
 
   @override
-  String get label_tab_buy_star_candy => '購買星星糖';
+  String get label_tab_buy_star_candy => '購買星糖';
 
   @override
   String jma_voting_max_votes_exceeded(int maxVotes) {

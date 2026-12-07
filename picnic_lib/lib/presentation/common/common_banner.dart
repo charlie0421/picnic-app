@@ -7,7 +7,7 @@ import 'package:flutter_screenutil/flutter_screenutil.dart';
 import 'package:picnic_lib/core/utils/app_initializer.dart';
 import 'package:picnic_lib/data/models/common/banner.dart';
 import 'package:picnic_lib/data/models/promotion/promotion_campaign.dart';
-import 'package:picnic_lib/l10n.dart';
+import 'package:picnic_lib/presentation/common/banner_image_descriptions.dart';
 import 'package:picnic_lib/presentation/common/custom_pagination.dart';
 import 'package:picnic_lib/presentation/common/candy_boost_banner.dart';
 import 'package:picnic_lib/presentation/common/picnic_cached_network_image.dart';
@@ -45,6 +45,33 @@ Duration commonBannerSlideDuration(int milliseconds) =>
 
 int commonBannerSafeIndex(int currentIndex, int length) =>
     length == 0 || currentIndex >= length ? 0 : currentIndex;
+
+String _localizedBannerText(
+  Map<String, dynamic> values,
+  Locale locale, {
+  bool allowEmpty = false,
+}) {
+  final keys = [
+    locale.toLanguageTag(),
+    if (locale.scriptCode == 'Hant' && locale.languageCode == 'zh') 'zh-TW',
+    if (locale.scriptCode == 'Hans' && locale.languageCode == 'zh') 'zh-CN',
+    locale.languageCode,
+    if (locale.languageCode == 'fil') 'tl',
+    'en',
+    'ko',
+  ];
+  final normalized = {
+    for (final entry in values.entries)
+      entry.key.replaceAll('_', '-').toLowerCase(): entry.value,
+  };
+  for (final key in keys) {
+    final value = values[key] ?? normalized[key.toLowerCase()];
+    if (value is String && (allowEmpty || value.trim().isNotEmpty)) {
+      return value;
+    }
+  }
+  return '';
+}
 
 class _CommonBannerState extends ConsumerState<CommonBanner> {
   int _currentIndex = 0;
@@ -210,12 +237,18 @@ class _CommonBannerState extends ConsumerState<CommonBanner> {
   ) => [for (final item in banners) _ordinarySlide(item, size)];
 
   CommonBannerSlide _ordinarySlide(BannerModel item, Size size) {
-    final request = _request(getLocaleTextFromJson(item.image), size);
+    final locale = Localizations.localeOf(context);
+    final request = _request(_localizedBannerText(item.image, locale), size);
     return CommonBannerSlide(
       id: 'ordinary:${item.id}',
       duration: commonBannerSlideDuration(item.duration),
       imageRequest: request,
-      child: _buildBannerItem(item, size, request),
+      child: _buildBannerItem(
+        item,
+        size,
+        request,
+        _localizedBannerText(item.title, locale, allowEmpty: true),
+      ),
     );
   }
 
@@ -339,78 +372,83 @@ class _CommonBannerState extends ConsumerState<CommonBanner> {
     BannerModel item,
     Size size,
     PicnicImageRequest request,
+    String title,
   ) {
-    String title = getLocaleTextFromJson(item.title);
-    String imageUrl = getLocaleTextFromJson(item.image);
+    final imageUrl = request.imageUrl;
     final isGif = imageUrl.toLowerCase().endsWith('.gif');
-
-    return GestureDetector(
-      onTap: () async {
-        if (item.link != null) {
-          try {
-            final uri = Uri.parse(item.link!);
-            final isHttp = uri.scheme == 'http' || uri.scheme == 'https';
-            final host = uri.host.toLowerCase();
-            final isPicnicDomain =
-                host == 'applink.picnic.fan' || host == 'www.picnic.fan';
-
-            // Picnic 도메인의 앱 내부 경로는 외부 브라우저를 열지 말고 인앱 딥링크로 처리
-            if (isHttp && isPicnicDomain) {
-              await AppInitializer.handleDeepLink(ref, item.link!);
-            } else if (isHttp) {
-              await launchUrl(uri, mode: LaunchMode.externalApplication);
-            } else {
-              await AppInitializer.handleDeepLink(ref, item.link!);
-            }
-          } catch (_) {
-            await AppInitializer.handleDeepLink(ref, item.link!);
-          }
-        }
-      },
-      child: Stack(
-        alignment: Alignment.center,
-        children: [
-          // 베너는 항상 고우선순위로 처리
-          PicnicCachedNetworkImage(
-            key: ValueKey('banner_${item.id}'),
-            imageUrl: imageUrl,
-            imageRequest: request,
-            cdnVariant: PicnicCdnImageVariant.large,
-            fit: BoxFit.cover,
-            // 베너 최적화 설정
-            priority: ImagePriority.high, // 베너는 높은 우선순위
-            enableMemoryOptimization: true,
-            enableProgressiveLoading: !isGif, // GIF가 아닌 경우만 점진적 로딩
-            // 보이는 슬라이드만 받는다. 가려진 홈에서 자동재생이 넘긴 슬라이드나
-            // 스크롤로 벗어난 배너는 다시 보일 때 받는다.
-            lazyLoadingStrategy: LazyLoadingStrategy.viewport,
-            timeout: const Duration(seconds: 12), // 베너는 조금 더 긴 타임아웃
-            maxRetries: 3, // 베너는 더 많은 재시도
-            width: size.width,
-            height: size.height,
-          ),
-          if (title.isNotEmpty)
-            Positioned(
-              bottom: 0,
-              left: 0,
-              right: 0,
-              child: Container(
-                alignment: Alignment.center,
-                padding: EdgeInsets.symmetric(vertical: 4, horizontal: 8.w),
-                color: Colors.black.withValues(alpha: 0.5),
-                child: Text(
-                  title,
-                  style: getTextStyle(
-                    AppTypo.body14R,
-                    Colors.white,
-                  ).copyWith(overflow: TextOverflow.ellipsis),
-                  textAlign: TextAlign.center,
+    final label = title.isNotEmpty ? title : bannerImageDescriptions[imageUrl];
+    final link = item.link;
+    final onTap = link == null || link.trim().isEmpty
+        ? null
+        : () => _openBannerLink(link);
+    return Semantics(
+      label: label,
+      button: onTap != null,
+      image: onTap == null && label != null,
+      onTap: onTap,
+      excludeSemantics: true,
+      child: GestureDetector(
+        onTap: onTap,
+        child: Stack(
+          alignment: Alignment.center,
+          children: [
+            // 베너는 항상 고우선순위로 처리
+            PicnicCachedNetworkImage(
+              key: ValueKey('banner_${item.id}'),
+              imageUrl: imageUrl,
+              imageRequest: request,
+              cdnVariant: PicnicCdnImageVariant.large,
+              fit: BoxFit.cover,
+              // 베너 최적화 설정
+              priority: ImagePriority.high, // 베너는 높은 우선순위
+              enableMemoryOptimization: true,
+              enableProgressiveLoading: !isGif, // GIF가 아닌 경우만 점진적 로딩
+              // 보이는 슬라이드만 받는다. 가려진 홈에서 자동재생이 넘긴 슬라이드나
+              // 스크롤로 벗어난 배너는 다시 보일 때 받는다.
+              lazyLoadingStrategy: LazyLoadingStrategy.viewport,
+              timeout: const Duration(seconds: 12), // 베너는 조금 더 긴 타임아웃
+              maxRetries: 3, // 베너는 더 많은 재시도
+              width: size.width,
+              height: size.height,
+            ),
+            if (title.isNotEmpty)
+              Positioned(
+                bottom: 0,
+                left: 0,
+                right: 0,
+                child: Container(
+                  alignment: Alignment.center,
+                  padding: EdgeInsets.symmetric(vertical: 4, horizontal: 8.w),
+                  color: Colors.black.withValues(alpha: 0.5),
+                  child: Text(
+                    title,
+                    style: getTextStyle(
+                      AppTypo.body14R,
+                      Colors.white,
+                    ).copyWith(overflow: TextOverflow.ellipsis),
+                    textAlign: TextAlign.center,
+                  ),
                 ),
               ),
-            ),
-        ],
+          ],
+        ),
       ),
     );
+  }
+
+  Future<void> _openBannerLink(String link) async {
+    try {
+      final uri = Uri.parse(link);
+      final isHttp = uri.scheme == 'http' || uri.scheme == 'https';
+      final host = uri.host.toLowerCase();
+      if (isHttp && host != 'applink.picnic.fan' && host != 'www.picnic.fan') {
+        await launchUrl(uri, mode: LaunchMode.externalApplication);
+      } else {
+        await AppInitializer.handleDeepLink(ref, link);
+      }
+    } catch (_) {
+      await AppInitializer.handleDeepLink(ref, link);
+    }
   }
 
   @override
