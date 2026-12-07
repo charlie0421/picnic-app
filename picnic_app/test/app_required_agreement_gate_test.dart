@@ -5,6 +5,7 @@
 import 'dart:async';
 import 'dart:convert';
 
+import 'package:firebase_messaging/firebase_messaging.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -15,6 +16,7 @@ import 'package:picnic_lib/core/services/auth/auth_owner.dart';
 import 'package:picnic_lib/core/services/auth/auth_service.dart';
 import 'package:picnic_lib/core/services/branch_link_service.dart';
 import 'package:picnic_lib/core/services/required_agreement_signal.dart';
+import 'package:picnic_lib/core/utils/app_initializer.dart';
 import 'package:picnic_lib/l10n/app_localizations.dart';
 import 'package:picnic_lib/presentation/common/navigator_key.dart';
 import 'package:picnic_lib/presentation/pages/vote/vote_detail_page.dart';
@@ -452,6 +454,95 @@ void main() {
       );
 
       await agreeToBoth(tester);
+
+      expect(find.text('portal $_a'), findsOneWidget);
+      expect(votePages(), hasLength(1));
+      await stop(tester);
+    },
+  );
+
+  /// 알림 탭 핸들러를 실제 앱이 만드는 방법으로 만들고 앱을 시작한다.
+  ///
+  /// 실제 앱은 시작 화면에서 Navigator 의 context 를 잡아 초기화에 넘기고
+  /// (app.dart 의 initializationContext), 초기화는 그 context 로 알림 탭 핸들러의
+  /// "앱이 살아 있는가" 를 만든다(AppInitializer.initializeApp). 회원 확인 화면은
+  /// 확인하는 동안 그 Navigator 를 없애고, 확인 뒤에 새로 만든다.
+  ///
+  /// [atStart] 는 초기화가 끝나기 전, 포털의 첫 프레임 전에 부른다(알림을 눌러 앱을
+  /// 시작한 경우).
+  Future<
+    ({void Function(RemoteMessage) remote, void Function(String) local})
+  >
+  startWithTapHandlers(
+    WidgetTester tester, {
+    void Function(void Function(String) local)? atStart,
+  }) async {
+    tester.view.physicalSize = const Size(393 * 3, 892 * 3);
+    tester.view.devicePixelRatio = 3;
+    addTearDown(tester.view.reset);
+    late void Function(RemoteMessage) remote;
+    late void Function(String) local;
+    await tester.pumpWidget(
+      UncontrolledProviderScope(
+        container: container,
+        child: Consumer(
+          builder: (context, ref, _) => App(
+            startupAttempt: ({required retry}) async {
+              // 실제 앱과 같다. Navigator 가 만들어지기를 기다려 그 context 를 쓴다.
+              await Future<void>.delayed(Duration.zero);
+              final alive = AppInitializer.backgroundLiveness(
+                navigatorKey.currentContext!,
+                () => true,
+              );
+              remote = AppInitializer.buildPushTapHandler(ref, alive);
+              local = AppInitializer.buildActionUrlTapHandler(ref, alive);
+              atStart?.call(local);
+            },
+            portalBuilder: (_) => _Portal(builds),
+          ),
+        ),
+      ),
+    );
+    await frames(tester);
+    return (remote: remote, local: local);
+  }
+
+  testWidgets(
+    'App opens a notification tap of a confirmed member after the member check built the navigator again',
+    (tester) async {
+      _agree(_a);
+      final taps = await startWithTapHandlers(tester);
+      expect(find.text('portal $_a'), findsOneWidget);
+
+      taps.remote(
+        const RemoteMessage(
+          data: {'action_url': 'https://applink.picnic.fan/vote/detail/33536'},
+        ),
+      );
+      await frames(tester);
+
+      expect(votePages(), hasLength(1));
+      await stop(tester);
+    },
+  );
+
+  testWidgets(
+    'App holds a notification tap that started the app and opens it once after the member check',
+    (tester) async {
+      _agree(_a);
+      // 회원 확인의 답을 붙잡는다. 탭은 확인이 끝나기 전에 처리된다.
+      final held = Completer<int?>();
+      tableGates[agreementStatusRpcKey] = (_) => held.future;
+      await startWithTapHandlers(
+        tester,
+        atStart: (local) =>
+            local('https://applink.picnic.fan/vote/detail/33537'),
+      );
+      expect(portal(), findsNothing, reason: 'the member check is outstanding');
+      expect(votePages(), isEmpty);
+
+      held.complete(null);
+      await frames(tester);
 
       expect(find.text('portal $_a'), findsOneWidget);
       expect(votePages(), hasLength(1));

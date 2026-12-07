@@ -643,7 +643,10 @@ class AppInitializer {
       if (isMobile()) {
         await stages.run('app-background-tasks-launch', () async {
           if (canPublish()) {
-            _initializeBackgroundTasks(ref, isActive: canPublish);
+            _initializeBackgroundTasks(
+              ref,
+              isActive: backgroundLiveness(context, isActive),
+            );
           }
         });
       }
@@ -654,6 +657,22 @@ class AppInitializer {
       rethrow;
     }
   }
+
+  /// 백그라운드 작업과 알림 탭이 묻는 "앱이 살아 있는가".
+  ///
+  /// 이 일들은 [ref] 만 쓰고 [context] 는 쓰지 않는다. 그래서 [ref] 의 주인이 알려
+  /// 주는 [isActive] 만 본다. [isActive] 가 없을 때만 [context] 를 본다.
+  ///
+  /// PICNIC 앱의 [context] 는 시작 화면의 Navigator 이다. 회원 확인 화면은 확인하는
+  /// 동안 그 Navigator 를 없애고, 확인 뒤에 새로 만든다(PICNIC-3353). 그래서 저장된
+  /// 로그인으로 시작하면 첫 확인에서 [context] 가 사라진다. [context] 까지 보면 그
+  /// 뒤의 알림 탭이 앱을 다시 시작할 때까지 모두 버려진다.
+  @visibleForTesting
+  static bool Function() backgroundLiveness(
+    BuildContext context,
+    bool Function()? isActive,
+  ) =>
+      isActive ?? () => context.mounted;
 
   /// Portal 표시 후 백그라운드에서 실행되는 비필수 초기화
   static void _initializeBackgroundTasks(
