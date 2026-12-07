@@ -384,6 +384,12 @@ class _AppState extends ConsumerState<App> with WidgetsBindingObserver {
         enabled: isPortalReady,
         child: child ?? const SizedBox.shrink(),
       ),
+      // 플랫폼은 앱을 연 링크의 경로를 최초 경로로 준다. 그대로 두면 `/purchase`
+      // 처럼 등록된 화면이 시작 화면 위에 바로 올라간다. 그때는 포털도 회원 확인도
+      // 아직 없다. 회원 확인이 닫혔다 열려 내비게이터를 다시 만들 때도 같은 경로가
+      // 또 올라간다. 그래서 언제나 home 하나로 시작한다(PICNIC-3353). 실행 중에 온
+      // 경로는 [didPushRouteInformation] 이 다룬다.
+      startOnHome: true,
     );
   }
 

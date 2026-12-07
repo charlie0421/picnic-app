@@ -22,6 +22,7 @@ import 'package:picnic_lib/presentation/providers/app_initialization_provider.da
 import 'package:picnic_lib/presentation/providers/navigation_provider.dart';
 import 'package:picnic_lib/presentation/providers/required_agreement_gate_provider.dart';
 import 'package:picnic_lib/presentation/providers/user_info_provider.dart';
+import 'package:picnic_lib/presentation/screens/purchase.dart';
 import 'package:picnic_lib/supabase_options.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:supabase_flutter/supabase_flutter.dart' show SignOutScope;
@@ -449,6 +450,61 @@ void main() {
         navigatorKey.currentState!.canPop(),
         isFalse,
         reason: 'no member route on top of the error screen',
+      );
+      await stop(tester);
+    },
+  );
+
+  /// 앱을 연 링크의 경로. Android 와 iOS 는 이것을 최초 경로로 준다.
+  void launchedWith(WidgetTester tester, String route) {
+    tester.binding.platformDispatcher.defaultRouteNameTestValue = route;
+    addTearDown(
+      tester.binding.platformDispatcher.clearDefaultRouteNameTestValue,
+    );
+  }
+
+  testWidgets(
+    'App does not build the route the platform gives at launch, for an account without consent',
+    (tester) async {
+      launchedWith(tester, '/purchase');
+      tester.view.physicalSize = const Size(393 * 3, 892 * 3);
+      tester.view.devicePixelRatio = 3;
+      addTearDown(tester.view.reset);
+      await tester.pumpWidget(
+        UncontrolledProviderScope(
+          container: container,
+          child: App(
+            // 시작이 끝나지 않았다. 시작 화면만 보인다.
+            startupAttempt: ({required retry}) => Completer<void>().future,
+            portalBuilder: (_) => _Portal(builds),
+          ),
+        ),
+      );
+      await tester.pump();
+
+      expect(
+        navigatorKey.currentState!.canPop(),
+        isFalse,
+        reason: 'no member route on top of the start screen',
+      );
+      await stop(tester);
+    },
+  );
+
+  testWidgets(
+    'App does not build the route the platform gave at launch when the navigator is built again after consent',
+    (tester) async {
+      launchedWith(tester, '/purchase');
+      await start(tester);
+      expect(terms(), findsOneWidget);
+      await agreeToBoth(tester);
+      expect(find.text('portal $_a'), findsOneWidget);
+
+      // 동의가 저장됐다는 안내 창은 떠 있을 수 있다. 구매 화면은 없어야 한다.
+      expect(
+        find.byType(PurchaseScreen, skipOffstage: false),
+        findsNothing,
+        reason: 'the launch route is not replayed when the gate opens',
       );
       await stop(tester);
     },
