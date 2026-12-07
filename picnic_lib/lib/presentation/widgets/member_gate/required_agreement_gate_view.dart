@@ -127,6 +127,10 @@ class _RequiredAgreementGateViewState
   /// 앱이 화면에서 사라졌다(hidden·paused). 다시 앞으로 오면 서버 상태를 다시
   /// 읽는다. 확인된 회원의 화면은 그대로 두고, 서버가 아니라고 답할 때만 닫는다.
   /// 권한 창·제어 센터 같은 inactive 만으로는 다시 읽지 않는다.
+  ///
+  /// 이 화면이 보낸 동의 저장이나 탈퇴의 응답을 기다리는 동안에는 다시 읽지 않는다.
+  /// 서버가 이미 저장했으면 그 읽기가 저장의 응답과 확인보다 먼저 앱을 열고, 저장의
+  /// 결과는 그 뒤에 온다. 그 요청의 결과가 상태를 정한다.
   bool _wasBackgrounded = false;
 
   @override
@@ -137,7 +141,7 @@ class _RequiredAgreementGateViewState
       case AppLifecycleState.resumed:
         final recheck = _wasBackgrounded;
         _wasBackgrounded = false;
-        if (recheck && widget.enabled) {
+        if (recheck && widget.enabled && !_busy.value) {
           ref.read(requiredAgreementGateProvider.notifier).recheck();
         }
       case AppLifecycleState.inactive || AppLifecycleState.detached:

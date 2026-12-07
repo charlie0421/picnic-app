@@ -711,6 +711,43 @@ void main() {
   );
 
   testWidgets(
+    'resume from background while the submit is outstanding starts no second check, and the answer to the submit opens the app',
+    (tester) async {
+      final held = Completer<int?>();
+      tableGates[submitAgreementRpcKey] = (_) => held.future;
+      await start(tester);
+      await settle(tester);
+      await tapAgree(tester);
+      await tapAgree(tester);
+      expect(_submits(), hasLength(1), reason: 'the submit is pending');
+      final reads = statusReads();
+
+      // 서버는 이미 저장했고 응답만 아직 오지 않았다. 이때 다시 읽으면 그 읽기가 이
+      // 저장의 응답과 확인보다 먼저 앱을 연다.
+      _agree(_a);
+      background(tester);
+      foreground(tester);
+      await settle(tester);
+
+      expect(statusReads(), reads, reason: 'no check beside the submit');
+      expect(
+        container.read(requiredAgreementGateProvider),
+        isA<MemberGatePending>(),
+      );
+      expect(find.textContaining('protected'), findsNothing);
+      expect(privacy(), findsOneWidget, reason: 'the consent screen stays');
+
+      held.complete(null);
+      await settle(tester);
+
+      expect(_submits(), hasLength(1));
+      expect(find.text('protected $_a'), findsOneWidget);
+      expect(find.text(l(tester).message_agreement_success), findsOneWidget);
+      await stop(tester);
+    },
+  );
+
+  testWidgets(
     'consent that the server no longer confirms in the same login is asked again from the terms step',
     (tester) async {
       await start(tester);
