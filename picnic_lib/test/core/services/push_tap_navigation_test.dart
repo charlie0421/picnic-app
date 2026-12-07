@@ -9,10 +9,12 @@ import 'package:flutter/services.dart';
 import 'package:flutter_local_notifications/flutter_local_notifications.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:picnic_lib/core/services/branch_link_service.dart';
 import 'package:picnic_lib/core/services/push_token_service.dart';
 import 'package:picnic_lib/core/utils/app_initializer.dart';
 import 'package:picnic_lib/presentation/pages/vote/vote_detail_page.dart';
 import 'package:picnic_lib/presentation/providers/navigation_provider.dart';
+import 'package:picnic_lib/presentation/providers/required_agreement_gate_provider.dart';
 import 'package:visibility_detector/visibility_detector.dart';
 
 import '../../helpers/ignore_image_errors.dart';
@@ -400,4 +402,81 @@ void main() {
       expect(find.byType(VoteDetailPage), findsOneWidget);
     },
   );
+
+  // PICNIC-3353: 로그인했지만 회원으로 확인되지 않은 계정의 알림 탭은 바로 열지 않는다.
+  // 링크 대기 줄에 세워, 같은 계정이 확인된 뒤 앱이 준비됐다고 알릴 때 한 번 연다.
+  group('with the required agreement enforced', () {
+    const account = '00000000-0000-4000-8000-00000000000a';
+
+    setUp(() async {
+      // 동의 기록이 없는 로그인 계정.
+      await setupMockSupabaseWithAuth({
+        'vote': [_voteRow(id: 3353)],
+        'vote_item': [_voteItemRow(voteId: 3353)],
+        'qna_threads': <Map<String, dynamic>>[],
+      }, userId: account);
+      RequiredAgreementPolicy.enforced = true;
+    });
+
+    tearDown(() => RequiredAgreementPolicy.enforced = false);
+
+    testWidgets(
+      'a push tapped by an account without consent waits in the link queue',
+      (tester) async {
+        final handed = <String>[];
+        final owner = BranchLinkService.instance.attachHandler(
+          (url) async => handed.add(url),
+        );
+        addTearDown(() => BranchLinkService.instance.detachHandler(owner));
+        final opened = StreamController<Object>.broadcast();
+        addTearDown(opened.close);
+        PushTokenService.debugUseMessageSources(
+          PushMessageSources(
+            tokenRefreshes: const Stream.empty(),
+            foregroundMessages: const Stream.empty(),
+            openedMessages: opened.stream,
+            getInitialMessage: () async => null,
+          ),
+        );
+        await tester.pumpWidget(const ProviderScope(child: _ProbeHarness()));
+        for (var i = 0; i < 20 && tester.binding.hasScheduledFrame; i++) {
+          await tester.pump();
+        }
+
+        final before = tester.widget<Text>(find.byType(Text)).data!;
+
+        const voteLink = 'https://applink.picnic.fan/vote/detail/3353';
+        const qnaLink = 'https://applink.picnic.fan/qna/42';
+        opened.add(voteTap(3353));
+        await tester.pump();
+        await tester.pump();
+        opened.add(RemoteMessage(data: const {'action_url': qnaLink}));
+        for (var i = 0; i < 10; i++) {
+          await tester.pump(const Duration(milliseconds: 20));
+        }
+
+        expect(
+          find.text('VoteDetailPage'),
+          findsNothing,
+          reason: 'the tap must not put a page on the stack behind the gate',
+        );
+        expect(find.text(before), findsOneWidget);
+        expect(
+          [
+            for (final u in capturedMockRequests)
+              if (u.path.endsWith('/rest/v1/qna_threads')) u,
+          ],
+          isEmpty,
+          reason: 'no member request before the account is confirmed',
+        );
+        expect(handed, isEmpty, reason: 'the app has not said it is ready');
+
+        BranchLinkService.instance.setHandlerReady(owner, true);
+        for (var i = 0; i < 5; i++) {
+          await tester.pump(const Duration(milliseconds: 20));
+        }
+        expect(handed, [voteLink, qnaLink]);
+      },
+    );
+  });
 }

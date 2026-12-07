@@ -35,6 +35,7 @@ import 'package:picnic_lib/presentation/providers/app_setting_provider.dart';
 import 'package:picnic_lib/presentation/providers/check_update_provider.dart';
 import 'package:picnic_lib/presentation/providers/global_media_query.dart';
 import 'package:picnic_lib/presentation/providers/product_provider.dart';
+import 'package:picnic_lib/presentation/providers/required_agreement_gate_provider.dart';
 import 'package:picnic_lib/presentation/providers/user_info_provider.dart';
 import 'package:picnic_lib/core/utils/firebase_analytics_utils.dart';
 import 'package:picnic_lib/supabase_options.dart';
@@ -713,6 +714,17 @@ class AppInitializer {
     final binding = WidgetsBinding.instance;
     binding.addPostFrameCallback((_) {
       if (!isActive()) return;
+      // 로그인했지만 회원으로 확인되지 않은 계정에게는 열지 않는다(PICNIC-3353).
+      // 링크 대기 줄에 세운다. 같은 계정이 확인돼 앱이 준비됐다고 알리면 한 번 열리고,
+      // 그 계정이 로그아웃하거나 바뀌면 버려진다.
+      if (RequiredAgreementPolicy.enforced &&
+          !isMemberGateOpen(
+            ref.read(requiredAgreementGateProvider),
+            liveAuthUserId(),
+          )) {
+        BranchLinkService.instance.hold(actionUrl);
+        return;
+      }
       handleDeepLink(ref, actionUrl);
     });
     binding.ensureVisualUpdate();

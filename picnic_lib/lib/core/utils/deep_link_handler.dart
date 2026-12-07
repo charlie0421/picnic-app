@@ -17,9 +17,11 @@ import 'package:picnic_lib/presentation/pages/vote/vote_detail_achieve_page.dart
 import 'package:picnic_lib/presentation/pages/vote/vote_detail_page.dart';
 import 'package:picnic_lib/presentation/pages/vote/vote_list_page.dart';
 import 'package:picnic_lib/presentation/providers/navigation_provider.dart';
+import 'package:picnic_lib/presentation/providers/required_agreement_gate_provider.dart';
 import 'package:picnic_lib/presentation/providers/user_info_provider.dart';
 import 'package:picnic_lib/presentation/screens/privacy.dart';
 import 'package:picnic_lib/presentation/screens/terms.dart';
+import 'package:picnic_lib/supabase_options.dart';
 
 /// Deep link URL routing logic extracted from [AppInitializer].
 ///
@@ -203,8 +205,15 @@ class DeepLinkHandler {
 
     try {
       final threadId = int.parse(questionIdStr);
-      final repo = QnaRepository();
+      // 문의는 계정의 것이다. 링크를 연 계정이 응답을 기다리는 사이 로그아웃하거나
+      // 다른 계정으로 바뀌면 열지 않는다(PICNIC-3353). 열면 앞 계정의 문의 제목과
+      // 상태가 다음 사람의 화면에 보인다.
+      final account = liveAuthUserId();
+      bool sameAccount() => liveAuthUserId() == account;
+      // 앱의 클라이언트를 그대로 쓴다(운영에서는 같은 인스턴스다).
+      final repo = QnaRepository(client: supabase);
       final withMsgs = await repo.getQaThreadById(threadId);
+      if (!sameAccount()) return true;
       final context = navigatorKey.currentContext;
       if (context == null) {
         logger.w('Navigator context가 없어 QnA 페이지를 열 수 없습니다');
@@ -214,6 +223,7 @@ class DeepLinkHandler {
         context,
         navigationNotifier,
         QnaThreadDetailPage(thread: withMsgs.thread, syncNavigation: false),
+        stillWanted: sameAccount,
       );
       return true;
     } catch (e, s) {
@@ -281,13 +291,22 @@ class DeepLinkHandler {
   }
 
   /// Pushes a full-screen page with bottom nav hidden during navigation.
+  ///
+  /// 올리는 일은 다음 프레임 뒤로 미뤄진다. 그 사이 내비게이터가 사라졌거나(필수 동의
+  /// 확인이 닫히면 앱 내비게이터가 없어진다) [stillWanted] 가 false 가 되면 올리지
+  /// 않고 하단 내비게이션만 되돌린다.
   static void _pushFullScreenPage(
     BuildContext context,
     NavigationInfo navigationNotifier,
-    Widget page,
-  ) {
+    Widget page, {
+    bool Function()? stillWanted,
+  }) {
     navigationNotifier.setShowBottomNavigation(false);
     WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!context.mounted || !(stillWanted?.call() ?? true)) {
+        navigationNotifier.setShowBottomNavigation(true);
+        return;
+      }
       Navigator.of(context)
           .push(MaterialPageRoute(builder: (_) => page))
           .whenComplete(() {
