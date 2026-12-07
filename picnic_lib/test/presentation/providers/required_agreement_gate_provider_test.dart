@@ -494,6 +494,47 @@ void main() {
     expect(await settle(), isA<MemberGateUnavailable>());
   });
 
+  // 실제 서버는 탈퇴한 계정의 상태 조회를 거절한다(쓸 수 있는 프로필 행이 없다).
+  // 그래서 탈퇴한 계정에게는 "거절"과 "탈퇴"가 함께 온다. 탈퇴가 먼저다. 다시 시도
+  // 화면이 아니라 탈퇴 안내를 보여 준다.
+  void serverAnswersForWithdrawn() {
+    rawTableErrors[agreementStatusRpcKey] = (
+      status: 403,
+      body: refusal('REQUIRED_AGREEMENT_ACCOUNT_INACTIVE'),
+    );
+    rawTableBodies['user_profiles'] =
+        '[{"id":"$_a","deleted_at":"2026-01-01T00:00:00Z"}]';
+  }
+
+  final isWithdrawn = isA<MemberGateInactive>().having(
+    (s) => s.reason,
+    'reason',
+    MemberInactiveReason.withdrawn,
+  );
+
+  test(
+    'a restored session of a withdrawn account, which the server also refuses, is inactive',
+    () async {
+      serverAnswersForWithdrawn();
+      watch();
+      expect(await settle(), isWithdrawn);
+    },
+  );
+
+  test(
+    'foreground: the member withdrew and the server also refuses the account, so the member is inactive',
+    () async {
+      agree(_a);
+      watch();
+      expect(await settle(), isA<MemberGateMember>());
+      serverAnswersForWithdrawn();
+
+      notifier().recheck();
+      await turns();
+      expect(gate(), isWithdrawn);
+    },
+  );
+
   group('REQUIRED_AGREEMENT', () {
     RequiredAgreementRejection current({
       String userId = _a,
