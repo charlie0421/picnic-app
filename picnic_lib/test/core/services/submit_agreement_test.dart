@@ -396,18 +396,57 @@ void main() {
     },
   );
 
+  /// 갱신이 한 번 실패로 끝난 뒤부터(SDK 의 재시도 약 12초가 모두 끝난 뒤) 서버가
+  /// 다시 답한다. SDK 는 실패로 끝난 갱신을 인증 이벤트의 오류로 알린다.
+  ///
+  /// 서버가 계속 답하지 않으면 SDK 가 요청을 보내기 전에 하는 갱신도 실패한다. 그때는
+  /// SDK 가 만료된 토큰의 요청을 스스로 막으므로, 이 코드가 막는지 알 수 없다.
+  void refreshFailsOnce() {
+    var down = true;
+    final events = testSupabaseClient!.auth.onAuthStateChange.listen(
+      (_) {},
+      onError: (Object _) => down = false,
+    );
+    addTearDown(events.cancel);
+    server.onRefresh = () async => down ? 503 : 200;
+  }
+
   test(
     'the token of the owner has expired and cannot be refreshed: nothing is '
     'sent with the expired token',
     () async {
       server.tokenLife = const Duration(seconds: -5);
       final o = await owner();
-      server.onRefresh = () async => 503;
+      server.tokenLife = const Duration(hours: 1);
+      refreshFailsOnce();
 
       final outcome = await submitAgreement(o);
 
       expect(outcome.result, AgreementResult.failed);
       expect(server.submits, isEmpty);
+    },
+  );
+
+  test(
+    'the token of the owner is inside the expiry margin and cannot be '
+    'refreshed: the consent goes out with that token',
+    () async {
+      // 갱신이 실패로 끝난 때에도 만료 전이도록 넉넉히 둔다(여유 30초 안, 재시도는
+      // 약 12초).
+      server.tokenLife = const Duration(seconds: 25);
+      final o = await owner();
+      final before = testSupabaseClient!.auth.currentSession!.accessToken;
+      server.tokenLife = const Duration(hours: 1);
+      refreshFailsOnce();
+
+      final outcome = await submitAgreement(o);
+
+      expect(outcome.result, AgreementResult.stored);
+      expect(
+        server.submits.single.headers['authorization'],
+        'Bearer $before',
+        reason: 'the token that was still valid',
+      );
     },
   );
 

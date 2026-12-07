@@ -307,6 +307,23 @@ void main() {
         expect(opened, ['https://x/qna/42']);
       },
     );
+
+    test(
+      'the login became known while the link waited, and then it is another login: the link is dropped',
+      () async {
+        account = 'a';
+        final owner = service.attachHandler((url) async => opened.add(url));
+        service.hold('https://x/qna/42');
+
+        login = 'login-1';
+        service.setHandlerReady(owner, false);
+        login = 'login-2';
+        service.setHandlerReady(owner, true);
+        await turns();
+
+        expect(opened, isEmpty);
+      },
+    );
   });
 
   group('the app is asked again at the moment a link is opened', () {

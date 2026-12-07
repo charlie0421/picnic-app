@@ -320,6 +320,9 @@ void main() {
         );
         held.complete(null);
         await handled;
+        // 답이 온 때에 이미 다른 로그인이다. 다음 프레임을 기다리지 않고 끝낸다.
+        // 다음 로그인의 하단 메뉴를 한 프레임도 숨기지 않는다.
+        expect(ref.read(navigationInfoProvider).showBottomNavigation, isTrue);
         await tester.pump();
 
         expect(pushed.skip(before), isEmpty);
@@ -344,6 +347,9 @@ void main() {
         );
         held.complete(null);
         await handled;
+        // 답이 온 때에 이미 다른 로그인이다. 다음 프레임을 기다리지 않고 끝낸다.
+        // 다음 로그인의 하단 메뉴를 한 프레임도 숨기지 않는다.
+        expect(ref.read(navigationInfoProvider).showBottomNavigation, isTrue);
         await tester.pump();
 
         expect(supabase.auth.currentUser?.id, a);
@@ -373,6 +379,9 @@ void main() {
         );
         held.complete(null);
         await handled;
+        // 답이 온 때에 이미 다른 로그인이다. 다음 프레임을 기다리지 않고 끝낸다.
+        // 다음 로그인의 하단 메뉴를 한 프레임도 숨기지 않는다.
+        expect(ref.read(navigationInfoProvider).showBottomNavigation, isTrue);
         await tester.pump();
 
         expect(supabase.auth.currentUser?.id, a);

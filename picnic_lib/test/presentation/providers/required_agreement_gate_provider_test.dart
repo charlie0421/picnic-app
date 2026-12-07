@@ -737,6 +737,51 @@ void main() {
         expect(gate(), isA<MemberGateGuest>());
       },
     );
+
+    test(
+      'a late "no consent" of an earlier check does not close a member who agreed again',
+      () async {
+        await confirmedMember();
+        // 서버가 동의를 확인하지 않는다. 복귀의 상태 읽기(0번째)만 붙잡는다.
+        mockRequiredAgreements.clear();
+        tableGates[agreementStatusRpcKey] =
+            (index) => index == 0 ? held.future : Future<int?>.value();
+        notifier().recheck();
+        await turns();
+        expect(gate(), isA<MemberGateMember>(), reason: 'the read is outstanding');
+
+        // 보호된 요청이 거절된다. 새 확인이 동의 대기로 끝난다.
+        RequiredAgreementSignals.report(
+          RequiredAgreementRejection(
+            userId: _a,
+            sessionId: authSessionIdOf(supabase.auth.currentSession),
+            epoch: RequiredAgreementSignals.epoch,
+          ),
+        );
+        await turns();
+        expect(gate(), isA<MemberGatePending>());
+
+        // 회원이 다시 동의했고, 동의 화면이 저장을 확인했다.
+        final confirmed = RequiredAgreementStatus.parse({
+          'user_id': _a,
+          'agreed': true,
+          'terms': _t,
+          'privacy': _t,
+        })!;
+        expect(
+          notifier().confirmAgreed(AuthOwner.capture(container), confirmed),
+          isTrue,
+        );
+        final before = states.length;
+
+        // 처음 읽기의 답이 이제 온다. 다시 동의하기 전의 답이다.
+        held.complete(null);
+        await turns();
+
+        expect(gate(), isA<MemberGateMember>());
+        expect(states.skip(before), isEmpty);
+      },
+    );
   });
 
   group('REQUIRED_AGREEMENT', () {
