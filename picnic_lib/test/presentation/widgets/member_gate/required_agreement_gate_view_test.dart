@@ -748,6 +748,125 @@ void main() {
   );
 
   testWidgets(
+    'resume from background while the submit is outstanding, and the submit fails: the server is asked then',
+    (tester) async {
+      final held = Completer<int?>();
+      tableGates[submitAgreementRpcKey] = (_) => held.future;
+      await start(tester);
+      await settle(tester);
+      await tapAgree(tester);
+      await tapAgree(tester);
+      expect(_submits(), hasLength(1), reason: 'the submit is pending');
+      final reads = statusReads();
+
+      // 응답을 기다리는 동안 다른 기기에서 탈퇴했다. 앱이 돌아온다.
+      rawTableBodies['user_profiles'] =
+          '[{"id":"$_a","deleted_at":"2026-01-01T00:00:00Z"}]';
+      background(tester);
+      foreground(tester);
+      await settle(tester);
+      expect(statusReads(), reads, reason: 'no check beside the submit');
+
+      // 저장이 실패로 끝났다. 저장의 결과가 상태를 정하지 못했으므로, 건너뛴 확인을
+      // 이때 한다.
+      held.complete(500);
+      await settle(tester);
+
+      expect(statusReads(), reads + 1);
+      expect(find.byKey(const ValueKey('member-gate-inactive')), findsOneWidget);
+      await stop(tester);
+    },
+  );
+
+  testWidgets(
+    'resume from background while the withdrawal is outstanding, and the withdrawal fails: the server is asked then',
+    (tester) async {
+      final held = Completer<void>();
+      functionGates['delete-user'] = () => held.future;
+      await openWithdrawal(tester);
+      await tester.tap(
+        find.text(l(tester).dialog_withdraw_button_ok).hitTestable(),
+      );
+      await untilReal(tester, () => deletes().length == 1);
+      expect(deletes(), hasLength(1), reason: 'the withdrawal is pending');
+      final reads = statusReads();
+
+      background(tester);
+      foreground(tester);
+      await settle(tester);
+      expect(statusReads(), reads, reason: 'no check beside the withdrawal');
+
+      held.completeError(StateError('the function does not answer'));
+      await untilReal(tester, () => statusReads() > reads);
+      await settle(tester);
+
+      expect(find.text(l(tester).withdrawal_failed), findsOneWidget);
+      expect(statusReads(), reads + 1);
+      expect(supabase.auth.currentUser?.id, _a);
+      await stop(tester);
+    },
+  );
+
+  testWidgets(
+    'a submit that fails with no return from background starts no check',
+    (tester) async {
+      final held = Completer<int?>();
+      tableGates[submitAgreementRpcKey] = (_) => held.future;
+      await start(tester);
+      await settle(tester);
+      await tapAgree(tester);
+      await tapAgree(tester);
+      final reads = statusReads();
+
+      held.complete(500);
+      await settle(tester);
+
+      expect(find.text(l(tester).message_agreement_fail), findsOneWidget);
+      expect(statusReads(), reads);
+      expect(privacy(), findsOneWidget, reason: 'the consent screen stays');
+      await stop(tester);
+    },
+  );
+
+  testWidgets(
+    'the same account signs in again while the submit of its earlier login is outstanding: consent starts again and is not locked',
+    (tester) async {
+      final heldEarlier = Completer<int?>();
+      tableGates[submitAgreementRpcKey] =
+          (index) => index == 0 ? heldEarlier.future : Future<int?>.value();
+      await start(tester);
+      await settle(tester);
+      await tapAgree(tester);
+      await tapAgree(tester);
+      expect(_submits(), hasLength(1), reason: 'the first submit is pending');
+
+      // 응답을 기다리는 동안 로그아웃하고 같은 계정으로 다시 로그인했다.
+      await supabase.auth.signOut(scope: SignOutScope.local);
+      await supabase.auth.signInWithPassword(email: 'a@test.com', password: 'x');
+      await settle(tester);
+
+      expect(terms(), findsOneWidget, reason: 'the new login starts again');
+      await tapAgree(tester);
+      expect(
+        privacy(),
+        findsOneWidget,
+        reason: 'the request of the earlier login does not lock this login',
+      );
+
+      // 이전 로그인의 늦은 응답은 이 로그인의 화면을 바꾸지 않는다.
+      heldEarlier.complete(null);
+      await settle(tester);
+      expect(privacy(), findsOneWidget);
+
+      await tapAgree(tester);
+      await settle(tester);
+      expect(_submits(), hasLength(2));
+      expect(find.text('protected $_a'), findsOneWidget);
+      await stop(tester);
+    },
+  );
+
+  testWidgets(
     'consent that the server no longer confirms in the same login is asked again from the terms step',
     (tester) async {
       await start(tester);

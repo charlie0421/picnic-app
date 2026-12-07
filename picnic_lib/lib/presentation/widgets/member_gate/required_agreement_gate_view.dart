@@ -57,6 +57,10 @@ class _RequiredAgreementGateViewState
   /// 지금 화면이 보여 주는 계정. 바뀌면 동의 단계를 처음부터 시작한다.
   String? _shownUser;
 
+  /// 지금 화면이 보여 주는 로그인. 같은 계정이 로그아웃했다가 다시 로그인해도 동의
+  /// 단계를 처음부터 시작한다. 이전 로그인의 요청이 건 잠금은 새 로그인을 막지 않는다.
+  AuthLogin? _shownLogin;
+
   /// 0: 이용약관, 1: 개인정보. 각 단계에서 동의를 따로 누른다.
   final ValueNotifier<int> _step = ValueNotifier<int>(0);
   final ValueNotifier<bool> _busy = ValueNotifier<bool>(false);
@@ -73,6 +77,19 @@ class _RequiredAgreementGateViewState
   /// [op] 가 지금 잠금을 건 요청일 때만 푼다.
   void _unlock(int op) {
     if (op == _busyOp) _busy.value = false;
+  }
+
+  /// 응답을 기다리느라 복귀 확인을 건너뛴 요청의 번호.
+  int? _resumeSkippedDuring;
+
+  /// [op] 가 상태를 정하지 못하고 끝났다(실패). 그 응답을 기다리느라 건너뛴 복귀
+  /// 확인이 있으면 지금 한다. 건너뛴 확인을 잊으면, 기다리는 동안 탈퇴했거나 정지된
+  /// 계정이 다음 복귀 때까지 동의 화면에 남는다.
+  void _recheckIfSkippedDuring(int op) {
+    if (_resumeSkippedDuring != op) return;
+    _resumeSkippedDuring = null;
+    if (!widget.enabled) return;
+    ref.read(requiredAgreementGateProvider.notifier).recheck();
   }
 
   /// 이용약관에 동의한 계정과 로그인. 개인정보 동의는 이 소유자가 그대로일 때만
@@ -130,7 +147,8 @@ class _RequiredAgreementGateViewState
   ///
   /// 이 화면이 보낸 동의 저장이나 탈퇴의 응답을 기다리는 동안에는 다시 읽지 않는다.
   /// 서버가 이미 저장했으면 그 읽기가 저장의 응답과 확인보다 먼저 앱을 열고, 저장의
-  /// 결과는 그 뒤에 온다. 그 요청의 결과가 상태를 정한다.
+  /// 결과는 그 뒤에 온다. 그 요청의 결과가 상태를 정한다. 그 요청이 실패로 끝나면
+  /// 그때 다시 읽는다([_recheckIfSkippedDuring]).
   bool _wasBackgrounded = false;
 
   @override
@@ -141,9 +159,12 @@ class _RequiredAgreementGateViewState
       case AppLifecycleState.resumed:
         final recheck = _wasBackgrounded;
         _wasBackgrounded = false;
-        if (recheck && widget.enabled && !_busy.value) {
-          ref.read(requiredAgreementGateProvider.notifier).recheck();
+        if (!recheck || !widget.enabled) break;
+        if (_busy.value) {
+          _resumeSkippedDuring = _busyOp;
+          break;
         }
+        ref.read(requiredAgreementGateProvider.notifier).recheck();
       case AppLifecycleState.inactive || AppLifecycleState.detached:
         break;
     }
@@ -215,8 +236,10 @@ class _RequiredAgreementGateViewState
       return widget.child;
     }
     _gated = true;
-    if (_shownUser != live) {
+    final login = liveAuthLogin();
+    if (_shownUser != live || !isSameAuthLogin(_shownLogin, login)) {
       _shownUser = live;
+      _shownLogin = login;
       _navigatorKey = GlobalKey<NavigatorState>();
       _step.value = 0;
       _busyOp++;
@@ -283,6 +306,7 @@ class _RequiredAgreementGateViewState
           (l) => l.title_dialog_error,
           (l) => l.message_agreement_fail,
         );
+        _recheckIfSkippedDuring(op);
       case AgreementResult.accountChanged:
         break;
     }
@@ -405,6 +429,7 @@ class _RequiredAgreementGateViewState
     if (!owner.isCurrent) return;
     if (!deleted) {
       _showNotice((l) => l.error_title, (l) => l.withdrawal_failed);
+      _recheckIfSkippedDuring(op);
       return;
     }
     _container.read(userInfoProvider.notifier).logout();
