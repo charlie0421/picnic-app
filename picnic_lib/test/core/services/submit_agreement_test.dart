@@ -38,6 +38,20 @@ String? _callerOf(http.BaseRequest r) {
   return claims is Map ? claims['sub'] as String? : null;
 }
 
+/// 요청의 Bearer 토큰이 만료됐는가. 토큰이 없으면 false.
+bool _expired(http.BaseRequest r) {
+  final authorization = r.headers['authorization'];
+  if (authorization == null || !authorization.startsWith('Bearer ')) return false;
+  final parts = authorization.substring('Bearer '.length).split('.');
+  if (parts.length != 3) return false;
+  final claims = jsonDecode(
+    utf8.decode(base64Url.decode(base64Url.normalize(parts[1]))),
+  );
+  final exp = claims is Map ? claims['exp'] : null;
+  return exp is int &&
+      DateTime.now().isAfter(DateTime.fromMillisecondsSinceEpoch(exp * 1000));
+}
+
 /// 필수 동의 서버 함수 두 개와 프로필 표. 저장은 처음 시각을 바꾸지 않는다.
 ///
 /// 실제 서버처럼 요청의 토큰으로 계정을 정한다. [userId] 는 로그인 응답에만 쓴다.
@@ -50,7 +64,8 @@ class _Server {
   /// 로그인 응답으로 주는 접근 토큰의 수명.
   Duration tokenLife = const Duration(hours: 1);
 
-  /// 토큰 갱신 요청을 이 상태 코드의 오류로 끝낸다. 응답하기 전에 실행된다.
+  /// 토큰 갱신 요청에 응답하기 전에 실행된다. 400 이상을 돌려주면 그 상태 코드의
+  /// 오류로 끝내고, 아니면 새 토큰으로 답한다.
   Future<int> Function()? onRefresh;
 
   /// 저장 함수의 응답 상태.
@@ -112,7 +127,8 @@ class _Server {
       final refresh = onRefresh;
       if (refresh != null &&
           r.url.queryParameters['grant_type'] == 'refresh_token') {
-        return reply({'message': 'unavailable'}, await refresh());
+        final status = await refresh();
+        if (status >= 400) return reply({'message': 'unavailable'}, status);
       }
       return reply({
         'access_token': _jwt(userId, life: tokenLife),
@@ -130,6 +146,10 @@ class _Server {
       }, 200);
     }
     requests.add(r);
+    // 실제 서버(PostgREST)는 만료된 토큰의 요청을 함수에 넘기지 않고 거절한다.
+    if (_expired(r)) {
+      return reply({'code': 'PGRST301', 'message': 'JWT expired'}, 401);
+    }
     final caller = _callerOf(r);
     if (r.url.path == '/rest/v1/rpc/submit_required_agreement') {
       if (submitStatus >= 400) return reply({'message': 'no'}, submitStatus);
@@ -338,23 +358,112 @@ void main() {
     expect(server.rows.keys, [_a]);
   });
 
+  // 동의를 누른 로그인의 토큰을 요청에 직접 싣는다. SDK 는 보내기 직전에 만료된 토큰을
+  // 갱신하지만 직접 실은 토큰은 바꾸지 않는다. 그래서 싣기 전에 갱신한다.
   test(
-    'B signs in while the SDK refreshes the token of A: the consent goes out '
-    'with the token of A only',
+    'the token of the owner has expired: it is refreshed first and the consent '
+    'is stored',
     () async {
-      // A 의 토큰은 만료 여유(30초) 안이다. SDK 는 요청을 보내기 전에 갱신을 기다린다.
+      server.tokenLife = const Duration(seconds: -5);
+      final o = await owner();
+      server.tokenLife = const Duration(hours: 1);
+
+      final outcome = await submitAgreement(o);
+
+      expect(outcome.result, AgreementResult.stored);
+      expect(server.submits, hasLength(1));
+      expect(_callerOf(server.submits.single), _a);
+      expect(_expired(server.submits.single), isFalse);
+    },
+  );
+
+  test(
+    'the token of the owner is inside the expiry margin: it is refreshed first',
+    () async {
       server.tokenLife = const Duration(seconds: 10);
+      final o = await owner();
+      final before = testSupabaseClient!.auth.currentSession!.accessToken;
+      server.tokenLife = const Duration(hours: 1);
+
+      final outcome = await submitAgreement(o);
+
+      expect(outcome.result, AgreementResult.stored);
+      expect(
+        server.submits.single.headers['authorization'],
+        isNot('Bearer $before'),
+        reason: 'the consent goes out with the refreshed token',
+      );
+    },
+  );
+
+  test(
+    'the token of the owner has expired and cannot be refreshed: nothing is '
+    'sent with the expired token',
+    () async {
+      server.tokenLife = const Duration(seconds: -5);
+      final o = await owner();
+      server.onRefresh = () async => 503;
+
+      final outcome = await submitAgreement(o);
+
+      expect(outcome.result, AgreementResult.failed);
+      expect(server.submits, isEmpty);
+    },
+  );
+
+  test(
+    'B signs in while the expired token of A is refreshed: nothing is sent',
+    () async {
+      server.tokenLife = const Duration(seconds: -5);
       final o = await owner();
       server
         ..tokenLife = const Duration(hours: 1)
         ..onRefresh = () async {
-          // 갱신을 기다리는 동안 B 가 로그인하고, A 의 갱신은 일시 오류로 끝난다.
           await signIn(_b);
           return 503;
         };
 
       final outcome = await submitAgreement(o);
 
+      expect(outcome.result, AgreementResult.accountChanged);
+      expect(server.submits, isEmpty);
+      expect(server.rows, isEmpty);
+    },
+  );
+
+  test(
+    'a token with time left is not refreshed',
+    () async {
+      final o = await owner();
+      final before = server.authRequests;
+
+      final outcome = await submitAgreement(o);
+
+      expect(outcome.result, AgreementResult.stored);
+      expect(server.authRequests, before);
+    },
+  );
+
+  test(
+    'B signs in while the SDK refreshes the token of A: the consent goes out '
+    'with the token of A only',
+    () async {
+      // A 의 토큰은 만료 여유(30초) 안이다. 저장 전에 한 번 갱신하지만 새 토큰도 여유
+      // 안이다. 그래서 SDK 가 요청을 보내기 전에 갱신을 한 번 더 기다린다.
+      server.tokenLife = const Duration(seconds: 10);
+      final o = await owner();
+      var refreshes = 0;
+      server.onRefresh = () async {
+        if (++refreshes == 1) return 200;
+        // SDK 의 갱신을 기다리는 동안 B 가 로그인하고, A 의 갱신은 일시 오류로 끝난다.
+        server.tokenLife = const Duration(hours: 1);
+        await signIn(_b);
+        return 503;
+      };
+
+      final outcome = await submitAgreement(o);
+
+      expect(refreshes, greaterThan(1), reason: 'the SDK refreshed as well');
       expect(outcome.result, AgreementResult.accountChanged);
       expect(
         server.submits.map(_callerOf),
