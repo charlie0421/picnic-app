@@ -398,16 +398,20 @@ void main() {
       },
     );
 
-    // 갱신으로 받은 토큰도 SDK 의 여유 안이면 SDK 가 보내기 직전에 갱신을 다시 기다린다.
-    // 직접 실은 토큰은 그 사이 만료될 수 있다. 그런 토큰으로는 읽지 않는다.
+    // 서버가 주는 토큰의 수명이 SDK 의 여유(30초)보다 짧으면, 갱신으로 받은 토큰도 SDK 가
+    // 보내기 직전에 갱신을 다시 기다린다. 직접 실은 토큰은 그 사이 만료될 수 있다. 그런
+    // 토큰으로는 읽지 않는다. 수명은 서버가 갱신 응답에 적은 값(expires_in)으로 본다.
     testWidgets(
-      'the refreshed token is inside the expiry margin as well: nothing is read and nothing opens',
+      'the server gives tokens that live less than the SDK margin: nothing is read with the refreshed token and nothing opens',
       (tester) async {
         mockTokenLife = const Duration(seconds: 10);
         await supabase.auth.signInWithPassword(
           email: 'a@test.com',
           password: 'x',
         );
+        final short = supabase.auth.currentSession!.accessToken;
+        mockTokenLife = const Duration(seconds: 12);
+        mockDeclaredTokenLife = 12;
         final login = liveAuthLogin();
         final before = await mountNavigator(tester);
         capturedMockRequestUsers.clear();
@@ -421,6 +425,11 @@ void main() {
           reason: 'precondition: the same login, so only the token stops it',
         );
         expect(
+          supabase.auth.currentSession!.accessToken,
+          isNot(short),
+          reason: 'precondition: the refresh ended without an error',
+        );
+        expect(
           capturedMockRequestUsers.where((r) => r.table == 'qna_threads'),
           isEmpty,
         );
@@ -429,6 +438,31 @@ void main() {
         for (var i = 0; i < 5; i++) {
           await tester.pump(const Duration(milliseconds: 10));
         }
+        await unmount(tester);
+      },
+    );
+
+    // 시계가 서버보다 앞선 기기에서는 서버가 방금 준 토큰도 기기의 시계로는 만료가
+    // 가깝다. SDK 는 그런 기기에서 요청마다 갱신하고 그 토큰으로 보내며, 서버는 자기
+    // 시계로 받아들인다. 링크도 갱신한 토큰으로 읽는다.
+    testWidgets(
+      'the clock of the device runs ahead of the server: the refreshed token looks close to its end and the thread is still read with it',
+      (tester) async {
+        // 기기의 시계로는 10초 남짓 남은 토큰이다. 서버가 적은 수명은 한 시간이다.
+        final short = await signInWithShortToken(const Duration(seconds: 10));
+        mockTokenLife = const Duration(seconds: 12);
+        final before = await mountNavigator(tester);
+        capturedMockRequestUsers.clear();
+
+        await DeepLinkHandler.handleDeepLink(ref, qnaUrl());
+        await tester.pump();
+
+        expect(pushed.skip(before), hasLength(1));
+        final read = capturedMockRequestUsers.singleWhere(
+          (r) => r.table == 'qna_threads',
+        );
+        expect(read.userId, a);
+        expect(read.authorization, isNot('Bearer $short'));
         await unmount(tester);
       },
     );

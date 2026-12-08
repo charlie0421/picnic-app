@@ -244,6 +244,24 @@ bool _sdkWaitsToRefresh(Session session) => session.isExpired;
 @visibleForTesting
 void resetSdkWaitsToRefresh() => sdkWaitsToRefresh = _sdkWaitsToRefresh;
 
+/// SDK 가 토큰의 만료 앞에 두는 여유([Session.isExpired] 의 기준). SDK 가 이 값을
+/// 내보내지 않아 여기에 적는다. 테스트가 SDK 의 값과 같은지 확인한다.
+@visibleForTesting
+const sdkExpiryMargin = Duration(seconds: 30);
+
+/// 방금 갱신해 받은 토큰에 SDK 의 여유보다 긴 수명이 있는가.
+///
+/// 서버가 갱신 응답에 적은 수명(`expires_in`)으로 묻는다. 기기의 시계로 묻지 않는다.
+/// 시계가 서버보다 앞선 기기에서는 새 토큰도 [Session.isExpired] 다. 그 기기에서 SDK
+/// 는 요청마다 갱신하고 그 토큰으로 보내며, 서버는 자기 시계로 받아들인다. 기기의
+/// 시계로 물으면 그 기기에서는 토큰을 직접 싣는 요청을 하나도 보낼 수 없다.
+///
+/// 서버가 수명을 적지 않았으면 알 수 없으므로 true 다.
+bool _refreshedTokenHasLife(Session refreshed) {
+  final life = refreshed.expiresIn;
+  return life == null || life > sdkExpiryMargin.inSeconds;
+}
+
 /// 접근 토큰을 요청에 직접 싣기 전에 부른다. 지금 세션의 토큰이 SDK 가 갱신을 기다리는
 /// 토큰([sdkWaitsToRefresh])이면 먼저 갱신한다.
 ///
@@ -252,7 +270,7 @@ void resetSdkWaitsToRefresh() => sdkWaitsToRefresh = _sdkWaitsToRefresh;
 /// 세션을 SDK 가 그 응답으로 덮어쓰거나 지운다.
 ///
 /// 실을 수 있는 토큰이 있으면 true 다. 갱신하지 못했으면 false 다. 그 토큰이 아직
-/// 만료 전이어도 false 다. 갱신으로 받은 토큰이 다시 SDK 가 기다리는 토큰이어도
+/// 만료 전이어도 false 다. 갱신으로 받은 토큰의 수명이 SDK 의 여유보다 길지 않아도
 /// false 다(SDK 가 보내기 직전에 갱신을 다시 기다리고, 그 사이 만료될 수 있다).
 /// 로그인하지 않았으면 true 다. 기다리는 사이 로그인이 바뀔 수 있으므로 호출한 쪽이
 /// 로그인을 다시 확인한다. 오류 내용은 기록하지 않는다.
@@ -268,7 +286,7 @@ Future<bool> refreshShortLivedAccessToken({required Duration timeout}) async {
     return false;
   }
   final refreshed = auth.currentSession;
-  return refreshed == null || !sdkWaitsToRefresh(refreshed);
+  return refreshed == null || _refreshedTokenHasLife(refreshed);
 }
 
 /// 접근 토큰의 `session_id`. 같은 계정의 새 로그인과 토큰 갱신을 구분한다.

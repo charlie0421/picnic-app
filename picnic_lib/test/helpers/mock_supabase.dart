@@ -27,6 +27,11 @@ String _createFakeJwt(String userId, {String? sessionId}) {
 /// 바꾼다.
 Duration mockTokenLife = const Duration(hours: 1);
 
+/// 로그인과 토큰 갱신 응답에 서버가 적는 수명(초, `expires_in`). null 이면 적지 않는다.
+/// 실제 서버는 토큰의 수명을 적는다. [mockTokenLife] 만 짧게 하면 발급된 지 오래된
+/// 토큰이거나, 시계가 서버보다 앞선 기기가 보는 새 토큰이다.
+int? mockDeclaredTokenLife = 3600;
+
 /// 토큰 갱신 요청에 응답하기 전에 실행된다. 400 이상을 돌려주면 그 상태 코드의 오류로
 /// 끝내고, 아니면 새 토큰으로 답한다.
 Future<int> Function()? onMockTokenRefresh;
@@ -275,6 +280,7 @@ void _setupClient(Map<String, dynamic> tableResponses, {
   _tableGateCounts.clear();
   nextSignInUserId = null;
   mockTokenLife = const Duration(hours: 1);
+  mockDeclaredTokenLife = 3600;
   onMockTokenRefresh = null;
   mockRequiredAgreements.clear();
 
@@ -312,7 +318,7 @@ void _setupClient(Map<String, dynamic> tableResponses, {
                 sessionId: 'session-$_signIns',
               ),
               'token_type': 'bearer',
-              'expires_in': 3600,
+              'expires_in': mockDeclaredTokenLife,
               'refresh_token': 'fake-refresh-token',
               'user': {
                 'id': nextSignInUserId ?? userId,
@@ -533,6 +539,7 @@ void tearDownMockSupabase() {
   _tableGateCounts.clear();
   nextSignInUserId = null;
   mockTokenLife = const Duration(hours: 1);
+  mockDeclaredTokenLife = 3600;
   onMockTokenRefresh = null;
   mockRequiredAgreements.clear();
 }

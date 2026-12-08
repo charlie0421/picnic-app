@@ -64,6 +64,11 @@ class _Server {
   /// 로그인 응답으로 주는 접근 토큰의 수명.
   Duration tokenLife = const Duration(hours: 1);
 
+  /// 로그인과 토큰 갱신 응답에 서버가 적는 수명(초, `expires_in`). null 이면 적지
+  /// 않는다. 실제 서버는 토큰의 수명을 적는다. [tokenLife] 만 짧게 하면 발급된 지
+  /// 오래된 토큰이거나, 시계가 서버보다 앞선 기기가 보는 새 토큰이다.
+  int? declaredLife = 3600;
+
   /// 토큰 갱신 요청에 응답하기 전에 실행된다. 400 이상을 돌려주면 그 상태 코드의
   /// 오류로 끝내고, 아니면 새 토큰으로 답한다.
   Future<int> Function()? onRefresh;
@@ -133,7 +138,7 @@ class _Server {
       return reply({
         'access_token': _jwt(userId, life: tokenLife),
         'token_type': 'bearer',
-        'expires_in': 3600,
+        'expires_in': declaredLife,
         'refresh_token': 'r-$userId',
         'user': {
           'id': userId,
@@ -473,19 +478,104 @@ void main() {
     },
   );
 
-  // 갱신으로 받은 토큰도 SDK 의 여유 안이면 SDK 가 보내기 직전에 갱신을 다시 기다린다.
-  // 직접 실은 토큰은 그 사이 만료될 수 있다. 그런 토큰으로는 보내지 않는다.
+  // 서버가 주는 토큰의 수명이 SDK 의 여유(30초)보다 짧으면, 갱신으로 받은 토큰도 SDK 가
+  // 보내기 직전에 갱신을 다시 기다린다. 직접 실은 토큰은 그 사이 만료될 수 있다. 그런
+  // 토큰으로는 보내지 않는다. 수명은 서버가 갱신 응답에 적은 값(expires_in)으로 본다.
   test(
-    'the refreshed token is inside the expiry margin as well: nothing is sent',
+    'the server gives tokens that live less than the SDK margin: the refreshed '
+    'token is not sent',
     () async {
       server.tokenLife = const Duration(seconds: 10);
       final o = await owner();
+      final before = testSupabaseClient!.auth.currentSession!.accessToken;
+      final auth = server.authRequests;
+      server
+        ..tokenLife = const Duration(seconds: 12)
+        ..declaredLife = 12;
 
       final outcome = await submitAgreement(o);
 
       expect(outcome.result, AgreementResult.failed);
+      expect(server.authRequests, auth + 1, reason: 'precondition: one refresh');
+      expect(
+        testSupabaseClient!.auth.currentSession!.accessToken,
+        isNot(before),
+        reason: 'precondition: the refresh ended without an error',
+      );
       expect(server.submits, isEmpty);
       expect(server.rows, isEmpty);
+    },
+  );
+
+  // 시계가 서버보다 앞선 기기에서는 서버가 방금 준 토큰도 기기의 시계로는 만료가 가깝다.
+  // SDK 는 그런 기기에서 요청마다 갱신하고 그 토큰으로 보내며, 서버는 자기 시계로
+  // 받아들인다. 그래서 갱신한 토큰의 수명을 기기의 시계로 묻지 않는다. 그렇게 물으면
+  // 그 기기에서는 동의를 저장할 수 없다.
+  test(
+    'the clock of the device runs ahead of the server: the refreshed token '
+    'looks close to its end and the consent still goes out with it',
+    () async {
+      // 기기의 시계로는 10초 남짓 남은 토큰이다. 서버가 적은 수명은 한 시간이다.
+      server.tokenLife = const Duration(seconds: 10);
+      final o = await owner();
+      final before = testSupabaseClient!.auth.currentSession!.accessToken;
+      final auth = server.authRequests;
+      server.tokenLife = const Duration(seconds: 12);
+
+      final outcome = await submitAgreement(o);
+
+      expect(outcome.result, AgreementResult.stored);
+      expect(server.authRequests, greaterThan(auth));
+      expect(_callerOf(server.submits.single), _a);
+      expect(
+        server.submits.single.headers['authorization'],
+        isNot('Bearer $before'),
+        reason: 'the consent goes out with a refreshed token',
+      );
+      expect(server.rows.keys, [_a]);
+    },
+  );
+
+  // 이 코드는 SDK 의 여유를 숫자로 적어 쓴다(SDK 가 내보내지 않는다). SDK 가 그 값을
+  // 바꾸면 이 테스트가 실패한다.
+  test('the expiry margin of this code is the margin of the SDK', () {
+    Session token(Duration life) => Session.fromJson({
+      'access_token': _jwt(_a, life: life),
+      'token_type': 'bearer',
+      'user': {
+        'id': _a,
+        'aud': 'authenticated',
+        'role': 'authenticated',
+        'app_metadata': <String, dynamic>{},
+        'user_metadata': <String, dynamic>{},
+        'created_at': '2026-01-01T00:00:00Z',
+      },
+    })!;
+
+    const slack = Duration(seconds: 5);
+    expect(token(sdkExpiryMargin + slack).isExpired, isFalse);
+    expect(token(sdkExpiryMargin - slack).isExpired, isTrue);
+  });
+
+  // 서버가 수명을 적지 않으면 이 코드는 수명을 알 수 없다. 그때는 요청을 막지 않는다.
+  test(
+    'the server declares no lifetime for the refreshed token: the consent '
+    'still goes out with it',
+    () async {
+      server.tokenLife = const Duration(seconds: 10);
+      final o = await owner();
+      final before = testSupabaseClient!.auth.currentSession!.accessToken;
+      server
+        ..tokenLife = const Duration(seconds: 12)
+        ..declaredLife = null;
+
+      final outcome = await submitAgreement(o);
+
+      expect(outcome.result, AgreementResult.stored);
+      expect(
+        server.submits.single.headers['authorization'],
+        isNot('Bearer $before'),
+      );
     },
   );
 

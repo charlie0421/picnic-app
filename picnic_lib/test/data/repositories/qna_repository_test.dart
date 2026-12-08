@@ -577,6 +577,36 @@ void main() {
         },
       );
 
+      // 시계가 서버보다 앞선 기기에서는 서버가 방금 준 토큰도 기기의 시계로는 만료가
+      // 가깝다. SDK 는 그런 기기에서 요청마다 갱신하고 그 토큰으로 보내며, 서버는 자기
+      // 시계로 받아들인다. 이 읽기도 갱신한 토큰으로 나간다.
+      test(
+        'the clock of the device runs ahead of the server: the refreshed tokens look close to their end and the thread is still read',
+        () async {
+          await threadOfA();
+          // 기기의 시계로는 10초 남짓 남은 토큰이다. 서버가 적은 수명은 한 시간이다.
+          mockTokenLife = const Duration(seconds: 10);
+          await supabase.auth.refreshSession();
+          final short = supabase.auth.currentSession!.accessToken;
+          mockTokenLife = const Duration(seconds: 12);
+
+          final result = await QnaRepository(
+            client: supabase,
+          ).getQaThreadById(42);
+
+          expect(result.thread.id, 42);
+          expect(
+            [for (final r in capturedMockRequestUsers) (r.table, r.userId)],
+            [('qna_threads', loginA), ('qna_messages', loginA)],
+          );
+          expect(
+            capturedMockRequestUsers.map((r) => r.authorization),
+            everyElement(isNot('Bearer $short')),
+            reason: 'each read goes out with a refreshed token',
+          );
+        },
+      );
+
       // 문의 화면은 회원 화면이다. 회원 확인이 닫히면 화면이 사라진다. 읽는 쪽이
       // 사라졌으면 뒤 읽기를 보내지 않는다.
       test(
