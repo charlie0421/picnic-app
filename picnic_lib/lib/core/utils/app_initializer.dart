@@ -30,6 +30,7 @@ import 'package:picnic_lib/core/utils/ui.dart';
 import 'package:picnic_lib/core/utils/virtual_machine_detector.dart';
 import 'package:picnic_lib/presentation/common/navigator_key.dart';
 import 'package:picnic_lib/presentation/widgets/vote/store/free_charge_station/platforms/admob_platform.dart';
+import 'package:picnic_lib/presentation/widgets/vote/store/free_charge_station/platforms/ad_first_frame_sentry.dart';
 import 'package:picnic_lib/presentation/providers/app_initialization_provider.dart';
 import 'package:picnic_lib/presentation/providers/app_setting_provider.dart';
 import 'package:picnic_lib/presentation/providers/check_update_provider.dart';
@@ -204,6 +205,11 @@ class AppInitializer {
 
         return event;
       };
+
+      // 자체숏폼 첫 프레임 지표의 개인정보 경계. 반드시 이 콜백의 마지막에
+      // 둔다: 전역 beforeSendTransaction 의 마지막 가드가 되고, 지표는 전역
+      // Scope 와 분리된 Hub 로만 보낸다. 다른 트랜잭션은 바꾸지 않는다.
+      AdFirstFrameSentry.install(options);
     });
     logger.i('Sentry initialized');
 

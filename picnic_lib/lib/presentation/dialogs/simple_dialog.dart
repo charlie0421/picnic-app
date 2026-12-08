@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_screenutil/flutter_screenutil.dart';
 import 'package:picnic_lib/core/utils/logger.dart';
@@ -55,12 +57,17 @@ void showSimpleDialog({
   Function()? onOk,
   Function()? onCancel,
   String type = DialogType.normal,
+  void Function()? onRouteCompleted,
 }) {
   final context = navigatorKey.currentContext;
   if (context == null) {
     logger.e('Navigator context is null in showSimpleDialog');
     return;
   }
+  // [onRouteCompleted]: 다이얼로그 라우트가 pop 된 뒤 역방향 애니메이션까지
+  // 끝났을 때(`TransitionRoute.completed`) 한 번 부른다. pop 직후에는 아직
+  // 다이얼로그가 그려지고 있다. 기본값 null 이면 기존 동작과 같다.
+  var routeWatched = onRouteCompleted == null;
 
   // 에러 타입일 때 사용할 색상
   final backgroundColor = type == DialogType.error
@@ -83,6 +90,13 @@ void showSimpleDialog({
       return Container();
     },
     transitionBuilder: (context, animation, secondaryAnimation, child) {
+      if (!routeWatched) {
+        routeWatched = true;
+        final route = ModalRoute.of(context);
+        if (route != null) {
+          unawaited(route.completed.then((_) => onRouteCompleted!()));
+        }
+      }
       // 애니메이션 설정
       final curvedAnimation = CurvedAnimation(
         parent: animation,

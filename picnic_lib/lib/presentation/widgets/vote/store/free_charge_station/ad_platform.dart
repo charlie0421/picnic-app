@@ -24,6 +24,32 @@ import 'package:sentry_flutter/sentry_flutter.dart';
 
 enum PangleAvailabilityFailure { regionUnsupported, lowCpr }
 
+/// 마지막 [AdPlatform.safelyExecute] 사전 확인이 어떻게 끝났는가.
+///
+/// 계측용 기록이다. 사전 확인의 동작·안내 화면은 바꾸지 않는다.
+/// [AdPlatform.checkAdsLimit] 의 `bool` 반환은 그대로 두고, `false` 의 이유만
+/// [AdPlatform.lastPreflightStatus] 에 남긴다.
+enum AdPreflightStatus {
+  /// 로그인·한도 확인을 통과했다(또는 미션이라 한도 확인을 건너뛰었다).
+  passed,
+
+  /// 로그인하지 않았다(로그인 안내를 띄웠다).
+  loginRequired,
+
+  /// 서버 설정이 이 광고를 껐다(일시 중단 안내).
+  disabled,
+
+  /// 시간·일일 한도에 걸렸다(한도 안내).
+  limitExceeded,
+
+  /// 한도 확인 요청 자체가 실패했다(전송·서버 오류, 응답 해석 실패).
+  /// 거절이 아니라 운영 장애다.
+  checkFailed,
+
+  /// 화면이 사라졌거나 더 새로운 요청에 밀려 판정하지 않았다.
+  inactive,
+}
+
 /// 광고 플랫폼 추상 클래스
 abstract class AdPlatform {
   final WidgetRef ref;
@@ -45,6 +71,10 @@ abstract class AdPlatform {
   /// `ad_cta_click` / `earn_virtual_currency` 까지 그대로 옮기기 위한 값이며,
   /// analytics 전용이라 광고 동작에는 전혀 관여하지 않는다.
   FreeChargeAdGa4Context? ga4AdContext;
+
+  /// 마지막 사전 확인 결과([safelyExecute] 가 시작할 때 null 로 되돌린다).
+  /// [checkAdsLimit] 을 대신하는 하위 클래스가 기록하지 않으면 null 로 남는다.
+  AdPreflightStatus? lastPreflightStatus;
 
   CommonUtils get commonUtils => _commonUtils;
 
@@ -248,6 +278,7 @@ abstract class AdPlatform {
     String platform, {
     bool Function()? isRequestActive,
   }) async {
+    lastPreflightStatus = AdPreflightStatus.inactive;
     if (!context.mounted || isDisposed) return false;
     bool superseded() => isRequestActive != null && !isRequestActive();
 
@@ -263,6 +294,7 @@ abstract class AdPlatform {
 
       // 서버 설정에 의해 비활성화된 경우
       if (data['disabled'] == true) {
+        lastPreflightStatus = AdPreflightStatus.disabled;
         if (context.mounted && !isDisposed) {
           showSimpleDialog(
             content: AppLocalizations.of(
@@ -288,6 +320,12 @@ abstract class AdPlatform {
         final dailyUsed = (platformCounts['daily'] as num?)?.toInt();
         final nextAvailableTime = data['nextAvailableTime'] as String?;
 
+        // 화면은 그대로(실패 시 닫힘) 한도 안내다. 기록만 구분한다: 서버가
+        // `allowed: false` 를 명시했을 때만 한도 거절이고, 빈 응답·null·불리언이
+        // 아닌 `allowed` 는 응답을 해석하지 못한 확인 실패다.
+        lastPreflightStatus = data['allowed'] == false
+            ? AdPreflightStatus.limitExceeded
+            : AdPreflightStatus.checkFailed;
         _handleExceededAdsLimit(
           nextAvailableTime,
           {'hourly': hourly, 'daily': daily},
@@ -296,10 +334,12 @@ abstract class AdPlatform {
         );
         return false;
       }
+      lastPreflightStatus = AdPreflightStatus.passed;
       return true;
     } catch (e, s) {
       logError('Error in checkAdsLimit', error: e, stackTrace: s);
       if (superseded()) return false;
+      lastPreflightStatus = AdPreflightStatus.checkFailed;
       if (context.mounted && !isDisposed) {
         showSimpleDialog(
           content: AppLocalizations.of(context).label_ads_load_fail,
@@ -427,13 +467,24 @@ abstract class AdPlatform {
   }) async {
     bool superseded() => isRequestActive != null && !isRequestActive();
 
-    if (!await checkLogin()) return;
-    if (superseded()) return;
+    lastPreflightStatus = null;
+    if (!await checkLogin()) {
+      lastPreflightStatus = !context.mounted || isDisposed
+          ? AdPreflightStatus.inactive
+          : AdPreflightStatus.loginRequired;
+      return;
+    }
+    if (superseded()) {
+      lastPreflightStatus = AdPreflightStatus.inactive;
+      return;
+    }
 
     try {
       startLoading();
 
-      if (!isMission) {
+      if (isMission) {
+        lastPreflightStatus = AdPreflightStatus.passed;
+      } else {
         final checkAdsLimitResult = await checkAdsLimit(
           id,
           isRequestActive: isRequestActive,
@@ -442,7 +493,11 @@ abstract class AdPlatform {
           if (!superseded()) stopAllAnimations();
           return;
         }
-        if (superseded()) return;
+        if (superseded()) {
+          lastPreflightStatus = AdPreflightStatus.inactive;
+          return;
+        }
+        lastPreflightStatus ??= AdPreflightStatus.passed;
       }
 
       await action();
