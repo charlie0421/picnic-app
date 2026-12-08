@@ -57,10 +57,24 @@ class StartupCheckOperations {
   final Future<bool> Function() checkBan;
 }
 
-/// Portal 을 보여 준 뒤의 백그라운드 작업을 시작한다. [isActive] 는 그 작업과 알림
-/// 탭이 묻는 "앱이 살아 있는가" 이다.
-typedef BackgroundTaskLauncher =
-    void Function(WidgetRef ref, {required bool Function() isActive});
+/// Portal 을 보여 준 뒤의 백그라운드 작업이 부르는 기기 기능(상품 정보, 배지, 알림).
+///
+/// 테스트는 이것만 바꾼다. 작업을 시작하는 코드와 알림 탭 핸들러는 실제 것을 쓴다.
+class BackgroundTaskOperations {
+  const BackgroundTaskOperations({
+    required this.preloadProducts,
+    required this.syncBadge,
+    required this.initializePush,
+  });
+
+  final FutureOr<void> Function(WidgetRef ref) preloadProducts;
+  final FutureOr<void> Function() syncBadge;
+  final FutureOr<void> Function({
+    required void Function(RemoteMessage) onNotificationTap,
+    required void Function(String) onActionUrlTap,
+  })
+  initializePush;
+}
 
 class AppInitializer {
   static Future<void> initializeBasics() async {
@@ -573,9 +587,8 @@ class AppInitializer {
     await Future.wait([initializeApp(context, ref)]);
   }
 
-  /// [isMobilePlatform] 과 [launchBackgroundTasks] 는 테스트가 바꾼다. 테스트를
+  /// [isMobilePlatform] 과 [backgroundTaskOperations] 는 테스트가 바꾼다. 테스트를
   /// 돌리는 컴퓨터는 모바일이 아니고, 백그라운드 작업은 기기의 플러그인을 부른다.
-  /// 테스트는 이 둘을 바꿔 이 함수가 백그라운드 작업에 넘기는 값을 본다.
   static Future<void> initializeApp(
     BuildContext context,
     WidgetRef ref, {
@@ -584,8 +597,7 @@ class AppInitializer {
     StartupCheckOperations? startupCheckOperations,
     bool Function()? isActive,
     @visibleForTesting bool Function() isMobilePlatform = isMobile,
-    @visibleForTesting
-    BackgroundTaskLauncher launchBackgroundTasks = _initializeBackgroundTasks,
+    @visibleForTesting BackgroundTaskOperations? backgroundTaskOperations,
   }) async {
     final stages = startupStages ?? RetryableStartupStages();
     bool canPublish() => context.mounted && (isActive == null || isActive());
@@ -654,10 +666,7 @@ class AppInitializer {
       if (isMobilePlatform()) {
         await stages.run('app-background-tasks-launch', () async {
           if (canPublish()) {
-            launchBackgroundTasks(
-              ref,
-              isActive: backgroundLiveness(context, isActive),
-            );
+            startBackgroundTasks(ref, operations: backgroundTaskOperations);
           }
         });
       }
@@ -669,39 +678,42 @@ class AppInitializer {
     }
   }
 
-  /// 백그라운드 작업과 알림 탭이 묻는 "앱이 살아 있는가".
-  ///
-  /// 이 일들은 [ref] 만 쓰고 [context] 는 쓰지 않는다. 그래서 [ref] 의 주인이 알려
-  /// 주는 [isActive] 만 본다. [isActive] 가 없을 때만 [context] 를 본다.
-  ///
-  /// PICNIC 앱의 [context] 는 시작 화면의 Navigator 이다. 회원 확인 화면은 확인하는
-  /// 동안 그 Navigator 를 없애고, 확인 뒤에 새로 만든다(PICNIC-3353). 그래서 저장된
-  /// 로그인으로 시작하면 첫 확인에서 [context] 가 사라진다. [context] 까지 보면 그
-  /// 뒤의 알림 탭이 앱을 다시 시작할 때까지 모두 버려진다.
-  @visibleForTesting
-  static bool Function() backgroundLiveness(
-    BuildContext context,
-    bool Function()? isActive,
-  ) =>
-      isActive ?? () => context.mounted;
-
   /// Portal 표시 후 백그라운드에서 실행되는 비필수 초기화
-  static void _initializeBackgroundTasks(
+  ///
+  /// 이 일들과 알림 탭 핸들러는 [ref] 만 쓴다. 그래서 "앱이 살아 있는가" 는 [ref] 의
+  /// 주인이 살아 있는지만 본다. initializeApp 이 받은 context 와 isActive 는 보지
+  /// 않는다.
+  ///
+  /// PICNIC 앱이 initializeApp 에 넘기는 context 는 시작 화면의 Navigator 이다. 회원
+  /// 확인 화면은 확인하는 동안 그 Navigator 를 없애고, 확인 뒤에 새로 만든다
+  /// (PICNIC-3353). 그래서 저장된 로그인으로 시작하면 첫 확인에서 그 context 가
+  /// 사라진다. 그 context 를 보면 그 뒤의 알림 탭이 앱을 다시 시작할 때까지 모두
+  /// 버려진다.
+  @visibleForTesting
+  static void startBackgroundTasks(
     WidgetRef ref, {
-    required bool Function() isActive,
+    BackgroundTaskOperations? operations,
   }) {
+    final selected = operations ?? _deviceBackgroundTaskOperations;
+    bool isActive() => ref.context.mounted;
     Future.microtask(() async {
       await runIndependentBackgroundTasks(
         isActive: isActive,
-        preloadProducts: () => _loadProducts(ref),
-        syncBadge: AppBadgeService.syncBadgeWithUnreadCount,
-        initializePush: () => PushTokenService.initialize(
+        preloadProducts: () => selected.preloadProducts(ref),
+        syncBadge: selected.syncBadge,
+        initializePush: () => selected.initializePush(
           onNotificationTap: buildPushTapHandler(ref, isActive),
           onActionUrlTap: buildActionUrlTapHandler(ref, isActive),
         ),
       );
     });
   }
+
+  static const _deviceBackgroundTaskOperations = BackgroundTaskOperations(
+    preloadProducts: _loadProducts,
+    syncBadge: AppBadgeService.syncBadgeWithUnreadCount,
+    initializePush: PushTokenService.initialize,
+  );
 
   /// The handler [PushTokenService] calls for a tapped remote notification.
   @visibleForTesting

@@ -528,12 +528,12 @@ void main() {
     },
   );
 
-  /// 알림 탭 핸들러를 실제 앱이 만드는 방법으로 만들고 앱을 시작한다.
+  /// 앱을 시작하고, 실제 백그라운드 작업이 알림 플러그인에 넘긴 탭 핸들러를 돌려준다.
   ///
-  /// 실제 앱은 시작 화면에서 Navigator 의 context 를 잡아 초기화에 넘기고
-  /// (app.dart 의 initializationContext), 초기화는 그 context 로 알림 탭 핸들러의
-  /// "앱이 살아 있는가" 를 만든다(AppInitializer.initializeApp). 회원 확인 화면은
-  /// 확인하는 동안 그 Navigator 를 없애고, 확인 뒤에 새로 만든다.
+  /// 실제 앱의 초기화(AppInitializer.initializeApp)는 Navigator 가 만들어진 뒤
+  /// 백그라운드 작업을 시작하고, 그 작업이 알림 탭 핸들러를 만들어 알림 플러그인에
+  /// 넘긴다. 테스트는 그 작업이 부르는 기기 기능만 바꾼다. 회원 확인 화면은 확인하는
+  /// 동안 시작 화면의 Navigator 를 없애고, 확인 뒤에 새로 만든다.
   ///
   /// [atStart] 는 초기화가 끝나기 전, 포털의 첫 프레임 전에 부른다(알림을 눌러 앱을
   /// 시작한 경우).
@@ -555,14 +555,23 @@ void main() {
         child: Consumer(
           builder: (context, ref, _) => App(
             startupAttempt: ({required retry}) async {
-              // 실제 앱과 같다. Navigator 가 만들어지기를 기다려 그 context 를 쓴다.
+              // 실제 앱과 같다. Navigator 가 만들어진 뒤에 백그라운드 작업을 시작한다.
               await Future<void>.delayed(Duration.zero);
-              final alive = AppInitializer.backgroundLiveness(
-                navigatorKey.currentContext!,
-                () => true,
+              final given = Completer<void>();
+              AppInitializer.startBackgroundTasks(
+                ref,
+                operations: BackgroundTaskOperations(
+                  preloadProducts: (_) {},
+                  syncBadge: () {},
+                  initializePush:
+                      ({required onNotificationTap, required onActionUrlTap}) {
+                        remote = onNotificationTap;
+                        local = onActionUrlTap;
+                        given.complete();
+                      },
+                ),
               );
-              remote = AppInitializer.buildPushTapHandler(ref, alive);
-              local = AppInitializer.buildActionUrlTapHandler(ref, alive);
+              await given.future;
               atStart?.call(local);
             },
             portalBuilder: (_) => _Portal(builds),
