@@ -69,6 +69,28 @@ class QnaRepository {
     }
   }
 
+  /// 스레드 행 하나만 읽는다. 메시지와 분류 이름은 읽지 않는다.
+  ///
+  /// [accessToken] 을 주면 그 토큰을 요청에 직접 싣는다. 한 로그인이 시작한 읽기가
+  /// 다른 로그인의 토큰으로 나가지 않게 할 때 쓴다(PICNIC-3353). SDK 는 요청을 보내기
+  /// 직전에 "지금 세션"의 토큰을 고르므로, 토큰 갱신을 기다리는 사이 로그인이 바뀌면
+  /// 다른 계정의 토큰이 실린다. 주지 않으면 SDK 가 고른다.
+  Future<QnaThread> getQaThread(int threadId, {String? accessToken}) async {
+    try {
+      final query = _client
+          .from('qna_threads')
+          .select()
+          .eq('id', threadId)
+          .single();
+      final row = await (accessToken == null
+          ? query
+          : query.setHeader('Authorization', 'Bearer $accessToken'));
+      return QnaThread.fromJson(row);
+    } catch (e) {
+      throw Exception('Q&A 스레드 조회 실패: $e');
+    }
+  }
+
   /// 특정 Q&A 스레드 및 메시지 조회
   Future<QaThreadWithMessages> getQaThreadById(int threadId) async {
     try {

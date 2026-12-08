@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:picnic_lib/core/services/required_agreement_signal.dart';
 import 'package:picnic_lib/core/utils/deep_link_handler.dart';
 import 'package:picnic_lib/enums.dart';
 import 'package:picnic_lib/presentation/common/navigator_key.dart';
@@ -10,6 +11,7 @@ import 'package:picnic_lib/presentation/pages/my_page/notice_detail_page.dart';
 import 'package:picnic_lib/presentation/pages/vote/vote_detail_achieve_page.dart';
 import 'package:picnic_lib/presentation/pages/vote/vote_detail_page.dart';
 import 'package:picnic_lib/presentation/providers/navigation_provider.dart';
+import 'package:picnic_lib/presentation/providers/required_agreement_gate_provider.dart';
 import 'package:picnic_lib/supabase_options.dart';
 import 'package:supabase_flutter/supabase_flutter.dart' show SignOutScope;
 
@@ -285,6 +287,233 @@ void main() {
       expect(pushed.skip(before), hasLength(1));
       await unmount(tester);
     });
+
+    // 링크는 스레드 행 하나만 읽는다. 메시지와 분류 이름은 문의 화면이 열린 뒤에 스스로
+    // 읽는다. 읽기가 여러 번이면, 앞 읽기를 기다리는 사이 로그인이 바뀔 때 뒤 읽기가
+    // 다음 로그인의 토큰으로 나간다.
+    testWidgets(
+      'the link reads the thread row only, as the account that opened it',
+      (tester) async {
+        final before = await mountNavigator(tester);
+        capturedMockRequestUsers.clear();
+
+        await DeepLinkHandler.handleDeepLink(ref, qnaUrl());
+        await tester.pump();
+
+        expect(pushed.skip(before), hasLength(1));
+        expect(
+          [for (final r in capturedMockRequestUsers) (r.table, r.userId)],
+          [('qna_threads', a)],
+        );
+        await unmount(tester);
+      },
+    );
+
+    testWidgets(
+      'another account signs in while the answer is outstanding: nothing of the link is read as that account',
+      (tester) async {
+        final before = await mountNavigator(tester);
+        final held = Completer<int?>();
+        tableGates['qna_threads'] = (_) => held.future;
+        capturedMockRequestUsers.clear();
+
+        final handled = DeepLinkHandler.handleDeepLink(ref, qnaUrl());
+        await tester.pump();
+        nextSignInUserId = b;
+        await supabase.auth.signInWithPassword(
+          email: 'b@test.com',
+          password: 'x',
+        );
+        held.complete(null);
+        await handled;
+        await tester.pump();
+
+        expect(pushed.skip(before), isEmpty);
+        expect(
+          [for (final r in capturedMockRequestUsers) (r.table, r.userId)],
+          [('qna_threads', a)],
+          reason: 'no later read goes out with the token of B',
+        );
+        await unmount(tester);
+      },
+    );
+
+    /// A 가 수명이 [life] 인 토큰으로 다시 로그인한다. 그 뒤의 토큰은 한 시간짜리다.
+    Future<String> signInWithShortToken(Duration life) async {
+      mockTokenLife = life;
+      await supabase.auth.signInWithPassword(email: 'a@test.com', password: 'x');
+      mockTokenLife = const Duration(hours: 1);
+      return supabase.auth.currentSession!.accessToken;
+    }
+
+    // 읽기에는 링크를 연 로그인의 토큰을 직접 싣는다. 직접 실은 토큰은 SDK 가 바꾸지
+    // 않으므로, 만료가 가까우면 먼저 갱신한다.
+    testWidgets(
+      'the token of the account that opened the link is about to expire: it is refreshed first and the thread is read with the new token',
+      (tester) async {
+        final short = await signInWithShortToken(const Duration(seconds: 20));
+        final before = await mountNavigator(tester);
+        capturedMockRequestUsers.clear();
+
+        await DeepLinkHandler.handleDeepLink(ref, qnaUrl());
+        await tester.pump();
+
+        expect(pushed.skip(before), hasLength(1));
+        final read = capturedMockRequestUsers.single;
+        expect((read.table, read.userId), ('qna_threads', a));
+        expect(read.authorization, isNot('Bearer $short'));
+        expect(
+          read.authorization,
+          'Bearer ${supabase.auth.currentSession!.accessToken}',
+        );
+        await unmount(tester);
+      },
+    );
+
+    testWidgets(
+      'the token cannot be refreshed: nothing is read and nothing opens',
+      (tester) async {
+        await signInWithShortToken(const Duration(seconds: 20));
+        final before = await mountNavigator(tester);
+        onMockTokenRefresh = () async => 400;
+        capturedMockRequestUsers.clear();
+
+        await DeepLinkHandler.handleDeepLink(ref, qnaUrl());
+        await tester.pump();
+
+        expect(capturedMockRequestUsers.where((r) => r.table == 'qna_threads'), isEmpty);
+        expect(pushed.skip(before), isEmpty);
+        await unmount(tester);
+      },
+    );
+
+    testWidgets(
+      'another account signs in while the link refreshes the token: nothing is read',
+      (tester) async {
+        await signInWithShortToken(const Duration(seconds: 20));
+        final before = await mountNavigator(tester);
+        onMockTokenRefresh = () async {
+          nextSignInUserId = b;
+          await supabase.auth.signInWithPassword(
+            email: 'b@test.com',
+            password: 'x',
+          );
+          return 200;
+        };
+        capturedMockRequestUsers.clear();
+
+        await DeepLinkHandler.handleDeepLink(ref, qnaUrl());
+        await tester.pump();
+
+        expect(supabase.auth.currentUser?.id, b);
+        expect(
+          capturedMockRequestUsers.where((r) => r.table == 'qna_threads'),
+          isEmpty,
+          reason: 'the link of A is not read with the token of B',
+        );
+        expect(pushed.skip(before), isEmpty);
+        await unmount(tester);
+      },
+    );
+
+    testWidgets(
+      'another account signs in while the SDK refreshes the token before it sends: the read goes out with the token of the account that opened the link',
+      (tester) async {
+        // A 의 토큰은 만료가 가깝다. 링크가 먼저 한 번 갱신하지만 새 토큰도 만료가
+        // 가깝다. 그래서 SDK 가 요청을 보내기 전에 갱신을 한 번 더 기다린다.
+        mockTokenLife = const Duration(seconds: 10);
+        await supabase.auth.signInWithPassword(
+          email: 'a@test.com',
+          password: 'x',
+        );
+        final before = await mountNavigator(tester);
+        var refreshes = 0;
+        onMockTokenRefresh = () async {
+          if (++refreshes == 1) return 200;
+          // SDK 의 갱신을 기다리는 동안 B 가 로그인하고, A 의 갱신은 오류로 끝난다.
+          mockTokenLife = const Duration(hours: 1);
+          nextSignInUserId = b;
+          await supabase.auth.signInWithPassword(
+            email: 'b@test.com',
+            password: 'x',
+          );
+          return 400;
+        };
+        capturedMockRequestUsers.clear();
+
+        await DeepLinkHandler.handleDeepLink(ref, qnaUrl());
+        await tester.pump();
+
+        expect(refreshes, greaterThan(1), reason: 'the SDK refreshed as well');
+        expect(
+          [
+            for (final r in capturedMockRequestUsers)
+              if (r.table == 'qna_threads') r.userId,
+          ],
+          [a],
+          reason: 'the link of A is never read as B',
+        );
+        expect(pushed.skip(before), isEmpty);
+        await unmount(tester);
+      },
+    );
+
+    testWidgets(
+      'the member check closes while the token is refreshed: nothing is read and nothing opens',
+      (tester) async {
+        RequiredAgreementPolicy.enforced = true;
+        addTearDown(() => RequiredAgreementPolicy.enforced = false);
+        mockRequiredAgreements[a] = {
+          'terms': '2026-12-01T00:00:00Z',
+          'privacy': '2026-12-01T00:00:00Z',
+        };
+        final before = await mountNavigator(tester);
+        MemberGateState gate() => ref.read(requiredAgreementGateProvider);
+        gate();
+        for (var i = 0; i < 20 && gate() is! MemberGateMember; i++) {
+          await tester.pump(const Duration(milliseconds: 50));
+        }
+        expect(gate(), isA<MemberGateMember>());
+        // 같은 로그인의 토큰이 만료에 가까워졌다. 링크가 갱신을 기다린다.
+        mockTokenLife = const Duration(seconds: 20);
+        await supabase.auth.refreshSession();
+        mockTokenLife = const Duration(hours: 1);
+        final held = Completer<void>();
+        onMockTokenRefresh = () async {
+          await held.future;
+          return 200;
+        };
+        capturedMockRequestUsers.clear();
+
+        final handled = DeepLinkHandler.handleDeepLink(ref, qnaUrl());
+        await tester.pump();
+        // 기다리는 동안 서버가 이 계정의 보호된 요청을 동의 없음으로 거절했다.
+        RequiredAgreementSignals.report(
+          RequiredAgreementRejection(
+            userId: a,
+            sessionId: null,
+            epoch: RequiredAgreementSignals.epoch,
+          ),
+        );
+        await tester.pump();
+        expect(gate(), isA<MemberGateChecking>());
+        held.complete();
+        await handled;
+        await tester.pump();
+
+        expect(
+          capturedMockRequestUsers.where((r) => r.table == 'qna_threads'),
+          isEmpty,
+        );
+        expect(pushed.skip(before), isEmpty);
+        // 회원 확인이 끝난 뒤에 마친다(읽기의 시간 제한 타이머가 남지 않게).
+        for (var i = 0; i < 20 && gate() is MemberGateChecking; i++) {
+          await tester.pump(const Duration(milliseconds: 50));
+        }
+        expect(pushed.skip(before), isEmpty, reason: 'the link is not kept');
+        await unmount(tester);
+      },
+    );
 
     testWidgets('logs out while the answer is outstanding: nothing opens', (
       tester,

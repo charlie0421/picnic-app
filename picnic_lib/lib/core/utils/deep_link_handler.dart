@@ -18,6 +18,7 @@ import 'package:picnic_lib/presentation/pages/vote/vote_detail_achieve_page.dart
 import 'package:picnic_lib/presentation/pages/vote/vote_detail_page.dart';
 import 'package:picnic_lib/presentation/pages/vote/vote_list_page.dart';
 import 'package:picnic_lib/presentation/providers/navigation_provider.dart';
+import 'package:picnic_lib/presentation/providers/required_agreement_gate_provider.dart';
 import 'package:picnic_lib/presentation/providers/user_info_provider.dart';
 import 'package:picnic_lib/presentation/screens/privacy.dart';
 import 'package:picnic_lib/presentation/screens/terms.dart';
@@ -81,7 +82,7 @@ class DeepLinkHandler {
             if (await _handlePost(uri, navigationNotifier)) return;
             break;
           case 'qna':
-            if (await _handleQna(uri, navigationNotifier)) return;
+            if (await _handleQna(uri, navigationNotifier, ref)) return;
             break;
         }
       }
@@ -194,10 +195,24 @@ class DeepLinkHandler {
     return true;
   }
 
+  /// 문의 링크가 토큰 갱신을 기다리는 시간의 한도.
+  static const _tokenRefreshTimeout = Duration(seconds: 30);
+
+  /// 지금 로그인에게 회원 화면을 열어도 되는가. 필수 동의 확인을 켠 앱에서만 본다.
+  static bool _memberGateOpen(WidgetRef ref) {
+    if (!RequiredAgreementPolicy.enforced) return true;
+    if (!ref.context.mounted) return false;
+    return isMemberGateOpen(
+      ref.read(requiredAgreementGateProvider),
+      liveAuthUserId(),
+    );
+  }
+
   /// Returns `true` if navigation was handled successfully.
   static Future<bool> _handleQna(
     Uri uri,
     NavigationInfo navigationNotifier,
+    WidgetRef ref,
   ) async {
     if (uri.pathSegments.length < 2) return false;
     final questionIdStr = uri.pathSegments[1];
@@ -211,9 +226,25 @@ class DeepLinkHandler {
       // 같은 계정의 재로그인을 놓치므로 로그인(세션)으로 비교한다.
       final openedBy = liveAuthLogin();
       bool sameAccount() => isSameAuthLogin(liveAuthLogin(), openedBy);
+      // 읽기에는 링크를 연 로그인의 토큰을 직접 싣는다. SDK 에 맡기면 토큰 갱신을
+      // 기다리는 사이 로그인한 다른 계정의 토큰으로 나간다. 직접 실은 토큰은 SDK 가
+      // 바꾸지 않으므로 만료가 가까우면 먼저 갱신한다. 기다린 뒤에는 로그인과 회원
+      // 확인을 다시 본다. 아래 확인부터 요청을 만드는 데까지 await 가 없어야 한다.
+      String? token;
+      if (openedBy != null) {
+        final usable = await refreshShortLivedAccessToken(
+          timeout: _tokenRefreshTimeout,
+        );
+        if (!sameAccount() || !_memberGateOpen(ref)) return true;
+        if (!usable) return false;
+        token = liveAuthAccessToken();
+      }
+      // 스레드 행 하나만 읽는다. 메시지와 분류 이름은 문의 화면이 열린 뒤에 스스로
+      // 읽는다. 읽기가 여러 번이면, 앞 읽기를 기다리는 사이 로그인이 바뀔 때 뒤 읽기가
+      // 다음 로그인의 토큰으로 나간다.
       // 앱의 클라이언트를 그대로 쓴다(운영에서는 같은 인스턴스다).
       final repo = QnaRepository(client: supabase);
-      final withMsgs = await repo.getQaThreadById(threadId);
+      final thread = await repo.getQaThread(threadId, accessToken: token);
       if (!sameAccount()) return true;
       final context = navigatorKey.currentContext;
       if (context == null) {
@@ -223,7 +254,7 @@ class DeepLinkHandler {
       _pushFullScreenPage(
         context,
         navigationNotifier,
-        QnaThreadDetailPage(thread: withMsgs.thread, syncNavigation: false),
+        QnaThreadDetailPage(thread: thread, syncNavigation: false),
         stillWanted: sameAccount,
       );
       return true;

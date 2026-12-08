@@ -16,12 +16,26 @@ String _createFakeJwt(String userId, {String? sessionId}) {
     'email': 'test@test.com',
     'aud': 'authenticated',
     'role': 'authenticated',
-    'exp': (DateTime.now().add(const Duration(hours: 1)).millisecondsSinceEpoch / 1000).floor(),
+    'exp': (DateTime.now().add(mockTokenLife).millisecondsSinceEpoch / 1000).floor(),
     'iat': (DateTime.now().millisecondsSinceEpoch / 1000).floor(),
   }));
   final signature = base64UrlEncode('fake-signature');
   return '$header.$payload.$signature';
 }
+
+/// 로그인과 토큰 갱신 응답으로 주는 접근 토큰의 수명. 만료가 가까운 토큰을 만들 때
+/// 바꾼다.
+Duration mockTokenLife = const Duration(hours: 1);
+
+/// 토큰 갱신 요청에 응답하기 전에 실행된다. 400 이상을 돌려주면 그 상태 코드의 오류로
+/// 끝내고, 아니면 새 토큰으로 답한다.
+Future<int> Function()? onMockTokenRefresh;
+
+/// REST 요청마다 표(또는 `rpc/함수`) 이름, 요청 토큰의 계정, Authorization 값을
+/// 적는다. 요청이 어느 로그인의 어느 토큰으로 나갔는지 단언할 때 쓴다. 로그인하지 않은
+/// 요청의 계정은 null 이다.
+final List<({String table, String? userId, String? authorization})>
+capturedMockRequestUsers = [];
 
 /// 마지막 setup 이후 mock 클라이언트가 받은 요청 URI 기록.
 ///
@@ -251,6 +265,7 @@ void _setupClient(Map<String, dynamic> tableResponses, {
 }) {
   capturedMockRequests.clear();
   capturedMockWrites.clear();
+  capturedMockRequestUsers.clear();
   functionStatusQueues.clear();
   functionGates.clear();
   tableResponseDelays.clear();
@@ -259,6 +274,8 @@ void _setupClient(Map<String, dynamic> tableResponses, {
   tableGates.clear();
   _tableGateCounts.clear();
   nextSignInUserId = null;
+  mockTokenLife = const Duration(hours: 1);
+  onMockTokenRefresh = null;
   mockRequiredAgreements.clear();
 
   final mockClient = MockClient((request) async {
@@ -274,6 +291,19 @@ void _setupClient(Map<String, dynamic> tableResponses, {
       if (userId != null) {
         // Token endpoint (sign-in, refresh)
         if (path.contains('/token') || path.contains('/user')) {
+          final onRefresh = onMockTokenRefresh;
+          if (onRefresh != null &&
+              uri.queryParameters['grant_type'] == 'refresh_token') {
+            final status = await onRefresh();
+            if (status >= 400) {
+              return http.Response(
+                jsonEncode({'message': 'unavailable'}),
+                status,
+                request: request,
+                headers: {'content-type': 'application/json'},
+              );
+            }
+          }
           if (uri.queryParameters['grant_type'] != 'refresh_token') _signIns++;
           return http.Response(
             jsonEncode({
@@ -349,6 +379,12 @@ void _setupClient(Map<String, dynamic> tableResponses, {
     // REST endpoints (table queries)
     if (path.contains('/rest/v1/')) {
       final tableName = path.split('/rest/v1/').last.split('?').first;
+      capturedMockRequestUsers.add((
+        table: tableName,
+        userId: _requestUserId(request),
+        authorization:
+            request.headers['Authorization'] ?? request.headers['authorization'],
+      ));
       final acceptHeader = request.headers['Accept'] ?? request.headers['accept'] ?? '';
       final isSingle = acceptHeader.contains('vnd.pgrst.object');
 
@@ -487,6 +523,7 @@ void tearDownMockSupabase() {
   testSupabaseClient = null;
   capturedMockRequests.clear();
   capturedMockWrites.clear();
+  capturedMockRequestUsers.clear();
   functionStatusQueues.clear();
   functionGates.clear();
   tableResponseDelays.clear();
@@ -495,6 +532,8 @@ void tearDownMockSupabase() {
   tableGates.clear();
   _tableGateCounts.clear();
   nextSignInUserId = null;
+  mockTokenLife = const Duration(hours: 1);
+  onMockTokenRefresh = null;
   mockRequiredAgreements.clear();
 }
 

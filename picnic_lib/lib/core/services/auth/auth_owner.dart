@@ -208,6 +208,13 @@ AuthLogin? liveAuthLogin() {
   return (userId: session.user.id, sessionId: _sessionIdOf(session));
 }
 
+/// 지금 로그인의 접근 토큰. 로그인하지 않았으면 null.
+///
+/// [liveAuthLogin] 과 같은 턴에 읽어, 그 로그인의 요청에 직접 싣는 데 쓴다. 값은 요청
+/// 머리에만 쓰고 기록하지 않는다.
+String? liveAuthAccessToken() =>
+    _authClient()?.auth.currentSession?.accessToken;
+
 /// [a] 와 [b] 가 같은 로그인인가. 토큰 갱신은 같은 로그인이다. 로그아웃, 다른 계정,
 /// 같은 계정의 새 로그인은 다른 로그인이다. 세션 ID 를 모르는 쪽이 있으면 계정만
 /// 비교한다.
