@@ -260,27 +260,6 @@ typedef AgreementOutcome = ({
 AgreementOutcome _result(AgreementResult r) =>
     (result: r, storedAt: null, status: null);
 
-/// 지금 세션의 접근 토큰이 만료됐거나 곧 만료되면(SDK 의 여유 30초) 갱신한다.
-///
-/// 쓸 수 있는 토큰이 있으면 true 다. 갱신하지 못했어도 토큰이 아직 만료 전이면
-/// true 다(그 토큰으로 보낸다). 이미 만료됐고 갱신하지 못했으면 false 다. 서버가
-/// 거절할 요청은 보내지 않는다. 오류 내용은 기록하지 않는다.
-Future<bool> _refreshExpiredToken() async {
-  final session = supabase.auth.currentSession;
-  if (session == null || !session.isExpired) return true;
-  try {
-    await supabase.auth.refreshSession().timeout(_requestTimeout);
-    return true;
-  } catch (_) {
-    logger.e('Error refreshing the session before the required agreement');
-    final expiresAt = session.expiresAt;
-    return expiresAt == null ||
-        DateTime.now().isBefore(
-          DateTime.fromMillisecondsSinceEpoch(expiresAt * 1000),
-        );
-  }
-}
-
 /// [owner] 가 두 동의를 각각 누른 뒤에 부른다. 서버 함수에 두 동의를 보내고,
 /// 저장된 상태를 따로 다시 읽어 확인한다 (PICNIC-3353).
 ///
@@ -293,12 +272,17 @@ Future<AgreementOutcome> submitAgreement(AuthOwner owner) async {
   if (userId == null || !await _owns(owner)) {
     return _result(AgreementResult.accountChanged);
   }
-  // 아래에서 토큰을 직접 싣는다. SDK 는 보내기 직전에 만료된 토큰을 갱신하지만 직접
-  // 실은 토큰은 바꾸지 않으므로, 만료된 토큰을 실으면 서버가 거절한다. 싣기 전에
-  // 갱신한다. 갱신을 기다리는 사이 로그인이 바뀔 수 있으므로 소유자를 다시 확인한다.
-  final usable = await _refreshExpiredToken();
+  // 아래에서 토큰을 직접 싣는다. SDK 는 보내기 직전에 만료가 가까운 토큰을 갱신하지만
+  // 직접 실은 토큰은 바꾸지 않는다. 그래서 싣기 전에, SDK 보다 긴 여유로 갱신한다.
+  // 갱신하지 못한 토큰으로는 만료 전이어도 보내지 않는다(서버가 거절할 수 있는 요청은
+  // 보내지 않는다). 갱신을 기다리는 사이 로그인이 바뀔 수 있으므로 소유자를 다시
+  // 확인한다.
+  final usable = await refreshShortLivedAccessToken(timeout: _requestTimeout);
   if (!await _owns(owner)) return _result(AgreementResult.accountChanged);
-  if (!usable) return _result(AgreementResult.failed);
+  if (!usable) {
+    logger.e('Error refreshing the session before the required agreement');
+    return _result(AgreementResult.failed);
+  }
   // 동의를 누른 로그인의 토큰을 요청에 직접 싣는다. SDK 에 맡기면 토큰 갱신을
   // 기다리는 사이 로그인한 다른 계정의 토큰으로 나가, 그 계정의 동의로 저장된다.
   // 위 확인과 이 줄 사이에 await 가 없어야 한다.

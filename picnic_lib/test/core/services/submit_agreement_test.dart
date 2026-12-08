@@ -427,25 +427,48 @@ void main() {
     },
   );
 
+  // SDK 는 요청을 보내기 직전에 갱신을 한 번 더 기다린다. 직접 실은 토큰은 그 뒤에도
+  // 바뀌지 않는다. 기다리는 사이 그 토큰이 만료되면 서버가 거절한다. 그래서 갱신하지
+  // 못한 토큰으로는 만료 전이어도 보내지 않는다.
   test(
     'the token of the owner is inside the expiry margin and cannot be '
-    'refreshed: the consent goes out with that token',
+    'refreshed: nothing is sent',
     () async {
       // 갱신이 실패로 끝난 때에도 만료 전이도록 넉넉히 둔다(여유 30초 안, 재시도는
       // 약 12초).
       server.tokenLife = const Duration(seconds: 25);
       final o = await owner();
-      final before = testSupabaseClient!.auth.currentSession!.accessToken;
       server.tokenLife = const Duration(hours: 1);
       refreshFailsOnce();
 
       final outcome = await submitAgreement(o);
 
+      expect(outcome.result, AgreementResult.failed);
+      expect(server.submits, isEmpty);
+      expect(server.rows, isEmpty);
+    },
+  );
+
+  // SDK 의 여유(30초)보다 조금 더 남은 토큰. 그대로 실으면 SDK 가 보내기 직전에 여유
+  // 안으로 들어온 토큰을 보고 갱신을 기다릴 수 있다. 더 긴 여유로 미리 갱신한다.
+  test(
+    'the token of the owner has a little more life than the SDK margin: it is '
+    'refreshed first',
+    () async {
+      server.tokenLife = const Duration(seconds: 45);
+      final o = await owner();
+      final before = testSupabaseClient!.auth.currentSession!.accessToken;
+      final auth = server.authRequests;
+      server.tokenLife = const Duration(hours: 1);
+
+      final outcome = await submitAgreement(o);
+
       expect(outcome.result, AgreementResult.stored);
+      expect(server.authRequests, auth + 1, reason: 'one refresh, by this code');
       expect(
         server.submits.single.headers['authorization'],
-        'Bearer $before',
-        reason: 'the token that was still valid',
+        isNot('Bearer $before'),
+        reason: 'the consent goes out with the refreshed token',
       );
     },
   );

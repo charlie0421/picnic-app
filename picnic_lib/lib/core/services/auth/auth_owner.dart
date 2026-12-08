@@ -219,6 +219,37 @@ bool isSameAuthLogin(AuthLogin? a, AuthLogin? b) {
           a.sessionId == b.sessionId);
 }
 
+/// 요청에 직접 싣는 접근 토큰에 남아 있어야 하는 최소 수명.
+///
+/// SDK 는 요청을 보내기 직전에, 만료까지 30초가 남지 않은 토큰을 갱신하고 그 갱신을
+/// 기다린다. 직접 실은 토큰은 그 뒤에도 바뀌지 않는다. 기다리는 사이 그 토큰이
+/// 만료되면 서버가 요청을 거절한다. 이 값은 그 30초보다 길다. 이보다 많이 남은 토큰은
+/// SDK 가 갱신을 기다리지 않고 바로 보낸다.
+const minPinnedTokenLife = Duration(seconds: 60);
+
+/// 접근 토큰을 요청에 직접 싣기 전에 부른다. 지금 세션의 토큰이
+/// [minPinnedTokenLife] 보다 적게 남았으면 먼저 갱신한다.
+///
+/// 실을 수 있는 토큰이 있으면 true 다. 갱신하지 못했으면 false 다. 그 토큰이 아직
+/// 만료 전이어도 false 다(SDK 가 보내기 직전에 갱신을 다시 기다리고, 그 사이 만료될
+/// 수 있다). 로그인하지 않았으면 true 다. 기다리는 사이 로그인이 바뀔 수 있으므로
+/// 호출한 쪽이 로그인을 다시 확인한다. 오류 내용은 기록하지 않는다.
+Future<bool> refreshShortLivedAccessToken({required Duration timeout}) async {
+  final auth = _authClient()?.auth;
+  final expiresAt = auth?.currentSession?.expiresAt;
+  if (auth == null || expiresAt == null) return true;
+  final remaining = DateTime.fromMillisecondsSinceEpoch(
+    expiresAt * 1000,
+  ).difference(DateTime.now());
+  if (remaining > minPinnedTokenLife) return true;
+  try {
+    await auth.refreshSession().timeout(timeout);
+    return true;
+  } catch (_) {
+    return false;
+  }
+}
+
 /// 접근 토큰의 `session_id`. 같은 계정의 새 로그인과 토큰 갱신을 구분한다.
 String? _sessionIdOf(Session? session) {
   final parts = session?.accessToken.split('.');
