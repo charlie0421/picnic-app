@@ -918,6 +918,7 @@ void main() {
         final held = Completer<int?>();
         tableGates['qna_threads'] = (_) => held.future;
         capturedMockRequestUsers.clear();
+        final login = liveAuthLogin();
 
         final handled = DeepLinkHandler.handleDeepLink(ref, qnaUrl());
         await tester.pump();
@@ -934,7 +935,7 @@ void main() {
         await tester.pump();
         expect(gate(), isNot(isA<MemberGateMember>()));
         expect(
-          isSameAuthLogin(liveAuthLogin(), (userId: a, sessionId: null)),
+          isSameAuthLogin(liveAuthLogin(), login),
           isTrue,
           reason: 'precondition: the same login, so only the member check stops it',
         );
@@ -979,6 +980,7 @@ void main() {
         final held = Completer<int?>();
         tableGates['qna_messages'] = (_) => held.future;
         capturedMockRequestUsers.clear();
+        final login = liveAuthLogin();
 
         final handled = DeepLinkHandler.handleDeepLink(ref, qnaUrl());
         await tester.pump();
@@ -1002,7 +1004,7 @@ void main() {
         await tester.pump();
         expect(gate(), isNot(isA<MemberGateMember>()));
         expect(
-          isSameAuthLogin(liveAuthLogin(), (userId: a, sessionId: null)),
+          isSameAuthLogin(liveAuthLogin(), login),
           isTrue,
           reason: 'precondition: the same login, so only the member check stops it',
         );

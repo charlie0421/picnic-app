@@ -181,11 +181,10 @@ void main() {
       await tapTheAnswer(tester, held);
 
       held.complete(null);
-      await tester.pump();
-      await tester.pump();
+      await pumpFrames(tester);
 
       expect(qnaReads().take(2), ['qna_threads', 'qna_messages']);
-      // 올린 화면을 그리기 전에 끝낸다.
+      expect(find.byType(QnaThreadDetailPage), findsOneWidget);
       await tester.pumpWidget(const SizedBox.shrink());
       await pumpFrames(tester, 5);
     },
@@ -218,11 +217,10 @@ void main() {
       await tapTheAnswer(tester, held);
 
       held.complete(null);
-      await tester.pump();
-      await tester.pump();
+      await pumpFrames(tester);
 
       expect(qnaReads().take(2), ['qna_threads', 'qna_messages']);
-      // 올린 화면을 그리기 전에 끝낸다.
+      expect(find.byType(QnaThreadDetailPage), findsOneWidget);
       await tester.pumpWidget(const SizedBox.shrink());
       await pumpFrames(tester, 5);
     },

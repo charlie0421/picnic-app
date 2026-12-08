@@ -327,7 +327,13 @@ void main() {
             },
           ],
           'qna_messages': <Map<String, dynamic>>[],
-          if (category) 'qna_categories': <Map<String, dynamic>>[],
+          if (category)
+            'qna_categories': [
+              {
+                'code': 'ACCOUNT',
+                'label': {'ko': '계정', 'en': 'Account'},
+              },
+            ],
         }, userId: loginA);
         addTearDown(tearDownMockSupabase);
         capturedMockRequestUsers.clear();
@@ -730,6 +736,7 @@ void main() {
           );
           expect(category.userId, loginA);
           expect(category.authorization, 'Bearer $unrefreshed');
+          expect(result.categoryLabel, isNotNull);
         },
       );
 
