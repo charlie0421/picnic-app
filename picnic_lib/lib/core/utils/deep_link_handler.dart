@@ -228,8 +228,9 @@ class DeepLinkHandler {
       bool sameAccount() => isSameAuthLogin(liveAuthLogin(), openedBy);
       // 읽기에는 링크를 연 로그인의 토큰을 직접 싣는다. SDK 에 맡기면 토큰 갱신을
       // 기다리는 사이 로그인한 다른 계정의 토큰으로 나간다. 직접 실은 토큰은 SDK 가
-      // 바꾸지 않으므로 만료가 가까우면 먼저 갱신한다. 기다린 뒤에는 로그인과 회원
-      // 확인을 다시 본다. 아래 확인부터 요청을 만드는 데까지 await 가 없어야 한다.
+      // 바꾸지 않으므로, SDK 가 갱신을 기다릴 토큰이면 먼저 갱신한다(SDK 가 스스로
+      // 갱신하는 때에만). 기다린 뒤에는 로그인과 회원 확인을 다시 본다. 아래 확인부터
+      // 요청을 만드는 데까지 await 가 없어야 한다.
       String? token;
       if (openedBy != null) {
         final usable = await refreshShortLivedAccessToken(
@@ -240,8 +241,7 @@ class DeepLinkHandler {
         token = liveAuthAccessToken();
       }
       // 스레드 행 하나만 읽는다. 메시지와 분류 이름은 문의 화면이 열린 뒤에 스스로
-      // 읽는다. 읽기가 여러 번이면, 앞 읽기를 기다리는 사이 로그인이 바뀔 때 뒤 읽기가
-      // 다음 로그인의 토큰으로 나간다.
+      // 읽는다(그 읽기도 읽기를 시작한 로그인의 토큰을 싣고, 화면이 사라지면 멈춘다).
       // 앱의 클라이언트를 그대로 쓴다(운영에서는 같은 인스턴스다).
       final repo = QnaRepository(client: supabase);
       final thread = await repo.getQaThread(threadId, accessToken: token);
