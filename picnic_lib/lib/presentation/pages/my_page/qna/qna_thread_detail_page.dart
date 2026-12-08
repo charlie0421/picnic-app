@@ -14,6 +14,7 @@ import 'package:picnic_lib/presentation/pages/my_page/qna/qna_message_input.dart
 import 'package:picnic_lib/presentation/pages/my_page/qna/qna_message_list_view.dart';
 import 'package:picnic_lib/presentation/pages/my_page/qna/qna_status_chip.dart';
 import 'package:picnic_lib/presentation/providers/navigation_provider.dart';
+import 'package:picnic_lib/presentation/providers/required_agreement_gate_provider.dart';
 import 'package:picnic_lib/presentation/widgets/loading_view.dart';
 import 'package:picnic_lib/presentation/widgets/ui/pulse_loading_indicator.dart';
 import 'package:picnic_lib/supabase_options.dart';
@@ -150,11 +151,12 @@ class _QaThreadDetailPageState extends ConsumerState<QnaThreadDetailPage> {
         _hasLoadError = false;
       });
 
-      // 이 화면이 사라지면(회원 확인이 닫히면 회원 화면이 사라진다) 뒤 읽기를 보내지
-      // 않는다(PICNIC-3353).
+      // 이 화면이 사라지거나 회원 확인이 닫히면 뒤 읽기를 보내지 않는다
+      // (PICNIC-3353). 회원 확인이 닫혀도 이 화면은 다음 프레임에야 사라지므로
+      // mounted 만 묻지 않는다.
       final threadWithMessages = await _repository.getQaThreadById(
         _thread.id,
-        stillWanted: () => mounted,
+        stillWanted: () => mounted && memberGateOpen(ref),
       );
       if (!mounted || generation != _loadGeneration) return;
 

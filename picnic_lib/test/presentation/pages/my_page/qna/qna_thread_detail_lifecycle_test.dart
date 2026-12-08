@@ -2,11 +2,14 @@ import 'dart:async';
 import 'dart:io';
 
 import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:picnic_lib/core/services/required_agreement_signal.dart';
 import 'package:picnic_lib/data/models/qna/qna_message.dart';
 import 'package:picnic_lib/data/models/qna/qna_thread.dart';
 import 'package:picnic_lib/data/repositories/qna_repository.dart';
 import 'package:picnic_lib/presentation/pages/my_page/qna/qna_thread_detail_page.dart';
+import 'package:picnic_lib/presentation/providers/required_agreement_gate_provider.dart';
 import 'package:picnic_lib/supabase_options.dart';
 
 import '../../../../helpers/mock_supabase.dart';
@@ -164,6 +167,65 @@ void main() {
       pending.complete(_details());
       await _pumpFrames(tester);
     });
+
+    // 회원 확인이 닫혀도 회원 화면은 다음 프레임에야 사라진다. 그 사이에 앞 읽기의
+    // 응답이 오면 mounted 만으로는 뒤 읽기를 막지 못한다. 화면은 회원 확인이 열려
+    // 있는지도 함께 준다(PICNIC-3353).
+    testWidgets(
+      'the page tells the loader to stop when the member check closes, also while the page is still shown',
+      (tester) async {
+        const a = '00000000-0000-4000-8000-00000000000a';
+        RequiredAgreementPolicy.enforced = true;
+        addTearDown(() => RequiredAgreementPolicy.enforced = false);
+        await setupMockSupabaseWithAuth(const {}, userId: a);
+        mockRequiredAgreements[a] = {
+          'terms': '2026-12-01T00:00:00Z',
+          'privacy': '2026-12-01T00:00:00Z',
+        };
+        final pending = Completer<QaThreadWithMessages>();
+        final repository = _FakeQnaRepository(
+          detailResponses: [pending.future],
+        );
+        final status = _StatusSubscriptionHarness();
+
+        await tester.pumpWidget(_page(repository, status));
+        await tester.pump();
+        final container = ProviderScope.containerOf(
+          tester.element(find.byType(QnaThreadDetailPage)),
+        );
+        MemberGateState gate() => container.read(requiredAgreementGateProvider);
+        gate();
+        for (var i = 0; i < 20 && gate() is! MemberGateMember; i++) {
+          await tester.pump(const Duration(milliseconds: 50));
+        }
+        expect(gate(), isA<MemberGateMember>(), reason: 'precondition');
+        final stillWanted = repository.stillWanted;
+        expect(stillWanted, isNotNull);
+        expect(stillWanted!(), isTrue);
+
+        // 서버가 이 계정의 보호된 요청을 동의 없음으로 거절했다. 다시 물은 상태도 동의
+        // 없음이다. 이 테스트의 화면 트리에는 동의 화면이 없어서 문의 화면이 남는다.
+        mockRequiredAgreements.remove(a);
+        RequiredAgreementSignals.report(
+          RequiredAgreementRejection(
+            userId: a,
+            sessionId: null,
+            epoch: RequiredAgreementSignals.epoch,
+          ),
+        );
+        await tester.pump();
+        expect(
+          gate(),
+          isNot(isA<MemberGateMember>()),
+          reason: 'precondition: the member check is closed',
+        );
+        expect(find.byType(QnaThreadDetailPage), findsOneWidget);
+        expect(stillWanted(), isFalse);
+
+        pending.complete(_details());
+        await _pumpFrames(tester, 20);
+      },
+    );
 
     testWidgets('delayed detail failure after unmount is ignored', (
       tester,
