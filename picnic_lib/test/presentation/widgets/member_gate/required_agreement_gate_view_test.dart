@@ -743,6 +743,13 @@ void main() {
       expect(_submits(), hasLength(1));
       expect(find.text('protected $_a'), findsOneWidget);
       expect(find.text(l(tester).message_agreement_success), findsOneWidget);
+      expect(
+        statusReads(),
+        reads + 1,
+        reason:
+            'the submit reads the state back once; a stored consent starts no '
+            'check for the skipped resume',
+      );
       await stop(tester);
     },
   );
@@ -829,6 +836,81 @@ void main() {
   );
 
   testWidgets(
+    'a resume check skipped during a submit that stored the consent is not run when a later submit fails',
+    (tester) async {
+      final held = Completer<int?>();
+      tableGates[submitAgreementRpcKey] = (index) =>
+          index == 0 ? held.future : Future<int?>.value(500);
+      await start(tester);
+      await settle(tester);
+      await tapAgree(tester);
+      await tapAgree(tester);
+      expect(_submits(), hasLength(1), reason: 'the first submit is pending');
+
+      // 응답을 기다리는 동안 앱이 돌아왔다. 확인을 건너뛴다. 저장은 성공으로 끝난다.
+      _agree(_a);
+      background(tester);
+      foreground(tester);
+      await settle(tester);
+      held.complete(null);
+      await settle(tester);
+      expect(find.text('protected $_a'), findsOneWidget);
+
+      // 같은 로그인에서 서버의 동의가 없어졌다. 동의 화면이 다시 나온다.
+      mockRequiredAgreements.clear();
+      background(tester);
+      foreground(tester);
+      await settle(tester);
+      expect(terms(), findsOneWidget);
+      await tapAgree(tester);
+      final reads = statusReads();
+
+      // 이번 저장은 앱이 화면에 있는 동안 실패한다.
+      await tapAgree(tester);
+      await settle(tester);
+
+      expect(_submits(), hasLength(2));
+      expect(find.text(l(tester).message_agreement_fail), findsOneWidget);
+      expect(
+        statusReads(),
+        reads,
+        reason: 'the skipped check belonged to the first submit',
+      );
+      expect(privacy(), findsOneWidget, reason: 'the consent screen stays');
+      await stop(tester);
+    },
+  );
+
+  testWidgets(
+    'the gate is turned off after a resume check was skipped, and the submit fails: no check runs',
+    (tester) async {
+      final held = Completer<int?>();
+      tableGates[submitAgreementRpcKey] = (_) => held.future;
+      await start(tester);
+      await settle(tester);
+      await tapAgree(tester);
+      await tapAgree(tester);
+      expect(_submits(), hasLength(1), reason: 'the submit is pending');
+      background(tester);
+      foreground(tester);
+      await settle(tester);
+
+      // 앱이 포털이 아닌 화면(네트워크 오류, 업데이트)을 보여 준다. 회원 확인은 꺼진다.
+      await start(tester, enabled: false);
+      await settle(tester, 5);
+      expect(terms(), findsNothing);
+      expect(privacy(), findsNothing);
+      final reads = statusReads();
+
+      held.complete(500);
+      await settle(tester);
+
+      expect(statusReads(), reads, reason: 'a gate that is off asks nothing');
+      await stop(tester);
+    },
+  );
+
+  testWidgets(
     'the same account signs in again while the submit of its earlier login is outstanding: consent starts again and is not locked',
     (tester) async {
       final heldEarlier = Completer<int?>();
@@ -862,6 +944,34 @@ void main() {
       await settle(tester);
       expect(_submits(), hasLength(2));
       expect(find.text('protected $_a'), findsOneWidget);
+      await stop(tester);
+    },
+  );
+
+  testWidgets(
+    'the same account signs in again while the failure notice of its earlier login is open: the notice is gone',
+    (tester) async {
+      tableGates[submitAgreementRpcKey] = (_) => Future<int?>.value(500);
+      await start(tester);
+      await settle(tester);
+      await tapAgree(tester);
+      await tapAgree(tester);
+      await settle(tester);
+      final notice = l(tester).message_agreement_fail;
+      expect(find.text(notice), findsOneWidget);
+
+      // 알림을 닫지 않았다. 프레임 사이에 로그아웃하고 같은 계정으로 다시 로그인했다.
+      await supabase.auth.signOut(scope: SignOutScope.local);
+      await supabase.auth.signInWithPassword(email: 'a@test.com', password: 'x');
+      await settle(tester);
+
+      expect(terms(), findsOneWidget, reason: 'the new login starts again');
+      expect(
+        find.text(notice),
+        findsNothing,
+        reason: 'the notice belonged to the earlier login',
+      );
+      expect(find.byType(AlertDialog), findsNothing);
       await stop(tester);
     },
   );
