@@ -97,6 +97,20 @@ String? liveAuthUserId() {
   }
 }
 
+/// 지금 로그인에게 회원 요청을 보내도 되는가. 필수 동의 확인을 켠 앱에서만 본다.
+///
+/// 화면과 링크가 회원 읽기를 보내기 직전에 묻는다. 회원 확인이 닫혀도 회원 화면은
+/// 다음 프레임에야 사라진다. 그 사이에 앞 읽기의 응답이 오면 화면의 mounted 만으로는
+/// 뒤 읽기를 막지 못한다. [ref] 의 화면이 사라졌으면 false 다.
+bool memberGateOpen(WidgetRef ref) {
+  if (!RequiredAgreementPolicy.enforced) return true;
+  if (!ref.context.mounted) return false;
+  return isMemberGateOpen(
+    ref.read(requiredAgreementGateProvider),
+    liveAuthUserId(),
+  );
+}
+
 /// 지금 로그인 계정의 필수 동의 상태를 관리한다.
 ///
 /// 계정이 바뀌면(복원된 세션, 로그인, 계정 전환, 같은 계정의 새 로그인) 상태를

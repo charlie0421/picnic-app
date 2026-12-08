@@ -70,24 +70,6 @@ class QnaRepository {
     }
   }
 
-  /// 스레드 행 하나만 읽는다. 메시지와 분류 이름은 읽지 않는다.
-  ///
-  /// [accessToken] 을 주면 그 토큰을 요청에 직접 싣는다. 한 로그인이 시작한 읽기가
-  /// 다른 로그인의 토큰으로 나가지 않게 할 때 쓴다(PICNIC-3353). SDK 는 요청을 보내기
-  /// 직전에 "지금 세션"의 토큰을 고르므로, 토큰 갱신을 기다리는 사이 로그인이 바뀌면
-  /// 다른 계정의 토큰이 실린다. 주지 않으면 SDK 가 고른다.
-  Future<QnaThread> getQaThread(int threadId, {String? accessToken}) async {
-    try {
-      final row = await _withToken(
-        _client.from('qna_threads').select().eq('id', threadId).single(),
-        accessToken,
-      );
-      return QnaThread.fromJson(row);
-    } catch (e) {
-      throw Exception('Q&A 스레드 조회 실패: $e');
-    }
-  }
-
   /// 특정 Q&A 스레드 및 메시지 조회
   ///
   /// 읽기는 두 번 또는 세 번이고(분류가 있으면 세 번) 차례로 보낸다. 읽기를 기다리는
@@ -98,11 +80,15 @@ class QnaRepository {
   /// 읽기마다 읽기를 시작한 로그인의 토큰을 직접 싣는다. SDK 에 맡기면, SDK 가 보내기
   /// 직전에 토큰 갱신을 기다리는 사이 로그인한 다른 계정의 토큰으로 나갈 수 있다. 직접
   /// 실은 토큰은 SDK 가 바꾸지 않으므로, SDK 가 갱신을 기다릴 토큰이면 먼저 갱신한다.
-  /// 갱신하지 못하면 그 읽기를 보내지 않고 실패로 끝낸다.
+  /// 갱신하지 못했으면 같은 로그인의 그 토큰이 아직 만료 전일 때만 그 토큰으로 읽는다
+  /// (SDK 가 스스로 보내는 요청과 같은 기준, [liveAccessTokenNotPastEnd]). 만료됐으면
+  /// 그 읽기를 보내지 않고 실패로 끝낸다.
   ///
-  /// [stillWanted] 는 읽는 쪽이 아직 있는가이다. 읽기를 보내기 전마다, 그리고 결과를
-  /// 돌려주기 전에 묻는다. false 이면 실패로 끝낸다. 회원 화면은 회원 확인이 닫히면
-  /// 사라지므로, 화면은 자신의 mounted 를 준다.
+  /// [stillWanted] 는 읽는 쪽이 아직 있고 읽어도 되는가이다. 읽기를 보내기 전마다,
+  /// 그리고 결과를 돌려주기 전에 묻는다. false 이면 실패로 끝낸다. 회원 화면은 자신의
+  /// mounted 와 회원 확인이 열려 있는가를 함께 준다([memberGateOpen]). 회원 확인이
+  /// 닫혀도 화면은 다음 프레임에야 사라지므로 mounted 만으로는 그 사이의 읽기를 막지
+  /// 못한다.
   Future<QaThreadWithMessages> getQaThreadById(
     int threadId, {
     bool Function()? stillWanted,
@@ -121,13 +107,18 @@ class QnaRepository {
       // 읽기 전마다 부른다. SDK 가 갱신을 기다릴 토큰이면 먼저 갱신한다. 보내지 않을
       // 읽기를 위해 갱신하지 않도록 로그인과 읽는 쪽을 먼저 묻는다. 로그인하지 않고
       // 시작했으면 갱신하지 않는다.
+      //
+      // 갱신하지 못했어도 같은 로그인의 토큰이 아직 만료 전이면 그 토큰으로 읽는다.
+      // SDK 가 스스로 보내는 요청에 쓰는 기준과 같다. 만료됐으면 보내지 않는다.
       Future<void> freshenToken() async {
         stopIfNoLongerWanted();
         if (startedBy == null) return;
         final usable = await refreshShortLivedAccessToken(
           timeout: _tokenRefreshTimeout,
         );
-        if (!usable) {
+        if (usable) return;
+        stopIfNoLongerWanted();
+        if (!liveAccessTokenNotPastEnd()) {
           throw StateError('the access token could not be refreshed');
         }
       }

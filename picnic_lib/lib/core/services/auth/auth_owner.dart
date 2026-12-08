@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:convert';
 
+import 'package:clock/clock.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/scheduler.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -279,6 +280,9 @@ bool _refreshedTokenHasLife(Session refreshed) {
 /// false 다(SDK 가 보내기 직전에 갱신을 다시 기다리고, 그 사이 만료될 수 있다).
 /// 로그인하지 않았으면 true 다. 기다리는 사이 로그인이 바뀔 수 있으므로 호출한 쪽이
 /// 로그인을 다시 확인한다. 오류 내용은 기록하지 않는다.
+///
+/// false 일 때 쓰기는 보내지 않는다. 읽기는 그 토큰이 만료 전이면 보낸다
+/// ([liveAccessTokenNotPastEnd]).
 Future<bool> refreshShortLivedAccessToken({required Duration timeout}) async {
   final auth = _authClient()?.auth;
   final session = auth?.currentSession;
@@ -292,6 +296,29 @@ Future<bool> refreshShortLivedAccessToken({required Duration timeout}) async {
   }
   final refreshed = auth.currentSession;
   return refreshed == null || _refreshedTokenHasLife(refreshed);
+}
+
+/// 지금 세션의 접근 토큰이 기기의 시계로 아직 만료 전인가. 여유를 두지 않는다.
+///
+/// 토큰을 갱신하지 못한 읽기가 묻는다([refreshShortLivedAccessToken] 이 false 인 때).
+/// SDK 가 스스로 보내는 요청에 쓰는 기준과 같다: 갱신에 실패하면 만료 전인 토큰으로
+/// 보내고, 만료된 토큰으로는 보내지 않는다. 그래서 인증 서버만 잠시 답하지 않는 동안에도
+/// 남은 수명으로 읽는다.
+///
+/// 직접 실은 토큰은 SDK 가 바꾸지 않는다. SDK 는 그 요청을 보내기 직전에 갱신을 한 번
+/// 더 기다리므로(이 토큰은 SDK 가 갱신을 기다리는 토큰이다) 요청은 그만큼 늦게
+/// 나간다. 그 사이 토큰이 만료되면 SDK 가 보내지 않거나 서버가 거절한다.
+///
+/// 쓰기는 이 기준을 쓰지 않는다(갱신하지 못하면 보내지 않는다). 만료 시각을 모르면
+/// true 다(SDK 와 같다). 로그인하지 않았으면 false 다.
+bool liveAccessTokenNotPastEnd() {
+  final session = _authClient()?.auth.currentSession;
+  if (session == null) return false;
+  final expiresAt = session.expiresAt;
+  return expiresAt == null ||
+      !clock.now().isAfter(
+        DateTime.fromMillisecondsSinceEpoch(expiresAt * 1000),
+      );
 }
 
 /// 접근 토큰의 `session_id`. 같은 계정의 새 로그인과 토큰 갱신을 구분한다.

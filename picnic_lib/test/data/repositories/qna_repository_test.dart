@@ -605,8 +605,25 @@ void main() {
         },
       );
 
+      // 갱신하지 못한 토큰도 만료 전이면 읽기에 싣는다. SDK 가 스스로 보내는 요청에 쓰는
+      // 기준과 같다(갱신에 실패하면 만료 전인 토큰으로 보낸다). 인증 서버만 잠시 답하지
+      // 않는 동안에도 남은 수명으로 문의를 읽는다.
+      //
+      // 갱신이 한 번 실패로 끝난 뒤부터 서버가 다시 답한다. SDK 는 실패로 끝난 갱신을
+      // 인증 이벤트의 오류로 알린다. 서버가 계속 답하지 않으면 SDK 가 보내기 전에 하는
+      // 갱신도 실패하고, 그사이 만료된 토큰의 요청은 SDK 가 스스로 막는다.
+      Future<void> refreshFailsOnce() async {
+        var down = true;
+        final events = supabase.auth.onAuthStateChange.listen(
+          (_) {},
+          onError: (Object _) => down = false,
+        );
+        addTearDown(events.cancel);
+        onMockTokenRefresh = () async => down ? 503 : 200;
+      }
+
       test(
-        'the token is inside the expiry margin before the message read and cannot be refreshed: that read is not sent',
+        'the token is inside the expiry margin before the message read and cannot be refreshed, and it is not past its end: that read goes out with it',
         () async {
           await threadOfA();
           final held = Completer<int?>();
@@ -618,18 +635,33 @@ void main() {
           // 재시도는 약 12초).
           mockTokenLife = const Duration(seconds: 25);
           await supabase.auth.refreshSession();
-          // 갱신이 한 번 실패로 끝난 뒤부터 서버가 다시 답한다. SDK 는 실패로 끝난
-          // 갱신을 인증 이벤트의 오류로 알린다. 서버가 계속 답하지 않으면 SDK 가 보내기
-          // 전에 하는 갱신도 실패하고, SDK 가 만료된 토큰의 요청을 스스로 막는다. 그러면
-          // 이 코드가 막는지 알 수 없다.
-          var down = true;
-          final events = supabase.auth.onAuthStateChange.listen(
-            (_) {},
-            onError: (Object _) => down = false,
-          );
-          addTearDown(events.cancel);
+          final unrefreshed = supabase.auth.currentSession!.accessToken;
           mockTokenLife = const Duration(hours: 1);
-          onMockTokenRefresh = () async => down ? 503 : 200;
+          await refreshFailsOnce();
+          held.complete(null);
+
+          final result = await read;
+          expect(result.thread.id, 42);
+          final messages = capturedMockRequestUsers.last;
+          expect((messages.table, messages.userId), ('qna_messages', loginA));
+          expect(messages.authorization, 'Bearer $unrefreshed');
+        },
+      );
+
+      test(
+        'the token is inside the expiry margin before the message read and cannot be refreshed, and it is past its end by then: that read is not sent',
+        () async {
+          await threadOfA();
+          final held = Completer<int?>();
+          tableGates['qna_threads'] = (_) => held.future;
+
+          final read = QnaRepository(client: supabase).getQaThreadById(42);
+          await Future<void>.delayed(Duration.zero);
+          // 갱신이 실패로 끝나기 전에 만료된다(SDK 의 재시도는 약 12초).
+          mockTokenLife = const Duration(seconds: 5);
+          await supabase.auth.refreshSession();
+          mockTokenLife = const Duration(hours: 1);
+          await refreshFailsOnce();
           held.complete(null);
 
           await expectLater(read, throwsException);
