@@ -57,6 +57,11 @@ class StartupCheckOperations {
   final Future<bool> Function() checkBan;
 }
 
+/// Portal 을 보여 준 뒤의 백그라운드 작업을 시작한다. [isActive] 는 그 작업과 알림
+/// 탭이 묻는 "앱이 살아 있는가" 이다.
+typedef BackgroundTaskLauncher =
+    void Function(WidgetRef ref, {required bool Function() isActive});
+
 class AppInitializer {
   static Future<void> initializeBasics() async {
     WidgetsFlutterBinding.ensureInitialized();
@@ -568,6 +573,9 @@ class AppInitializer {
     await Future.wait([initializeApp(context, ref)]);
   }
 
+  /// [isMobilePlatform] 과 [launchBackgroundTasks] 는 테스트가 바꾼다. 테스트를
+  /// 돌리는 컴퓨터는 모바일이 아니고, 백그라운드 작업은 기기의 플러그인을 부른다.
+  /// 테스트는 이 둘을 바꿔 이 함수가 백그라운드 작업에 넘기는 값을 본다.
   static Future<void> initializeApp(
     BuildContext context,
     WidgetRef ref, {
@@ -575,6 +583,9 @@ class AppInitializer {
     StartupConnectionChecks<UpdateInfo>? connectionChecks,
     StartupCheckOperations? startupCheckOperations,
     bool Function()? isActive,
+    @visibleForTesting bool Function() isMobilePlatform = isMobile,
+    @visibleForTesting
+    BackgroundTaskLauncher launchBackgroundTasks = _initializeBackgroundTasks,
   }) async {
     final stages = startupStages ?? RetryableStartupStages();
     bool canPublish() => context.mounted && (isActive == null || isActive());
@@ -603,7 +614,7 @@ class AppInitializer {
 
       // 필수 블로킹 초기화: 네트워크 + 업데이트 + 밴 체크
       // (결과에 따라 화면 전환이 필요하므로 Portal 표시 전에 완료)
-      if (isMobile()) {
+      if (isMobilePlatform()) {
         await stages.run('app-required-mobile-checks', () async {
           await _runStartupChecks(
             ref,
@@ -640,10 +651,10 @@ class AppInitializer {
 
       // 백그라운드 초기화: Portal 표시 후 비동기로 진행
       // (메인 화면 진입을 블로킹하지 않음)
-      if (isMobile()) {
+      if (isMobilePlatform()) {
         await stages.run('app-background-tasks-launch', () async {
           if (canPublish()) {
-            _initializeBackgroundTasks(
+            launchBackgroundTasks(
               ref,
               isActive: backgroundLiveness(context, isActive),
             );
