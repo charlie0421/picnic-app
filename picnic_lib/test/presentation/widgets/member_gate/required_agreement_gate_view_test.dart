@@ -815,6 +815,47 @@ void main() {
   );
 
   testWidgets(
+    'resume from background while the withdrawal is outstanding, and the withdrawal succeeds: no check runs',
+    (tester) async {
+      final held = Completer<void>();
+      functionGates['delete-user'] = () => held.future;
+      await openWithdrawal(tester);
+      await tester.tap(
+        find.text(l(tester).dialog_withdraw_button_ok).hitTestable(),
+      );
+      await untilReal(tester, () => deletes().length == 1);
+      expect(deletes(), hasLength(1), reason: 'the withdrawal is pending');
+      final reads = statusReads();
+
+      background(tester);
+      foreground(tester);
+      await settle(tester);
+      expect(statusReads(), reads, reason: 'no check beside the withdrawal');
+
+      // 탈퇴가 끝났다. 탈퇴의 결과가 상태를 정한다. 떠나는 계정을 다시 확인하지 않는다.
+      final states = <MemberGateState>[];
+      final watching = container.listen<MemberGateState>(
+        requiredAgreementGateProvider,
+        (_, next) => states.add(next),
+      );
+      addTearDown(watching.close);
+      held.complete();
+      await untilReal(tester, () => supabase.auth.currentUser == null);
+      await settle(tester);
+
+      expect(supabase.auth.currentUser, isNull);
+      expect(find.text('protected none'), findsOneWidget);
+      expect(
+        states.whereType<MemberGateChecking>(),
+        isEmpty,
+        reason: 'no check starts for the account that leaves',
+      );
+      expect(states.last, isA<MemberGateGuest>());
+      await stop(tester);
+    },
+  );
+
+  testWidgets(
     'a submit that fails with no return from background starts no check',
     (tester) async {
       final held = Completer<int?>();
