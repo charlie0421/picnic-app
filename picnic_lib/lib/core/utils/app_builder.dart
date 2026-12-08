@@ -45,7 +45,7 @@ class AppBuilder {
   /// [localizationsDelegates] 국제화 델리게이트 목록
   /// [locale] 현재 언어 로케일
   /// [startOnHome] true 면 내비게이터는 언제나 [home] 하나로 시작한다. 플랫폼이 준
-  /// 최초 경로(앱을 연 링크의 경로)로 등록된 화면을 올리지 않는다.
+  /// 최초 경로가 등록된 화면의 경로여도 그 화면을 올리지 않는다.
   static Widget buildApp({
     required GlobalKey<NavigatorState> navigatorKey,
     required GlobalKey<ScaffoldMessengerState> scaffoldKey,

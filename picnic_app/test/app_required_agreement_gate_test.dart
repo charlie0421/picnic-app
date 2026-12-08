@@ -651,7 +651,9 @@ void main() {
     },
   );
 
-  /// 앱을 연 링크의 경로. Android 와 iOS 는 이것을 최초 경로로 준다.
+  /// 플랫폼이 준 최초 경로. Android 는 앱을 연 인텐트의 문자열 extra `route` 를
+  /// 그대로 준다. 링크로 열면 전체 URL 을 주며, 그것은 등록된 화면의 이름이 아니다
+  /// (picnic_lib 의 app_builder_initial_route_test.dart).
   void launchedWith(WidgetTester tester, String route) {
     tester.binding.platformDispatcher.defaultRouteNameTestValue = route;
     addTearDown(

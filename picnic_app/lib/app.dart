@@ -388,11 +388,17 @@ class _AppState extends ConsumerState<App> with WidgetsBindingObserver {
         enabled: isPortalReady,
         child: child ?? const SizedBox.shrink(),
       ),
-      // 플랫폼은 앱을 연 링크의 경로를 최초 경로로 준다. 그대로 두면 `/purchase`
-      // 처럼 등록된 화면이 시작 화면 위에 바로 올라간다. 그때는 포털도 회원 확인도
-      // 아직 없다. 회원 확인이 닫혔다 열려 내비게이터를 다시 만들 때도 같은 경로가
-      // 또 올라간다. 그래서 언제나 home 하나로 시작한다(PICNIC-3353). 실행 중에 온
-      // 경로는 [didPushRouteInformation] 이 다룬다.
+      // 플랫폼은 앱을 연 인텐트에서 최초 경로를 만든다. 링크로 열면 Android 는
+      // 링크의 전체 URL 을 준다. 전체 URL 은 등록된 화면의 이름이 아니라서 그대로
+      // 둬도 home 만 올라간다. 링크의 목적지는 Branch 가 따로 전한다. iOS 는 링크를
+      // 경로로 주지 않는다.
+      //
+      // 인텐트에 문자열 extra `route` 가 있으면 Android 는 그 값을 그대로 준다. 그
+      // 값이 `/purchase` 같은 등록된 경로이면 그 화면이 시작 화면 위에 바로
+      // 올라간다. 그때는 포털도 회원 확인도 아직 없다. 회원 확인이 닫혔다 열려
+      // 내비게이터를 다시 만들 때도 같은 경로가 또 올라간다. 그래서 언제나 home
+      // 하나로 시작한다(PICNIC-3353). 실행 중에 온 경로는
+      // [didPushRouteInformation] 이 다룬다.
       startOnHome: true,
     );
   }
