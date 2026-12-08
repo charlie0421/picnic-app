@@ -331,12 +331,29 @@ Future<AgreementOutcome> submitAgreement(AuthOwner owner) async {
 ///
 /// 내 정보 화면의 탈퇴와 같은 서버 함수(`delete-user`)를 쓴다. [owner] 가 아직
 /// 로그인 계정이고 서버가 성공을 돌려줬을 때만 true 다. 다시 보내지 않는다.
+///
+/// 요청에는 확인을 누른 로그인의 토큰을 직접 싣는다(내 정보 화면의 탈퇴도 그렇게
+/// 한다). SDK 에 맡기면 토큰 갱신을 기다리는 사이 로그인한 다른 계정의 토큰으로,
+/// 로그인이 끝났으면 공개 키로 나간다. 토큰의 규칙은 [submitAgreement] 와 같다.
 Future<bool> deleteOwnAccount(AuthOwner owner) async {
   final userId = owner.userId;
   if (userId == null || !await _owns(owner)) return false;
+  final usable = await refreshShortLivedAccessToken(timeout: _requestTimeout);
+  if (!await _owns(owner)) return false;
+  if (!usable) {
+    logger.e('Error refreshing the session before the account deletion');
+    return false;
+  }
+  // 위 확인과 이 줄 사이에 await 가 없어야 한다.
+  final token = owner.accessToken;
+  if (token == null) return false;
   try {
     final response = await supabase.functions
-        .invoke('delete-user', body: {'userId': userId})
+        .invoke(
+          'delete-user',
+          body: {'userId': userId},
+          headers: {'Authorization': 'Bearer $token'},
+        )
         .timeout(_requestTimeout);
     if (!await _owns(owner)) return false;
     return response.status == 200;

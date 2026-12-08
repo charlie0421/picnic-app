@@ -525,7 +525,16 @@ void main() {
       final outcome = await submitAgreement(o);
 
       expect(outcome.result, AgreementResult.stored);
-      expect(server.authRequests, greaterThan(auth));
+      // 새 토큰도 이 시계로는 만료가 가깝다. 그래서 SDK 는 보내는 요청마다(저장, 저장
+      // 뒤의 읽기) 그 직전에 스스로 갱신한다. 이 코드의 갱신은 한 번이다.
+      expect(
+        server.authRequests,
+        auth + 3,
+        reason:
+            'one refresh by this code, then one by the SDK before each of the '
+            'two requests (the save and the read-back)',
+      );
+      expect(server.statusReads, hasLength(1), reason: 'one read-back');
       expect(_callerOf(server.submits.single), _a);
       expect(
         server.submits.single.headers['authorization'],
@@ -538,23 +547,37 @@ void main() {
 
   // 이 코드는 SDK 의 여유를 숫자로 적어 쓴다(SDK 가 내보내지 않는다). SDK 가 그 값을
   // 바꾸면 이 테스트가 실패한다.
-  test('the expiry margin of this code is the margin of the SDK', () {
-    Session token(Duration life) => Session.fromJson({
-      'access_token': _jwt(_a, life: life),
-      'token_type': 'bearer',
-      'user': {
-        'id': _a,
-        'aud': 'authenticated',
-        'role': 'authenticated',
-        'app_metadata': <String, dynamic>{},
-        'user_metadata': <String, dynamic>{},
-        'created_at': '2026-01-01T00:00:00Z',
-      },
-    })!;
+  // 토큰의 만료 시각은 초 단위로 내림한다. 그래서 여유보다 2초 긴 토큰은 31초 넘게,
+  // 1초 짧은 토큰은 29초 이하로 남는다.
+  Session token(Duration life) => Session.fromJson({
+    'access_token': _jwt(_a, life: life),
+    'token_type': 'bearer',
+    'user': {
+      'id': _a,
+      'aud': 'authenticated',
+      'role': 'authenticated',
+      'app_metadata': <String, dynamic>{},
+      'user_metadata': <String, dynamic>{},
+      'created_at': '2026-01-01T00:00:00Z',
+    },
+  })!;
 
-    const slack = Duration(seconds: 5);
-    expect(token(sdkExpiryMargin + slack).isExpired, isFalse);
-    expect(token(sdkExpiryMargin - slack).isExpired, isTrue);
+  test('the expiry margin of this code is the margin of the SDK', () {
+    expect(
+      token(sdkExpiryMargin + const Duration(seconds: 2)).isExpired,
+      isFalse,
+    );
+    expect(
+      token(sdkExpiryMargin - const Duration(seconds: 1)).isExpired,
+      isTrue,
+    );
+  });
+
+  // 이 코드가 갱신을 시작하는 기준은 SDK 의 기준과 같다. 더 일찍 시작하면 SDK 가
+  // 시작하지 않는 갱신이다.
+  test('this code asks for a refresh exactly when the SDK does', () {
+    expect(sdkWaitsToRefresh(token(const Duration(seconds: 32))), isFalse);
+    expect(sdkWaitsToRefresh(token(const Duration(seconds: 29))), isTrue);
   });
 
   // 경계. 서버가 적은 수명이 SDK 의 여유와 같으면 SDK 는 받은 직후부터 갱신을 다시
@@ -1059,6 +1082,110 @@ void main() {
       );
       expect(deletes(), isEmpty);
     });
+
+    // 탈퇴 요청에도 확인을 누른 로그인의 토큰을 직접 싣는다. SDK 에 맡기면 토큰 갱신을
+    // 기다리는 사이 로그인한 다른 계정의 토큰으로(로그인이 끝났으면 공개 키로) 나간다.
+    test(
+      'B signs in while the SDK refreshes the token of A: the delete request '
+      'goes out with the token of A only',
+      () async {
+        // 이 코드는 SDK 의 만료 여유(30초) 안의 토큰을 싣지 않는다. SDK 만 갱신을
+        // 기다리는 상태를 만들려고 이 코드의 판단만 바꾼다.
+        server.tokenLife = const Duration(seconds: 10);
+        final o = await owner();
+        sdkWaitsToRefresh = (_) => false;
+        addTearDown(resetSdkWaitsToRefresh);
+        var refreshes = 0;
+        server.onRefresh = () async {
+          refreshes++;
+          server.tokenLife = const Duration(hours: 1);
+          await signIn(_b);
+          return 503;
+        };
+
+        expect(await deleteOwnAccount(o), isFalse);
+
+        expect(refreshes, greaterThan(0), reason: 'the SDK waited for a refresh');
+        expect(
+          deletes().map(_callerOf),
+          [_a],
+          reason: 'B did not confirm; the request of A carries the token of A',
+        );
+        expect(jsonDecode(deletes().single.body), {'userId': _a});
+      },
+    );
+
+    test(
+      'the SDK refreshes the token of A and the refresh is refused: the '
+      'delete request still carries the token of A',
+      () async {
+        server.tokenLife = const Duration(seconds: 10);
+        final o = await owner();
+        sdkWaitsToRefresh = (_) => false;
+        addTearDown(resetSdkWaitsToRefresh);
+        // SDK 는 거절된 갱신 뒤에 세션을 지운다. SDK 에 맡긴 요청은 공개 키로 나간다.
+        server.onRefresh = () async => 400;
+
+        expect(await deleteOwnAccount(o), isFalse);
+
+        expect(deletes().map(_callerOf), [_a]);
+      },
+    );
+
+    test(
+      'the token of the owner is inside the expiry margin: it is refreshed '
+      'first and the delete request carries the new token',
+      () async {
+        server.tokenLife = const Duration(seconds: 10);
+        final o = await owner();
+        final before = testSupabaseClient!.auth.currentSession!.accessToken;
+        final auth = server.authRequests;
+        server.tokenLife = const Duration(hours: 1);
+
+        expect(await deleteOwnAccount(o), isTrue);
+
+        expect(server.authRequests, auth + 1, reason: 'one refresh');
+        final sent = deletes().single.headers['authorization'];
+        expect(sent, isNot('Bearer $before'));
+        expect(
+          sent,
+          'Bearer ${testSupabaseClient!.auth.currentSession!.accessToken}',
+        );
+      },
+    );
+
+    test(
+      'the token of the owner is inside the expiry margin and cannot be '
+      'refreshed: nothing is sent',
+      () async {
+        server.tokenLife = const Duration(seconds: 25);
+        final o = await owner();
+        server.tokenLife = const Duration(hours: 1);
+        refreshFailsOnce();
+
+        expect(await deleteOwnAccount(o), isFalse);
+
+        expect(deletes(), isEmpty);
+      },
+    );
+
+    test(
+      'B signs in while this code refreshes the token of A: nothing is sent',
+      () async {
+        server.tokenLife = const Duration(seconds: 10);
+        final o = await owner();
+        server.onRefresh = () async {
+          server.tokenLife = const Duration(hours: 1);
+          server.onRefresh = null;
+          await signIn(_b);
+          return 200;
+        };
+
+        expect(await deleteOwnAccount(o), isFalse);
+
+        expect(deletes(), isEmpty);
+      },
+    );
   });
 
   group('readAccountStanding', () {
