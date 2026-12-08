@@ -842,6 +842,102 @@ void main() {
     },
   );
 
+  /// 저장 응답을 기다리는 동안 앱이 뒤로 갔다가 돌아온다. 저장은 서버에 남지만 앱은
+  /// 확인하지 못한다. 그 뒤에 하는 확인(닫는 답만 반영)의 읽기를 [heldCheck] 로
+  /// 붙잡은 채로 돌려준다. 돌려주는 값은 그때까지의 상태 읽기 수이다.
+  Future<int> unconfirmedSaveWithHeldCheck(
+    WidgetTester tester,
+    Completer<int?> heldCheck,
+  ) async {
+    final heldSubmit = Completer<int?>();
+    tableGates[submitAgreementRpcKey] = (_) => heldSubmit.future;
+    rawTableBodies[submitAgreementRpcKey] = jsonEncode({
+      'user_id': _a,
+      'agreed': true,
+      'terms': '2026-12-02T00:00:00Z',
+      'privacy': '2026-12-02T00:00:00Z',
+    });
+    await start(tester);
+    await settle(tester);
+    await tapAgree(tester);
+    await tapAgree(tester);
+    expect(_submits(), hasLength(1), reason: 'the submit is pending');
+    final reads = statusReads();
+
+    _agree(_a);
+    background(tester);
+    foreground(tester);
+    await settle(tester);
+    expect(statusReads(), reads, reason: 'no check beside the submit');
+
+    // 저장 뒤의 다시 읽기는 지나가고, 그다음 읽기(건너뛴 확인)를 붙잡는다.
+    var statusRequests = 0;
+    tableGates[agreementStatusRpcKey] = (_) =>
+        ++statusRequests == 2 ? heldCheck.future : Future<int?>.value();
+    heldSubmit.complete(null);
+    await settle(tester);
+    expect(
+      statusReads(),
+      reads + 2,
+      reason: 'the read-back of the submit, then the skipped check',
+    );
+    expect(
+      container.read(requiredAgreementGateProvider),
+      isA<MemberGateChecking>(),
+      reason: 'precondition: the skipped check is outstanding',
+    );
+    return statusReads();
+  }
+
+  // 그 확인은 서버에 두 동의가 있어도 열지 않는다. 그 확인이 도는 동안 앱이 다시 뒤로
+  // 갔다가 돌아오면, 그 복귀는 보통 확인이고 회원 화면을 연다.
+  testWidgets(
+    'the check after an unconfirmed save is outstanding and the app returns from background again: one more check, and the app opens',
+    (tester) async {
+      final heldCheck = Completer<int?>();
+      final reads = await unconfirmedSaveWithHeldCheck(tester, heldCheck);
+
+      background(tester);
+      foreground(tester);
+      await settle(tester);
+
+      expect(statusReads(), reads + 1);
+      expect(find.text('protected $_a'), findsOneWidget);
+
+      heldCheck.complete(null);
+      await settle(tester);
+      expect(find.text('protected $_a'), findsOneWidget);
+      expect(statusReads(), reads + 1);
+      await stop(tester);
+    },
+  );
+
+  // 저장을 기다리느라 건너뛴 복귀는 한 번만 센다. 뒤로 가지 않고 가려지기만 한 앱
+  // (권한 창, 제어 센터)이 다시 보여도 그 복귀를 다시 쓰지 않는다.
+  testWidgets(
+    'the check after an unconfirmed save is outstanding and the app is only covered and shown again: no other check, and the app stays closed',
+    (tester) async {
+      final heldCheck = Completer<int?>();
+      final reads = await unconfirmedSaveWithHeldCheck(tester, heldCheck);
+
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.inactive);
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+      await settle(tester);
+      expect(statusReads(), reads);
+
+      heldCheck.complete(null);
+      await settle(tester);
+      expect(
+        container.read(requiredAgreementGateProvider),
+        isA<MemberGatePending>(),
+      );
+      expect(statusReads(), reads);
+      expect(builds, isEmpty);
+      expect(find.textContaining('protected'), findsNothing);
+      await stop(tester);
+    },
+  );
+
   testWidgets(
     'resume from background while the withdrawal is outstanding, and the withdrawal fails: the server is asked then',
     (tester) async {

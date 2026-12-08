@@ -656,6 +656,33 @@ void main() {
       },
     );
 
+    // 닫는 답만 반영하는 확인이 끝난 뒤, 그 표시는 뒤의 확인의 것이 아니다. 다른 계정이
+    // 로그인해 시작한 확인이 도는 동안의 복귀는 새 확인을 시작하지 않는다.
+    test(
+      'that check ended and another account signs in: a return from background while its first check is outstanding starts no second check',
+      () async {
+        watch();
+        expect(await settle(), isA<MemberGatePending>());
+        notifier().recheckAfterFailedRequest();
+        expect(await settle(), isA<MemberGatePending>());
+
+        final held = Completer<int?>();
+        tableGates[agreementStatusRpcKey] = (_) => held.future;
+        await signIn(_b);
+        await turns();
+        expect(gate(), isA<MemberGateChecking>());
+        expect(gate().userId, _b);
+        final reads = statusReads().length;
+
+        notifier().recheck();
+        await turns();
+        expect(statusReads(), hasLength(reads));
+        held.complete(null);
+
+        expect(await settle(), isA<MemberGatePending>());
+      },
+    );
+
     test('the account withdrew: inactive', () async {
       watch();
       expect(await settle(), isA<MemberGatePending>());
