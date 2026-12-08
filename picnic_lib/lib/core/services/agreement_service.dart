@@ -273,8 +273,9 @@ Future<AgreementOutcome> submitAgreement(AuthOwner owner) async {
     return _result(AgreementResult.accountChanged);
   }
   // 아래에서 토큰을 직접 싣는다. SDK 는 보내기 직전에 만료가 가까운 토큰을 갱신하지만
-  // 직접 실은 토큰은 바꾸지 않는다. 그래서 싣기 전에, SDK 보다 긴 여유로 갱신한다.
-  // 갱신하지 못한 토큰으로는 만료 전이어도 보내지 않는다(서버가 거절할 수 있는 요청은
+  // 직접 실은 토큰은 바꾸지 않는다. 그래서 싣기 전에, SDK 가 갱신을 기다릴 토큰이면
+  // 먼저 갱신한다(SDK 가 스스로 갱신하는 때에만). 갱신하지 못한 토큰이나 갱신하고도
+  // 만료가 가까운 토큰으로는 만료 전이어도 보내지 않는다(서버가 거절할 수 있는 요청은
   // 보내지 않는다). 갱신을 기다리는 사이 로그인이 바뀔 수 있으므로 소유자를 다시
   // 확인한다.
   final usable = await refreshShortLivedAccessToken(timeout: _requestTimeout);

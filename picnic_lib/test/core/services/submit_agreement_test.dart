@@ -449,11 +449,12 @@ void main() {
     },
   );
 
-  // SDK 의 여유(30초)보다 조금 더 남은 토큰. 그대로 실으면 SDK 가 보내기 직전에 여유
-  // 안으로 들어온 토큰을 보고 갱신을 기다릴 수 있다. 더 긴 여유로 미리 갱신한다.
+  // SDK 의 여유(30초)보다 조금 더 남은 토큰. SDK 는 이 토큰을 갱신하지 않고 보낸다.
+  // 이 코드도 갱신을 시작하지 않는다. 이 코드만 시작한 갱신의 응답이 늦게 오면, 그 사이
+  // 로그인한 다른 계정의 세션을 SDK 가 그 응답으로 덮어쓴다.
   test(
-    'the token of the owner has a little more life than the SDK margin: it is '
-    'refreshed first',
+    'the token of the owner has a little more life than the SDK margin: no '
+    'refresh is started and the consent goes out with that token',
     () async {
       server.tokenLife = const Duration(seconds: 45);
       final o = await owner();
@@ -464,12 +465,27 @@ void main() {
       final outcome = await submitAgreement(o);
 
       expect(outcome.result, AgreementResult.stored);
-      expect(server.authRequests, auth + 1, reason: 'one refresh, by this code');
+      expect(server.authRequests, auth, reason: 'no refresh by this code');
       expect(
         server.submits.single.headers['authorization'],
-        isNot('Bearer $before'),
-        reason: 'the consent goes out with the refreshed token',
+        'Bearer $before',
       );
+    },
+  );
+
+  // 갱신으로 받은 토큰도 SDK 의 여유 안이면 SDK 가 보내기 직전에 갱신을 다시 기다린다.
+  // 직접 실은 토큰은 그 사이 만료될 수 있다. 그런 토큰으로는 보내지 않는다.
+  test(
+    'the refreshed token is inside the expiry margin as well: nothing is sent',
+    () async {
+      server.tokenLife = const Duration(seconds: 10);
+      final o = await owner();
+
+      final outcome = await submitAgreement(o);
+
+      expect(outcome.result, AgreementResult.failed);
+      expect(server.submits, isEmpty);
+      expect(server.rows, isEmpty);
     },
   );
 
@@ -510,13 +526,16 @@ void main() {
     'B signs in while the SDK refreshes the token of A: the consent goes out '
     'with the token of A only',
     () async {
-      // A 의 토큰은 만료 여유(30초) 안이다. 저장 전에 한 번 갱신하지만 새 토큰도 여유
-      // 안이다. 그래서 SDK 가 요청을 보내기 전에 갱신을 한 번 더 기다린다.
+      // A 의 토큰은 SDK 의 만료 여유(30초) 안이다. 이 코드는 그런 토큰을 싣지 않는다.
+      // 운영에서 SDK 만 갱신을 기다리는 일은, 이 코드가 본 직후 토큰이 여유 안으로
+      // 들어올 때뿐이다. 그 상태를 만들려고 이 코드의 판단만 바꾼다.
       server.tokenLife = const Duration(seconds: 10);
       final o = await owner();
+      sdkWaitsToRefresh = (_) => false;
+      addTearDown(resetSdkWaitsToRefresh);
       var refreshes = 0;
       server.onRefresh = () async {
-        if (++refreshes == 1) return 200;
+        refreshes++;
         // SDK 의 갱신을 기다리는 동안 B 가 로그인하고, A 의 갱신은 일시 오류로 끝난다.
         server.tokenLife = const Duration(hours: 1);
         await signIn(_b);
@@ -525,7 +544,7 @@ void main() {
 
       final outcome = await submitAgreement(o);
 
-      expect(refreshes, greaterThan(1), reason: 'the SDK refreshed as well');
+      expect(refreshes, greaterThan(0), reason: 'the SDK waited for a refresh');
       expect(outcome.result, AgreementResult.accountChanged);
       expect(
         server.submits.map(_callerOf),

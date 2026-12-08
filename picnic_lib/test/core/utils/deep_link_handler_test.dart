@@ -371,6 +371,68 @@ void main() {
       },
     );
 
+    // SDK 의 여유(30초)보다 조금 더 남은 토큰. SDK 는 이 토큰을 갱신하지 않고 보낸다.
+    // 링크도 갱신을 시작하지 않는다. 링크만 시작한 갱신의 응답이 늦게 오면, 그 사이
+    // 로그인한 다른 계정의 세션을 SDK 가 그 응답으로 덮어쓴다.
+    testWidgets(
+      'the token of the account that opened the link has a little more life than the SDK margin: no refresh is started and the thread is read with that token',
+      (tester) async {
+        final token = await signInWithShortToken(const Duration(seconds: 45));
+        final before = await mountNavigator(tester);
+        var refreshes = 0;
+        onMockTokenRefresh = () async {
+          refreshes++;
+          return 200;
+        };
+        capturedMockRequestUsers.clear();
+
+        await DeepLinkHandler.handleDeepLink(ref, qnaUrl());
+        await tester.pump();
+
+        expect(refreshes, 0, reason: 'no refresh by the link');
+        expect(pushed.skip(before), hasLength(1));
+        final read = capturedMockRequestUsers.single;
+        expect((read.table, read.userId), ('qna_threads', a));
+        expect(read.authorization, 'Bearer $token');
+        await unmount(tester);
+      },
+    );
+
+    // 갱신으로 받은 토큰도 SDK 의 여유 안이면 SDK 가 보내기 직전에 갱신을 다시 기다린다.
+    // 직접 실은 토큰은 그 사이 만료될 수 있다. 그런 토큰으로는 읽지 않는다.
+    testWidgets(
+      'the refreshed token is inside the expiry margin as well: nothing is read and nothing opens',
+      (tester) async {
+        mockTokenLife = const Duration(seconds: 10);
+        await supabase.auth.signInWithPassword(
+          email: 'a@test.com',
+          password: 'x',
+        );
+        final login = liveAuthLogin();
+        final before = await mountNavigator(tester);
+        capturedMockRequestUsers.clear();
+
+        await DeepLinkHandler.handleDeepLink(ref, qnaUrl());
+        await tester.pump();
+
+        expect(
+          isSameAuthLogin(liveAuthLogin(), login),
+          isTrue,
+          reason: 'precondition: the same login, so only the token stops it',
+        );
+        expect(
+          capturedMockRequestUsers.where((r) => r.table == 'qna_threads'),
+          isEmpty,
+        );
+        expect(pushed.skip(before), isEmpty);
+        // 새 세션을 본 프로필 읽기가 0초 타이머를 몇 번 만든다. 그것들을 지나간다.
+        for (var i = 0; i < 5; i++) {
+          await tester.pump(const Duration(milliseconds: 10));
+        }
+        await unmount(tester);
+      },
+    );
+
     testWidgets(
       'the token is not refreshed in time and the login stays: nothing is read and nothing opens',
       (tester) async {
@@ -470,17 +532,20 @@ void main() {
     testWidgets(
       'another account signs in while the SDK refreshes the token before it sends: the read goes out with the token of the account that opened the link',
       (tester) async {
-        // A 의 토큰은 만료가 가깝다. 링크가 먼저 한 번 갱신하지만 새 토큰도 만료가
-        // 가깝다. 그래서 SDK 가 요청을 보내기 전에 갱신을 한 번 더 기다린다.
+        // A 의 토큰은 SDK 의 만료 여유(30초) 안이다. 링크는 그런 토큰을 싣지 않는다.
+        // 운영에서 SDK 만 갱신을 기다리는 일은, 링크가 본 직후 토큰이 여유 안으로
+        // 들어올 때뿐이다. 그 상태를 만들려고 링크의 판단만 바꾼다.
         mockTokenLife = const Duration(seconds: 10);
         await supabase.auth.signInWithPassword(
           email: 'a@test.com',
           password: 'x',
         );
+        sdkWaitsToRefresh = (_) => false;
+        addTearDown(resetSdkWaitsToRefresh);
         final before = await mountNavigator(tester);
         var refreshes = 0;
         onMockTokenRefresh = () async {
-          if (++refreshes == 1) return 200;
+          refreshes++;
           // SDK 의 갱신을 기다리는 동안 B 가 로그인하고, A 의 갱신은 오류로 끝난다.
           mockTokenLife = const Duration(hours: 1);
           nextSignInUserId = b;
@@ -495,7 +560,7 @@ void main() {
         await DeepLinkHandler.handleDeepLink(ref, qnaUrl());
         await tester.pump();
 
-        expect(refreshes, greaterThan(1), reason: 'the SDK refreshed as well');
+        expect(refreshes, greaterThan(0), reason: 'the SDK waited for a refresh');
         expect(
           [
             for (final r in capturedMockRequestUsers)
