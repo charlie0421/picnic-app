@@ -428,8 +428,10 @@ void main() {
           await Future<void>.delayed(Duration.zero);
           // 스레드 행을 기다리는 사이 A 의 토큰이 SDK 의 만료 여유(30초) 안으로 들어왔다.
           // 이 코드는 그런 토큰을 갱신하지 않고는 싣지 않는다. 운영에서 SDK 만 기다리는
-          // 일은 두 경우다: 이 코드가 본 직후 토큰이 여유 안으로 들어온 때, 그리고 시계가
-          // 앞선 기기([sdkWaitsToRefresh]). 첫 경우를 만들려고 이 코드의 판단만 바꾼다.
+          // 일은 두 경우다: 이 코드가 본 직후 토큰이 여유 안으로 들어온 때, 그리고
+          // 갱신으로 받은 토큰도 기기의 시계로 여유 안인 때(시계가 서버보다 토큰의 수명
+          // 가까이 앞선 기기, [sdkWaitsToRefresh]). 첫 경우를 만들려고 이 코드의 판단만
+          // 바꾼다.
           mockTokenLife = const Duration(seconds: 10);
           await supabase.auth.refreshSession();
           sdkWaitsToRefresh = (_) => false;

@@ -334,10 +334,10 @@ Future<AgreementOutcome> submitAgreement(AuthOwner owner) async {
 /// 로그인 계정이고 서버가 성공을 돌려줬을 때만 true 다. 다시 보내지 않는다.
 ///
 /// 요청에는 확인을 누른 로그인의 토큰을 직접 싣는다(내 정보 화면의 탈퇴도 그렇게
-/// 한다). SDK 에 맡기면 SDK 가 토큰 갱신을 기다린 뒤에 고른 토큰으로 나간다. 그
-/// 갱신이 일시 오류로 끝나고 그 사이 다른 계정이 로그인했으면 그 계정의 토큰이고,
-/// 갱신이 거절돼 로그인이 끝났으면 공개 키다. 토큰의 규칙은 [submitAgreement] 와
-/// 같다.
+/// 한다). SDK 에 맡기면, 토큰이 SDK 의 만료 여유 안일 때 SDK 가 토큰 갱신을 기다린
+/// 뒤에 고른 토큰으로 나간다. 그 갱신이 일시 오류로 끝나고 그 사이 다른 계정이
+/// 로그인했으면 그 계정의 토큰이고, 갱신이 거절돼 로그인이 끝났으면 공개 키다.
+/// 토큰의 규칙은 [submitAgreement] 와 같다.
 Future<bool> deleteOwnAccount(AuthOwner owner) async {
   final userId = owner.userId;
   if (userId == null || !await _owns(owner)) return false;

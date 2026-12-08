@@ -678,7 +678,8 @@ void main() {
     () async {
       // A 의 토큰은 SDK 의 만료 여유(30초) 안이다. 이 코드는 그런 토큰을 갱신하지 않고는
       // 싣지 않는다. 운영에서 SDK 만 갱신을 기다리는 일은 두 경우다: 이 코드가 본 직후
-      // 토큰이 여유 안으로 들어온 때, 그리고 시계가 앞선 기기([sdkWaitsToRefresh]). 첫
+      // 토큰이 여유 안으로 들어온 때, 그리고 갱신으로 받은 토큰도 기기의 시계로 여유
+      // 안인 때(시계가 서버보다 토큰의 수명 가까이 앞선 기기, [sdkWaitsToRefresh]). 첫
       // 경우를 만들려고 이 코드의 판단만 바꾼다.
       server.tokenLife = const Duration(seconds: 10);
       final o = await owner();
@@ -1084,10 +1085,10 @@ void main() {
       expect(deletes(), isEmpty);
     });
 
-    // 탈퇴 요청에도 확인을 누른 로그인의 토큰을 직접 싣는다. SDK 에 맡기면 SDK 가
-    // 갱신을 기다린 뒤에 고른 토큰으로 나간다. 갱신이 일시 오류로 끝나고 그 사이 다른
-    // 계정이 로그인했으면 그 계정의 토큰이고, 갱신이 거절돼 로그인이 끝났으면 공개
-    // 키다.
+    // 탈퇴 요청에도 확인을 누른 로그인의 토큰을 직접 싣는다. SDK 에 맡기면, 토큰이
+    // SDK 의 만료 여유 안일 때 SDK 가 갱신을 기다린 뒤에 고른 토큰으로 나간다. 갱신이
+    // 일시 오류로 끝나고 그 사이 다른 계정이 로그인했으면 그 계정의 토큰이고, 갱신이
+    // 거절돼 로그인이 끝났으면 공개 키다.
     test(
       'B signs in while the SDK refreshes the token of A: the delete request '
       'goes out with the token of A only',
