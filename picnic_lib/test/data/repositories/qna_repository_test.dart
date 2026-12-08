@@ -7,6 +7,7 @@ import 'package:picnic_lib/data/models/qna/qna_message.dart';
 import 'package:picnic_lib/data/models/qna/qna_thread.dart';
 import 'package:picnic_lib/data/repositories/qna_repository.dart';
 import 'package:picnic_lib/supabase_options.dart';
+import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../../helpers/mock_supabase.dart';
 
@@ -303,6 +304,101 @@ void main() {
             [for (final r in capturedMockRequestUsers) (r.table, r.userId)],
             [('qna_threads', a), ('qna_messages', a)],
             reason: 'no read for the thread of A goes out as B',
+          );
+        },
+      );
+
+      const loginA = '00000000-0000-4000-8000-00000000000a';
+
+      /// A 가 로그인해 있고, 분류가 없는 A 의 문의 42 가 있다.
+      Future<void> threadOfA() async {
+        await setupMockSupabaseWithAuth({
+          'qna_threads': [
+            {
+              'id': 42,
+              'user_id': loginA,
+              'title': 'question of A',
+              'created_at': '2026-12-01T00:00:00.000Z',
+              'updated_at': '2026-12-01T00:00:00.000Z',
+              'status': 'RECEIVED',
+            },
+          ],
+          'qna_messages': <Map<String, dynamic>>[],
+        }, userId: loginA);
+        addTearDown(tearDownMockSupabase);
+        capturedMockRequestUsers.clear();
+      }
+
+      // 마지막 읽기를 기다리는 사이 로그인이 바뀌어도 결과를 돌려주지 않는다. 돌려주면
+      // 로그아웃한 화면에 앞 로그인의 문의가 그려진다.
+      test(
+        'the account logs out while the last read is outstanding: the thread is not returned',
+        () async {
+          await threadOfA();
+          final held = Completer<int?>();
+          tableGates['qna_messages'] = (_) => held.future;
+
+          final read = QnaRepository(client: supabase).getQaThreadById(42);
+          await Future<void>.delayed(Duration.zero);
+          await Future<void>.delayed(Duration.zero);
+          expect(
+            capturedMockRequestUsers.map((r) => r.table),
+            ['qna_threads', 'qna_messages'],
+            reason: 'precondition: the last read is outstanding',
+          );
+          await supabase.auth.signOut(scope: SignOutScope.local);
+          held.complete(null);
+
+          await expectLater(read, throwsException);
+        },
+      );
+
+      test(
+        'the same account signs in again while the thread row is outstanding: the message read is not sent',
+        () async {
+          await threadOfA();
+          final held = Completer<int?>();
+          tableGates['qna_threads'] = (_) => held.future;
+
+          final read = QnaRepository(client: supabase).getQaThreadById(42);
+          await Future<void>.delayed(Duration.zero);
+          nextSignInUserId = loginA;
+          await supabase.auth.signInWithPassword(
+            email: 'a@test.com',
+            password: 'x',
+          );
+          held.complete(null);
+
+          await expectLater(read, throwsException);
+          expect(capturedMockRequestUsers.map((r) => r.table), ['qna_threads']);
+        },
+      );
+
+      test(
+        'a token refresh while the thread row is outstanding: the reads go out',
+        () async {
+          await threadOfA();
+          final held = Completer<int?>();
+          tableGates['qna_threads'] = (_) => held.future;
+
+          final read = QnaRepository(client: supabase).getQaThreadById(42);
+          await Future<void>.delayed(Duration.zero);
+          final before = supabase.auth.currentSession!.accessToken;
+          // 가짜 서버의 토큰은 만료 시각(초)만 다르다. 수명을 바꿔 새 토큰을 받는다.
+          mockTokenLife = const Duration(hours: 2);
+          await supabase.auth.refreshSession();
+          expect(
+            supabase.auth.currentSession!.accessToken,
+            isNot(before),
+            reason: 'precondition: the token changed',
+          );
+          held.complete(null);
+
+          final result = await read;
+          expect(result.thread.id, 42);
+          expect(
+            [for (final r in capturedMockRequestUsers) (r.table, r.userId)],
+            [('qna_threads', loginA), ('qna_messages', loginA)],
           );
         },
       );

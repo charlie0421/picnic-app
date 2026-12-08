@@ -94,10 +94,11 @@ class QnaRepository {
 
   /// 특정 Q&A 스레드 및 메시지 조회
   ///
-  /// 읽기는 세 번이고 차례로 보낸다. SDK 는 요청을 보낼 때의 로그인의 토큰을 싣는다.
-  /// 앞 읽기를 기다리는 사이 로그인이 바뀌면(로그아웃, 다른 계정, 같은 계정의 새
-  /// 로그인) 뒤 읽기를 보내지 않고 실패로 끝낸다(PICNIC-3353). 보내면 앞 로그인의
-  /// 문의를 다음 로그인의 토큰으로 묻는다.
+  /// 읽기는 두 번 또는 세 번이고(분류가 있으면 세 번) 차례로 보낸다. SDK 는 요청을
+  /// 보낼 때의 로그인의 토큰을 싣는다. 읽기를 기다리는 사이 로그인이 바뀌면(로그아웃,
+  /// 다른 계정, 같은 계정의 새 로그인) 뒤 읽기를 보내지 않고, 읽은 결과도 돌려주지
+  /// 않고 실패로 끝낸다(PICNIC-3353). 뒤 읽기를 보내면 앞 로그인의 문의를 다음
+  /// 로그인의 토큰으로 묻는다. 결과를 돌려주면 앞 로그인의 문의가 다음 화면에 그려진다.
   Future<QaThreadWithMessages> getQaThreadById(int threadId) async {
     try {
       final startedBy = liveAuthLogin();
@@ -132,6 +133,7 @@ class QnaRepository {
         categoryLabel = await _getCategoryLabelByCode(categoryCode);
       }
 
+      stopIfLoginChanged();
       return QaThreadWithMessages(
         thread: thread,
         messages: messages,
