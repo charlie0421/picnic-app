@@ -150,7 +150,12 @@ class _QaThreadDetailPageState extends ConsumerState<QnaThreadDetailPage> {
         _hasLoadError = false;
       });
 
-      final threadWithMessages = await _repository.getQaThreadById(_thread.id);
+      // 이 화면이 사라지면(회원 확인이 닫히면 회원 화면이 사라진다) 뒤 읽기를 보내지
+      // 않는다(PICNIC-3353).
+      final threadWithMessages = await _repository.getQaThreadById(
+        _thread.id,
+        stillWanted: () => mounted,
+      );
       if (!mounted || generation != _loadGeneration) return;
 
       final loadedThread = statusRevisionAtStart == _statusRevision

@@ -26,8 +26,15 @@ class _FakeQnaRepository extends QnaRepository {
   int detailRequestCount = 0;
   int sendRequestCount = 0;
 
+  /// 화면이 마지막 읽기에 준 "아직 있는가".
+  bool Function()? stillWanted;
+
   @override
-  Future<QaThreadWithMessages> getQaThreadById(int threadId) {
+  Future<QaThreadWithMessages> getQaThreadById(
+    int threadId, {
+    bool Function()? stillWanted,
+  }) {
+    this.stillWanted = stillWanted;
     final index = detailRequestCount++;
     return _detailResponses[index];
   }
@@ -135,6 +142,27 @@ void main() {
 
       expect(tester.takeException(), isNull);
       expect(status.cancelled, isTrue);
+    });
+
+    // 회원 확인이 닫히면 회원 화면이 사라진다. 화면은 자신이 아직 있는지를 읽기에
+    // 준다. 읽기는 화면이 사라진 뒤의 요청을 보내지 않는다(PICNIC-3353).
+    testWidgets('the page tells the loader whether it is still shown', (
+      tester,
+    ) async {
+      final pending = Completer<QaThreadWithMessages>();
+      final repository = _FakeQnaRepository(detailResponses: [pending.future]);
+      final status = _StatusSubscriptionHarness();
+
+      await tester.pumpWidget(_page(repository, status));
+      await tester.pump();
+      final stillWanted = repository.stillWanted;
+      expect(stillWanted, isNotNull);
+      expect(stillWanted!(), isTrue);
+
+      await tester.pumpWidget(const SizedBox.shrink());
+      expect(stillWanted(), isFalse);
+      pending.complete(_details());
+      await _pumpFrames(tester);
     });
 
     testWidgets('delayed detail failure after unmount is ignored', (

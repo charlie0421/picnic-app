@@ -78,14 +78,10 @@ class QnaRepository {
   /// 다른 계정의 토큰이 실린다. 주지 않으면 SDK 가 고른다.
   Future<QnaThread> getQaThread(int threadId, {String? accessToken}) async {
     try {
-      final query = _client
-          .from('qna_threads')
-          .select()
-          .eq('id', threadId)
-          .single();
-      final row = await (accessToken == null
-          ? query
-          : query.setHeader('Authorization', 'Bearer $accessToken'));
+      final row = await _withToken(
+        _client.from('qna_threads').select().eq('id', threadId).single(),
+        accessToken,
+      );
       return QnaThread.fromJson(row);
     } catch (e) {
       throw Exception('Q&A 스레드 조회 실패: $e');
@@ -94,32 +90,69 @@ class QnaRepository {
 
   /// 특정 Q&A 스레드 및 메시지 조회
   ///
-  /// 읽기는 두 번 또는 세 번이고(분류가 있으면 세 번) 차례로 보낸다. SDK 는 요청을
-  /// 보낼 때의 로그인의 토큰을 싣는다. 읽기를 기다리는 사이 로그인이 바뀌면(로그아웃,
-  /// 다른 계정, 같은 계정의 새 로그인) 뒤 읽기를 보내지 않고, 읽은 결과도 돌려주지
-  /// 않고 실패로 끝낸다(PICNIC-3353). 뒤 읽기를 보내면 앞 로그인의 문의를 다음
-  /// 로그인의 토큰으로 묻는다. 결과를 돌려주면 앞 로그인의 문의가 다음 화면에 그려진다.
-  Future<QaThreadWithMessages> getQaThreadById(int threadId) async {
+  /// 읽기는 두 번 또는 세 번이고(분류가 있으면 세 번) 차례로 보낸다. 읽기를 기다리는
+  /// 사이 로그인이 바뀌면(로그아웃, 다른 계정, 같은 계정의 새 로그인) 뒤 읽기를 보내지
+  /// 않고, 읽은 결과도 돌려주지 않고 실패로 끝낸다(PICNIC-3353). 결과를 돌려주면 앞
+  /// 로그인의 문의가 다음 화면에 그려진다.
+  ///
+  /// 읽기마다 읽기를 시작한 로그인의 토큰을 직접 싣는다. SDK 에 맡기면, SDK 가 보내기
+  /// 직전에 토큰 갱신을 기다리는 사이 로그인한 다른 계정의 토큰으로 나간다. 직접 실은
+  /// 토큰은 SDK 가 바꾸지 않으므로, SDK 가 갱신을 기다릴 토큰이면 먼저 갱신한다.
+  /// 갱신하지 못하면 그 읽기를 보내지 않고 실패로 끝낸다.
+  ///
+  /// [stillWanted] 는 읽는 쪽이 아직 있는가이다. 읽기를 보내기 전마다, 그리고 결과를
+  /// 돌려주기 전에 묻는다. false 이면 실패로 끝낸다. 회원 화면은 회원 확인이 닫히면
+  /// 사라지므로, 화면은 자신의 mounted 를 준다.
+  Future<QaThreadWithMessages> getQaThreadById(
+    int threadId, {
+    bool Function()? stillWanted,
+  }) async {
     try {
       final startedBy = liveAuthLogin();
-      void stopIfLoginChanged() {
+      void stopIfNoLongerWanted() {
         if (!isSameAuthLogin(liveAuthLogin(), startedBy)) {
           throw StateError('the login changed while the thread was read');
         }
+        if (stillWanted != null && !stillWanted()) {
+          throw StateError('the reader of the thread is gone');
+        }
       }
 
-      final threadResponse = await _client
-          .from('qna_threads')
-          .select()
-          .eq('id', threadId)
-          .single();
+      // 읽기 전마다 부른다. SDK 가 갱신을 기다릴 토큰이면 먼저 갱신한다. 로그인하지
+      // 않고 시작했으면 아무것도 하지 않는다.
+      Future<void> freshenToken() async {
+        if (startedBy == null) return;
+        final usable = await refreshShortLivedAccessToken(
+          timeout: _tokenRefreshTimeout,
+        );
+        if (!usable) {
+          throw StateError('the access token could not be refreshed');
+        }
+      }
 
-      stopIfLoginChanged();
-      final messagesResponse = await _client
-          .from('qna_messages')
-          .select('*, qna_attachments(*)')
-          .eq('thread_id', threadId)
-          .order('created_at', ascending: true);
+      // 다음 읽기에 실을 토큰. 로그인과 읽는 쪽을 확인한 그 턴에 읽는다. 이 함수를 부른
+      // 뒤 요청을 보낼 때까지 await 가 없어야 한다. 로그인하지 않고 시작했으면 싣지
+      // 않는다(SDK 가 고른다).
+      String? tokenNow() {
+        stopIfNoLongerWanted();
+        return startedBy == null ? null : liveAuthAccessToken();
+      }
+
+      await freshenToken();
+      final threadResponse = await _withToken(
+        _client.from('qna_threads').select().eq('id', threadId).single(),
+        tokenNow(),
+      );
+
+      await freshenToken();
+      final messagesResponse = await _withToken(
+        _client
+            .from('qna_messages')
+            .select('*, qna_attachments(*)')
+            .eq('thread_id', threadId)
+            .order('created_at', ascending: true),
+        tokenNow(),
+      );
 
       final thread = QnaThread.fromJson(threadResponse);
       final messages = (messagesResponse as List<dynamic>)
@@ -129,11 +162,14 @@ class QnaRepository {
       String? categoryLabel;
       final categoryCode = threadResponse['category_code'] as String?;
       if (categoryCode != null && categoryCode.isNotEmpty) {
-        stopIfLoginChanged();
-        categoryLabel = await _getCategoryLabelByCode(categoryCode);
+        await freshenToken();
+        categoryLabel = await _getCategoryLabelByCode(
+          categoryCode,
+          accessToken: tokenNow(),
+        );
       }
 
-      stopIfLoginChanged();
+      stopIfNoLongerWanted();
       return QaThreadWithMessages(
         thread: thread,
         messages: messages,
@@ -146,13 +182,29 @@ class QnaRepository {
 
   // 기존 _resolveLocalized는 더 이상 사용하지 않고, 공통 유틸(getLocaleTextFromJson)을 사용합니다.
 
-  Future<String?> _getCategoryLabelByCode(String code) async {
+  /// 문의 읽기가 토큰 갱신을 기다리는 시간의 한도.
+  static const _tokenRefreshTimeout = Duration(seconds: 30);
+
+  /// [token] 이 있으면 요청에 직접 싣는다. 없으면 SDK 가 고른다.
+  static PostgrestBuilder<T, S, R> _withToken<T, S, R>(
+    PostgrestBuilder<T, S, R> query,
+    String? token,
+  ) =>
+      token == null ? query : query.setHeader('Authorization', 'Bearer $token');
+
+  Future<String?> _getCategoryLabelByCode(
+    String code, {
+    String? accessToken,
+  }) async {
     try {
-      final row = await _client
-          .from('qna_categories')
-          .select('label')
-          .eq('code', code)
-          .maybeSingle();
+      final row = await _withToken(
+        _client
+            .from('qna_categories')
+            .select('label')
+            .eq('code', code)
+            .maybeSingle(),
+        accessToken,
+      );
       if (row == null) return null;
       return QnaRepositoryHelper.resolveCategoryLabel(
         row['label'],
