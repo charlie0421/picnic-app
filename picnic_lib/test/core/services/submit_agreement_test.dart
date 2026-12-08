@@ -461,7 +461,7 @@ void main() {
     'the token of the owner has a little more life than the SDK margin: no '
     'refresh is started and the consent goes out with that token',
     () async {
-      server.tokenLife = const Duration(seconds: 45);
+      server.tokenLife = const Duration(seconds: 35);
       final o = await owner();
       final before = testSupabaseClient!.auth.currentSession!.accessToken;
       final auth = server.authRequests;
@@ -556,6 +556,43 @@ void main() {
     expect(token(sdkExpiryMargin + slack).isExpired, isFalse);
     expect(token(sdkExpiryMargin - slack).isExpired, isTrue);
   });
+
+  // 경계. 서버가 적은 수명이 SDK 의 여유와 같으면 SDK 는 받은 직후부터 갱신을 다시
+  // 기다린다. 여유보다 1초 길면 보낸다. 토큰의 실제 만료는 한 시간 뒤로 두어, 서버가
+  // 적은 수명만 다르게 한다.
+  for (final (declared, sent) in [(30, false), (31, true)]) {
+    test(
+      'the server declares a lifetime of $declared s for the refreshed token: '
+      'the consent ${sent ? 'goes out with it' : 'is not sent'}',
+      () async {
+        server.tokenLife = const Duration(seconds: 10);
+        final o = await owner();
+        final before = testSupabaseClient!.auth.currentSession!.accessToken;
+        final auth = server.authRequests;
+        server
+          ..tokenLife = const Duration(hours: 1)
+          ..declaredLife = declared;
+
+        final outcome = await submitAgreement(o);
+
+        expect(
+          server.authRequests,
+          auth + 1,
+          reason: 'precondition: one refresh',
+        );
+        expect(
+          testSupabaseClient!.auth.currentSession!.accessToken,
+          isNot(before),
+          reason: 'precondition: the refresh ended without an error',
+        );
+        expect(
+          outcome.result,
+          sent ? AgreementResult.stored : AgreementResult.failed,
+        );
+        expect(server.submits, hasLength(sent ? 1 : 0));
+      },
+    );
+  }
 
   // 서버가 수명을 적지 않으면 이 코드는 수명을 알 수 없다. 그때는 요청을 막지 않는다.
   test(

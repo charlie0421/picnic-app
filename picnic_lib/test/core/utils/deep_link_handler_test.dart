@@ -377,7 +377,7 @@ void main() {
     testWidgets(
       'the token of the account that opened the link has a little more life than the SDK margin: no refresh is started and the thread is read with that token',
       (tester) async {
-        final token = await signInWithShortToken(const Duration(seconds: 45));
+        final token = await signInWithShortToken(const Duration(seconds: 35));
         final before = await mountNavigator(tester);
         var refreshes = 0;
         onMockTokenRefresh = () async {
@@ -604,6 +604,66 @@ void main() {
           reason: 'the link of A is never read as B',
         );
         expect(pushed.skip(before), isEmpty);
+        await unmount(tester);
+      },
+    );
+
+    // 위와 같은 순서에서 A 의 갱신이 일시 오류로 끝난다. 이때 SDK 는 세션을 지우지
+    // 않으므로 B 가 로그인으로 남고, SDK 에 맡긴 읽기는 B 의 토큰으로 나간다.
+    testWidgets(
+      'another account signs in while the SDK refreshes the token before it sends and that refresh fails for a moment: the read goes out with the token of the account that opened the link',
+      (tester) async {
+        mockTokenLife = const Duration(seconds: 10);
+        await supabase.auth.signInWithPassword(
+          email: 'a@test.com',
+          password: 'x',
+        );
+        sdkWaitsToRefresh = (_) => false;
+        addTearDown(resetSdkWaitsToRefresh);
+        final before = await mountNavigator(tester);
+        var refreshes = 0;
+        onMockTokenRefresh = () async {
+          if (refreshes++ == 0) {
+            mockTokenLife = const Duration(hours: 1);
+            nextSignInUserId = b;
+            await supabase.auth.signInWithPassword(
+              email: 'b@test.com',
+              password: 'x',
+            );
+          }
+          return 503;
+        };
+        capturedMockRequestUsers.clear();
+
+        var ended = false;
+        final handled = DeepLinkHandler.handleDeepLink(
+          ref,
+          qnaUrl(),
+        ).whenComplete(() => ended = true);
+        // SDK 가 갱신을 다시 시도하는 시간을 흘린다.
+        for (var i = 0; i < 40 && !ended; i++) {
+          await tester.pump(const Duration(seconds: 1));
+        }
+        await handled;
+
+        expect(refreshes, greaterThan(0), reason: 'the SDK waited for a refresh');
+        expect(
+          supabase.auth.currentUser?.id,
+          b,
+          reason: 'precondition: B is the login when the read is sent',
+        );
+        expect(
+          [
+            for (final r in capturedMockRequestUsers)
+              if (r.table == 'qna_threads') r.userId,
+          ],
+          [a],
+          reason: 'the link of A is never read as B',
+        );
+        expect(pushed.skip(before), isEmpty);
+        for (var i = 0; i < 5; i++) {
+          await tester.pump(const Duration(milliseconds: 10));
+        }
         await unmount(tester);
       },
     );
