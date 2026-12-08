@@ -1257,14 +1257,41 @@ void main() {
 
   // 확인이 다음 프레임보다 먼저 끝나도 같다. 이전 프레임의 동의 버튼은 게이트가 동의를
   // 기다리지 않는 어느 상태에서도 저장하지 않는다.
-  for (final (ending, prepare, isEnded) in [
+  final endedChecks = <(String, void Function(), Matcher)>[
     (
       'an unreadable status',
       () => rawTableBodies[agreementStatusRpcKey] = '{oops',
       isA<MemberGateUnavailable>(),
     ),
+    (
+      'a withdrawn account',
+      () => rawTableBodies['user_profiles'] =
+          '[{"id":"$_a","deleted_at":"2026-01-01T00:00:00Z"}]',
+      isA<MemberGateInactive>(),
+    ),
     ('a confirmed member', () => _agree(_a), isA<MemberGateMember>()),
-  ]) {
+  ];
+
+  /// 앱이 뒤로 갔다가 돌아온다. 프레임을 그리지 않고 시간만 흘려 확인을 끝낸다.
+  Future<void> returnAndEndTheCheckWithoutAFrame(
+    WidgetTester tester,
+    Matcher isEnded,
+  ) async {
+    background(tester);
+    foreground(tester);
+    MemberGateState gate() => container.read(requiredAgreementGateProvider);
+    for (var i = 0; i < 30 && gate() is MemberGateChecking; i++) {
+      await tester.binding.delayed(const Duration(milliseconds: 100));
+      await tester.idle();
+    }
+    expect(
+      gate(),
+      isEnded,
+      reason: 'precondition: the check ended before the next frame',
+    );
+  }
+
+  for (final (ending, prepare, isEnded) in endedChecks) {
     testWidgets(
       'the agree button of the frame before a check that ended in $ending is tapped before the next frame: nothing is saved',
       (tester) async {
@@ -1274,19 +1301,7 @@ void main() {
         expect(privacy(), findsOneWidget);
         prepare();
 
-        background(tester);
-        foreground(tester);
-        // 프레임을 그리지 않고 시간만 흘린다. 확인이 끝난다.
-        MemberGateState gate() => container.read(requiredAgreementGateProvider);
-        for (var i = 0; i < 30 && gate() is MemberGateChecking; i++) {
-          await tester.binding.delayed(const Duration(milliseconds: 100));
-          await tester.idle();
-        }
-        expect(
-          gate(),
-          isEnded,
-          reason: 'precondition: the check ended before the next frame',
-        );
+        await returnAndEndTheCheckWithoutAFrame(tester, isEnded);
         await tester.tap(
           find.text(l(tester).label_button_agreement).hitTestable(),
         );
@@ -1331,6 +1346,29 @@ void main() {
       await stop(tester);
     },
   );
+
+  // 확인이 다음 프레임보다 먼저 끝나도 같다. 회원으로 끝난 확인은 여기에 없다. 그때는
+  // 다음 프레임이 게이트의 화면 묶음을 없애므로, 열린 창이 있어도 함께 사라진다.
+  for (final (ending, prepare, isEnded) in endedChecks.take(2)) {
+    testWidgets(
+      'the withdraw button of the frame before a check that ended in $ending is tapped before the next frame: no confirm dialog opens',
+      (tester) async {
+        await start(tester);
+        await settle(tester);
+        prepare();
+
+        await returnAndEndTheCheckWithoutAFrame(tester, isEnded);
+        await tester.tap(
+          find.text(l(tester).label_mypage_withdrawal).hitTestable(),
+        );
+        await settle(tester, 5);
+
+        expect(find.byType(AlertDialog), findsNothing);
+        expect(deletes(), isEmpty);
+        await stop(tester);
+      },
+    );
+  }
 
   testWidgets(
     'self-deletion is confirmed while the check of a return from background is outstanding: nothing is deleted',
@@ -1397,6 +1435,38 @@ void main() {
       expect(deletes(), isEmpty);
       expect(find.byType(AlertDialog), findsNothing);
       expect(supabase.auth.currentUser?.id, _a);
+      await stop(tester);
+    },
+  );
+
+  testWidgets(
+    'self-deletion is confirmed after the account was reported as withdrawn: nothing is deleted',
+    (tester) async {
+      await openWithdrawal(tester);
+      rawTableBodies['user_profiles'] =
+          '[{"id":"$_a","deleted_at":"2026-01-01T00:00:00Z"}]';
+
+      background(tester);
+      foreground(tester);
+      await settle(tester);
+      expect(
+        container.read(requiredAgreementGateProvider),
+        isA<MemberGateInactive>(),
+        reason: 'precondition: the server reports the account as withdrawn',
+      );
+      expect(
+        find.byType(AlertDialog),
+        findsOneWidget,
+        reason: 'precondition: the confirm dialog is still open',
+      );
+      await tester.tap(
+        find.text(l(tester).dialog_withdraw_button_ok).hitTestable(),
+      );
+      await untilReal(tester, () => deletes().isNotEmpty);
+      await settle(tester, 5);
+
+      expect(deletes(), isEmpty);
+      expect(find.byType(AlertDialog), findsNothing);
       await stop(tester);
     },
   );

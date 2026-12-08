@@ -436,8 +436,9 @@ class _RequiredAgreementGateViewState
     dialog = topRouteOf(navigator);
     closeWithOwner(owner, dialog);
     final confirmed = await result;
-    // 창이 열려 있는 사이 게이트가 동의 화면을 떠났으면(복귀가 시작한 확인, 확인 실패,
-    // 탈퇴 안내) 탈퇴하지 않는다. 그 화면들에는 탈퇴가 없다.
+    // 확인을 누른 때 게이트가 동의 화면에 있지 않으면(복귀가 시작한 확인 중, 확인
+    // 실패, 탈퇴 안내) 탈퇴하지 않는다. 그 화면들에는 탈퇴가 없다. 창이 열린 채로 동의
+    // 화면이 다시 나온 뒤에 누른 확인은 탈퇴한다.
     if (confirmed != true ||
         !mounted ||
         !owner.isCurrent ||
