@@ -633,6 +633,29 @@ void main() {
       },
     );
 
+    // 동의 대기에서의 복귀가 시작한 보통 확인이 도는 동안의 복귀도 새 확인을 시작하지
+    // 않는다. 시작하면 복귀마다 확인이 처음부터 다시 돈다.
+    test(
+      'a return from background while the ordinary check of an earlier return is outstanding starts no second check',
+      () async {
+        watch();
+        expect(await settle(), isA<MemberGatePending>());
+        final held = Completer<int?>();
+        tableGates[agreementStatusRpcKey] = (_) => held.future;
+        notifier().recheck();
+        await turns();
+        expect(gate(), isA<MemberGateChecking>());
+        final reads = statusReads().length;
+
+        notifier().recheck();
+        await turns();
+        expect(statusReads(), hasLength(reads));
+        held.complete(null);
+
+        expect(await settle(), isA<MemberGatePending>());
+      },
+    );
+
     test('the account withdrew: inactive', () async {
       watch();
       expect(await settle(), isA<MemberGatePending>());

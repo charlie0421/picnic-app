@@ -379,14 +379,27 @@ void main() {
         final before = await mountNavigator(tester);
         // 갱신 요청이 응답하지 않는다. 로그인은 그대로이다.
         final held = Completer<int>();
+        addTearDown(() {
+          if (!held.isCompleted) held.complete(200);
+        });
         onMockTokenRefresh = () => held.future;
         capturedMockRequestUsers.clear();
 
-        final handled = DeepLinkHandler.handleDeepLink(ref, qnaUrl());
+        var ended = false;
+        final handled = DeepLinkHandler.handleDeepLink(
+          ref,
+          qnaUrl(),
+        ).whenComplete(() => ended = true);
         await tester.pump(const Duration(seconds: 31));
-        await handled;
         await tester.pump();
 
+        // 링크가 요청으로 넘어가면 SDK 가 같은 갱신을 기다리므로 끝나지 않는다.
+        expect(
+          ended,
+          isTrue,
+          reason: 'the link ends when the wait for the refresh ends',
+        );
+        await handled;
         expect(
           isSameAuthLogin(liveAuthLogin(), login),
           isTrue,
