@@ -233,6 +233,8 @@ class DeepLinkHandler {
       // 요청을 만드는 데까지 await 가 없어야 한다.
       String? token;
       if (openedBy != null) {
+        // 보내지 않을 읽기를 위해 갱신하지 않도록 회원 확인을 먼저 묻는다.
+        if (!_memberGateOpen(ref)) return true;
         final usable = await refreshShortLivedAccessToken(
           timeout: _tokenRefreshTimeout,
         );

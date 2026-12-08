@@ -668,6 +668,53 @@ void main() {
       },
     );
 
+    // 회원 확인이 닫혀 있으면 링크는 읽지 않는다. 보내지 않을 읽기를 위해 토큰을
+    // 갱신하지도 않는다.
+    testWidgets(
+      'the member check is closed and the token is inside the expiry margin: no refresh is started and nothing is read',
+      (tester) async {
+        RequiredAgreementPolicy.enforced = true;
+        addTearDown(() => RequiredAgreementPolicy.enforced = false);
+        final before = await mountNavigator(tester);
+        MemberGateState gate() => ref.read(requiredAgreementGateProvider);
+        gate();
+        for (var i = 0; i < 20 && gate() is! MemberGatePending; i++) {
+          await tester.pump(const Duration(milliseconds: 50));
+        }
+        mockTokenLife = const Duration(seconds: 20);
+        await supabase.auth.refreshSession();
+        mockTokenLife = const Duration(hours: 1);
+        for (var i = 0; i < 5; i++) {
+          await tester.pump(const Duration(milliseconds: 50));
+        }
+        expect(
+          gate(),
+          isA<MemberGatePending>(),
+          reason: 'precondition: the account has not agreed',
+        );
+        var refreshes = 0;
+        onMockTokenRefresh = () async {
+          refreshes++;
+          return 200;
+        };
+        capturedMockRequestUsers.clear();
+
+        await DeepLinkHandler.handleDeepLink(ref, qnaUrl());
+        await tester.pump();
+
+        expect(refreshes, 0, reason: 'no refresh for a read that is not sent');
+        expect(
+          capturedMockRequestUsers.where((r) => r.table == 'qna_threads'),
+          isEmpty,
+        );
+        expect(pushed.skip(before), isEmpty);
+        for (var i = 0; i < 5; i++) {
+          await tester.pump(const Duration(milliseconds: 10));
+        }
+        await unmount(tester);
+      },
+    );
+
     testWidgets(
       'the member check closes while the token is refreshed: nothing is read and nothing opens',
       (tester) async {
