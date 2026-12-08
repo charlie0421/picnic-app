@@ -16,6 +16,7 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 import 'package:picnic_lib/presentation/widgets/vote/store/free_charge_station/platforms/ad_shortform_fullscreen_page.dart';
 import 'package:picnic_lib/presentation/widgets/vote/store/free_charge_station/platforms/internal_shortform_reward_session.dart';
 import 'package:picnic_lib/presentation/widgets/vote/store/free_charge_station/platforms/internal_shortform_reward_flow.dart';
+import 'package:picnic_lib/presentation/widgets/vote/store/free_charge_station/platforms/ad_first_frame_attempt.dart';
 
 /// 한 번에 하나의 광고 세션만 열리게 하는 재진입 래치.
 ///
@@ -157,15 +158,64 @@ class ShortformInternalPlatform extends AdPlatform {
   /// `showAd()` 가 가드를 **거치지 않도록** 바뀌어도 테스트가 통과한다.
   @visibleForTesting
   Future<void> runAdSession() async {
-    await safelyExecute(() async {
-      startButtonAnimation();
-      // 사전 발급은 생략하고 라우트 진입 시점에 최신 토큰 발급
-      stopAllAnimations();
-      await _play();
-    }); // checkAdsLimit 수행 (기본값)
+    // 탭 → 첫 프레임 측정은 가드를 통과한 시도마다 하나. 시작 시각은 로그인·
+    // 한도 사전 확인과 발급 요청보다 먼저 잡는다(여기까지 탭과 같은 동기 구간).
+    final attempt = _firstFrame = createFirstFrameAttempt();
+    var opened = false;
+    try {
+      await safelyExecute(() async {
+        opened = true;
+        try {
+          startButtonAnimation();
+          // 사전 발급은 생략하고 라우트 진입 시점에 최신 토큰 발급
+          stopAllAnimations();
+          await _play(attempt);
+        } catch (_) {
+          attempt?.finish(AdFirstFrameOutcome.error);
+          rethrow;
+        }
+      }); // checkAdsLimit 수행 (기본값)
+    } finally {
+      // 화면이 이미 결과를 냈으면 무시된다. 사전 확인에서 멈췄으면 광고가
+      // 열리지 않은 것이고, 열렸다면 화면이 닫힌 것이다(사유가 없으면
+      // `route_removed`). 앱 생명주기는 측정 객체가 탭 시점부터 직접 본다.
+      if (opened) {
+        attempt?.finishOnDispose();
+      } else {
+        attempt?.finish(preflightOutcomeFor(lastPreflightStatus));
+      }
+      if (identical(_firstFrame, attempt)) _firstFrame = null;
+    }
   }
 
-  Future<void> _play() async {
+  /// 광고가 열리지 않은 사전 확인의 측정 결과.
+  ///
+  /// 실제 거절(로그인 안 함, 서버 비활성, 시간·일일 한도)만
+  /// `preflight_rejected` 다. 한도 확인 요청 실패, 판정하지 못한 경우(화면
+  /// 사라짐·밀려남), 기록이 없는 경우는 `preflight_failed` 로 따로 센다.
+  @visibleForTesting
+  static AdFirstFrameOutcome preflightOutcomeFor(AdPreflightStatus? status) =>
+      switch (status) {
+        AdPreflightStatus.loginRequired ||
+        AdPreflightStatus.disabled ||
+        AdPreflightStatus.limitExceeded =>
+          AdFirstFrameOutcome.preflightRejected,
+        AdPreflightStatus.checkFailed ||
+        AdPreflightStatus.inactive ||
+        AdPreflightStatus.passed ||
+        null => AdFirstFrameOutcome.preflightFailed,
+      };
+
+  /// 탭 → 첫 프레임 측정 생성(테스트 seam). 앱이 계측을 켜지 않았으면
+  /// ([AdFirstFrameTelemetry.enabled], ttja) null — 아무것도 기록하지 않는다.
+  @visibleForTesting
+  AdFirstFrameAttempt? Function() createFirstFrameAttempt = () =>
+      AdFirstFrameTelemetry.enabled ? AdFirstFrameAttempt() : null;
+
+  /// 진행 중인 시도의 측정. 발급 단계의 anti-abuse 차단을 기록하는 데 쓴다.
+  AdFirstFrameAttempt? _firstFrame;
+
+  Future<void> _play(AdFirstFrameAttempt? attempt) async {
     try {
       await Navigator.of(context).push(
         PageRouteBuilder(
@@ -180,6 +230,7 @@ class ShortformInternalPlatform extends AdPlatform {
             onViewComplete: _callView,
             onCtaClick: _reportMoreClick,
             onWalletRewardPresented: _acknowledgeWalletRewardPresented,
+            firstFrameAttempt: attempt,
             loadAd: () async {
               // 라우트 진입 시점에 최신 광고/토큰 발급 (만료 최소화)
               logInfo('loadAd: issuing new tokens');
@@ -248,6 +299,8 @@ class ShortformInternalPlatform extends AdPlatform {
       final aa = mapToAntiAbuseException(e);
       if (aa is AntiAbuseException) {
         logWarning('ad-shortform-issue blocked: channel=${aa.channel}');
+        // 라우트를 닫기 전에 기록해야 dispose 의 '취소'가 먼저 잡히지 않는다.
+        _firstFrame?.finish(AdFirstFrameOutcome.blocked);
         _showRateLimitedAndCloseRoute(aa);
         // anti-abuse 차단: route pop + rate-limited dialog 는 여기서 처리됨.
         // blocked:true 로 fullscreen 이 중복 에러 다이얼로그를 띄우지 않게 한다.

@@ -26,6 +26,8 @@ import 'package:picnic_lib/presentation/providers/wallet_provider.dart';
 import 'package:picnic_lib/presentation/widgets/vote/store/purchase/wallet_summary_applier.dart';
 import 'package:picnic_lib/presentation/widgets/vote/store/free_charge_station/platforms/ad_shortform_load_failure.dart';
 import 'package:picnic_lib/presentation/widgets/vote/store/free_charge_station/platforms/ad_shortform_load_failure_reporter.dart';
+import 'package:picnic_lib/presentation/widgets/vote/store/free_charge_station/platforms/ad_first_frame_attempt.dart';
+import 'package:picnic_lib/core/services/video_first_frame_channel.dart';
 
 /// '더보기'를 눌렀을 때 광고주 랜딩으로 보내고, 그 클릭을 서버에 기록한다.
 ///
@@ -362,6 +364,13 @@ class AdShortformFullscreenPage extends ConsumerStatefulWidget {
   /// 그대로 뜬다 — 통계가 광고 흐름을 막아선 안 된다.
   final void Function(AdShortformLoadFailure failure)? onLoadFailure;
 
+  /// 탭 → 첫 영상 프레임 측정. 탭 시점에 플랫폼이 만들어 넘긴다. null 이면
+  /// 측정하지 않는다. 측정은 표시·재생·보상 흐름에 영향을 주지 않는다.
+  final AdFirstFrameAttempt? firstFrameAttempt;
+
+  /// 네이티브 첫 프레임 신호 채널(테스트 seam). null 이면 전역 인스턴스.
+  final VideoFirstFrameChannel? firstFrameChannel;
+
   /// [VideoPlayerController.initialize] 의 타임아웃. initialize 자체엔 타임아웃이
   /// 없어 네트워크 stall 시 영구 hang 이다. 15초였을 때 19초 광고의 1080p 첫
   /// 세그먼트(2.6MB)가 1Mbps 이하 망에서 이 안에 못 들어와 저속망 사용자가
@@ -383,6 +392,8 @@ class AdShortformFullscreenPage extends ConsumerStatefulWidget {
     this.onWalletRewardPresented,
     this.onCtaClick,
     this.onLoadFailure,
+    this.firstFrameAttempt,
+    this.firstFrameChannel,
   });
 
   @override
@@ -406,6 +417,22 @@ class _AdShortformFullscreenPageState
 
   Timer? _watchdog;
   bool _errorDialogShown = false;
+
+  /// 이 플레이어의 네이티브 첫 프레임 구독.
+  StreamSubscription<VideoFirstFrameEvent>? _firstFrameSub;
+
+  /// 영상 텍스처를 감싼 상자. 측정 프레임에 텍스처가 크기를 갖고 붙어
+  /// 있는지 확인한다.
+  final GlobalKey _textureBoxKey = GlobalKey(
+    debugLabel: 'ad-shortform-texture',
+  );
+
+  /// 이 화면이 직접 시작한 pop 인가(닫기 확정·오류·CTA). 아니면 뒤로 가기다.
+  bool _selfPop = false;
+
+  /// 광고 닫기 확인 구간 중이다(X 를 누른 때부터 확인 창 라우트 completed
+  /// 까지, 닫기를 확정하면 끝).
+  bool _closeConfirmShown = false;
 
   /// 페이지 진입 시각. 로드 실패 리포트의 `elapsed_ms` 기준점이다.
   /// `Stopwatch` 대신 `clock` 을 쓰는 이유는 위젯 테스트의 가짜 시간을 따르게
@@ -505,6 +532,9 @@ class _AdShortformFullscreenPageState
       if (resolvedUrl.isEmpty) {
         // blocked(anti-abuse) 면 조용히 종료(platform 이 dialog/pop 담당),
         // 그 외 빈 url 은 실패로 보고 에러 다이얼로그.
+        if (blocked) {
+          widget.firstFrameAttempt?.finish(AdFirstFrameOutcome.blocked);
+        }
         if (AdShortformLogic.shouldErrorOnEmptyVideoUrl(
           videoUrl: resolvedUrl,
           blocked: blocked,
@@ -583,6 +613,7 @@ class _AdShortformFullscreenPageState
     setState(() {
       _controller = ctrl;
     });
+    _armFirstFrame(ctrl);
     try {
       await ctrl.play();
     } catch (e, s) {
@@ -596,6 +627,73 @@ class _AdShortformFullscreenPageState
     // ad_impression (스펙 §2-6): 재생이 실제로 시작된 시점이 자체 숏폼 광고의
     // '노출'이다. 로드/초기화 실패 경로는 위에서 return 되므로 여기 오지 않는다.
     _logAdImpression();
+  }
+
+  /// 이 컨트롤러를 첫 프레임 측정에 붙인다.
+  ///
+  /// - 플레이어 id 로 그 플레이어의 네이티브 신호만 받는다(미리 만든 다른
+  ///   플레이어·비광고 플레이어 신호가 섞이지 않는다).
+  /// - `_controller` 를 넣은 setState 의 프레임이 끝나면 Texture 위젯이 이
+  ///   라우트에 붙은 것으로 본다. 끝 시각은 여기가 아니라, 네이티브 신호 뒤에
+  ///   새로 요청한 프레임의 래스터 완료다([AdFirstFrameAttempt]).
+  /// - 네이티브 패치가 없는 바이너리면 `unsupported` 로 끝낸다. 재생은 그대로다.
+  void _armFirstFrame(VideoPlayerController ctrl) {
+    final attempt = widget.firstFrameAttempt;
+    if (attempt == null || attempt.isFinished) return;
+    // video_player 의 playerId 는 @visibleForTesting 이지만, 네이티브 플러그인이
+    // 쓰는 id 와 같은 값을 얻는 유일한 경로다. 버전은 pubspec 에 고정하고
+    // picnic_app/test/video_player_patch_pin_test.dart 가 지킨다.
+    // ignore: invalid_use_of_visible_for_testing_member
+    final playerId = ctrl.playerId;
+    attempt.attachPlayer(
+      playerId,
+      isVisible: () => _isAdVisible(ctrl),
+      hasTextureInFrame: () => _hasTextureInFrame(ctrl),
+    );
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted || !identical(_controller, ctrl)) return;
+      attempt.onTextureAttached();
+    });
+    final channel = widget.firstFrameChannel ?? VideoFirstFrameChannel.instance;
+    unawaited(
+      channel.isSupported().then((supported) {
+        if (!mounted || attempt.isFinished) return;
+        if (!supported) {
+          attempt.finish(AdFirstFrameOutcome.unsupported);
+          return;
+        }
+        _firstFrameSub = channel
+            .watch(playerId)
+            .listen(
+              (e) => attempt.onNativeFirstFrame(e.playerId, e.receivedAt),
+            );
+      }),
+    );
+  }
+
+  /// 이 광고 영상이 지금 사용자에게 보이는가.
+  ///
+  /// - 이 페이지가 살아 있고, 화면의 컨트롤러가 [ctrl] 이다.
+  /// - 이 라우트가 최상단이다. 다른 라우트·다이얼로그(닫기 확인, 오류)가
+  ///   올라오면 false.
+  /// - 앱이 전경(resumed)이다. 상태를 아직 모르면(null) 막지 않는다.
+  /// - 보상 처리용 전체 로딩 오버레이가 떠 있지 않다.
+  bool _isAdVisible(VideoPlayerController ctrl) {
+    if (!mounted || !identical(_controller, ctrl)) return false;
+    if (ModalRoute.of(context)?.isCurrent == false) return false;
+    final life = WidgetsBinding.instance.lifecycleState;
+    if (life != null && life != AppLifecycleState.resumed) return false;
+    if (_loadingOverlayKey.currentState?.isLoading ?? false) return false;
+    return true;
+  }
+
+  /// [ctrl] 의 텍스처 위젯이 지금 레이어 트리에 크기를 갖고 붙어 있는가.
+  /// 측정 프레임의 post-frame 단계에서 묻는다(그 프레임의 페인트·합성 뒤).
+  bool _hasTextureInFrame(VideoPlayerController ctrl) {
+    if (!mounted || !identical(_controller, ctrl)) return false;
+    if (!ctrl.value.isInitialized) return false;
+    final box = _textureBoxKey.currentContext?.findRenderObject();
+    return box is RenderBox && box.attached && box.hasSize && !box.size.isEmpty;
   }
 
   /// `ad_impression` — 시청 건당 1회.
@@ -629,11 +727,13 @@ class _AdShortformFullscreenPageState
     if (_errorDialogShown) return;
     _errorDialogShown = true;
     _cancelWatchdog();
+    widget.firstFrameAttempt?.finish(AdFirstFrameOutcome.loadFailed);
     _reportLoadFailure(error, stage: stage, stackTrace: stackTrace);
     // 권한/보호된 리소스 등으로 재생 실패 시 공통 에러 다이얼로그 표시 후 화면 종료
     void closePage() {
       final c = navigatorKey.currentContext;
       if (c != null && c.mounted) Navigator.of(c).pop();
+      _selfPop = true;
       if (mounted) Navigator.of(context).maybePop();
     }
 
@@ -828,6 +928,7 @@ class _AdShortformFullscreenPageState
     if (_controller == null) {
       debugPrint('[internal] close pressed (controller null) -> pop');
       _cancelWatchdog();
+      _acceptClose();
       if (mounted) Navigator.of(context).maybePop();
       return;
     }
@@ -844,10 +945,17 @@ class _AdShortformFullscreenPageState
     if (canClose) {
       debugPrint('[internal] close pressed (finished=true)');
       debugPrint('[internal] closing route');
+      _acceptClose();
       if (mounted) Navigator.of(context).maybePop();
       return;
     }
 
+    // 확인 구간은 X 를 누른 지금부터 확인 창 라우트가 끝날 때(completed,
+    // 역방향 애니메이션 끝)까지다. 그 안에서 온 첫 프레임 신호·텍스처 부착은
+    // 렌더 추정이 되지 않고, 확정(취소)·이어보기를 기다린다. pause 를 기다리는
+    // 사이에 온 신호도 이 구간에 든다.
+    widget.firstFrameAttempt?.onCloseConfirmationShown();
+    _closeConfirmShown = true;
     try {
       await _controller?.pause();
     } catch (_) {}
@@ -856,6 +964,7 @@ class _AdShortformFullscreenPageState
     showSimpleDialog(
       title: i18n.ad_close_confirm_title,
       content: i18n.ad_close_confirm_message,
+      onRouteCompleted: _onCloseConfirmRouteCompleted,
       onCancel: () async {
         debugPrint('[internal] close confirm: cancel (resume playing)');
         try {
@@ -866,11 +975,28 @@ class _AdShortformFullscreenPageState
       },
       onOk: () {
         debugPrint('[internal] close confirm: ok (no reward)');
+        _acceptClose();
         final ctx = navigatorKey.currentContext;
         if (ctx != null && ctx.mounted) Navigator.of(ctx).pop();
         if (mounted) Navigator.of(context).maybePop();
       },
     );
+  }
+
+  /// 닫기 확인 창 라우트가 역방향 애니메이션까지 끝났다. 닫기를 확정하지
+  /// 않았다면(이어보기·바깥 탭) 확인 구간이 여기서 끝난다.
+  void _onCloseConfirmRouteCompleted() {
+    if (!_closeConfirmShown) return; // 확정했거나 이미 처리됨
+    _closeConfirmShown = false;
+    widget.firstFrameAttempt?.onCloseConfirmationDismissed();
+  }
+
+  /// 사용자가 닫기를 확정했다. 측정은 `cancelled`(이미 끝났으면 그대로), 뒤이은
+  /// pop 은 이 화면이 시작한 것으로 표시한다.
+  void _acceptClose() {
+    _selfPop = true;
+    _closeConfirmShown = false;
+    widget.firstFrameAttempt?.onCloseAccepted();
   }
 
   /// `earn_virtual_currency` — 시청 건당 1회.
@@ -936,6 +1062,7 @@ class _AdShortformFullscreenPageState
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
     super.didChangeAppLifecycleState(state);
+    // 측정의 `background` 판정은 측정 객체가 탭 시점부터 직접 관찰한다.
     final controller = _controller;
     if (controller == null || !controller.value.isInitialized) return;
     if (_viewReported || _rewarding) return;
@@ -951,6 +1078,10 @@ class _AdShortformFullscreenPageState
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
     _cancelWatchdog();
+    unawaited(_firstFrameSub?.cancel());
+    // 앞선 사유(닫기 확정·뒤로 가기·실패)가 없으면 `route_removed`. 이미
+    // 끝났으면 무시되고, 래스터 시각을 기다리는 중이면 닫힌 시각만 기억된다.
+    widget.firstFrameAttempt?.finishOnDispose();
     try {
       _controller?.removeListener(_onProgress);
     } catch (_) {}
@@ -968,6 +1099,24 @@ class _AdShortformFullscreenPageState
     final pad = media.viewPadding;
     final ctrl = _controller;
 
+    // canPop: true 라 pop 동작은 그대로다. 이 화면이 시작하지 않은 pop(뒤로
+    // 가기)을 측정에 알리기만 한다.
+    return PopScope<Object?>(
+      onPopInvokedWithResult: (didPop, _) {
+        if (didPop && !_selfPop) {
+          widget.firstFrameAttempt?.onBackNavigation();
+        }
+      },
+      child: _buildPage(context, media, pad, ctrl),
+    );
+  }
+
+  Widget _buildPage(
+    BuildContext context,
+    MediaQueryData media,
+    EdgeInsets pad,
+    VideoPlayerController? ctrl,
+  ) {
     return LoadingOverlay(
       key: _loadingOverlayKey,
       child: MediaQuery(
@@ -992,6 +1141,7 @@ class _AdShortformFullscreenPageState
                           return FittedBox(
                             fit: BoxFit.cover,
                             child: SizedBox(
+                              key: _textureBoxKey,
                               width: vw,
                               height: vh,
                               child: VideoPlayer(ctrl),
@@ -1146,6 +1296,7 @@ class _AdShortformFullscreenPageState
                                           viewReported: _viewReported,
                                         ) &&
                                         mounted) {
+                                      _selfPop = true;
                                       Navigator.of(
                                         navigatorKey.currentContext!,
                                       ).maybePop();

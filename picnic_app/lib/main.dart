@@ -23,12 +23,17 @@ import 'package:picnic_lib/l10n.dart';
 import 'package:picnic_lib/core/utils/shorebird_utils.dart';
 import 'package:shorebird_code_push/shorebird_code_push.dart';
 import 'package:picnic_lib/core/utils/main_initializer.dart';
+import 'package:picnic_lib/presentation/widgets/vote/store/free_charge_station/platforms/ad_first_frame_attempt.dart';
 
 void main() async {
   const environment = String.fromEnvironment('ENVIRONMENT');
   if (environment != 'local' && environment != 'dev' && environment != 'prod') {
     throw StateError('ENVIRONMENT dart-define is required (local, dev, or prod)');
   }
+
+  // 자체숏폼 "탭 → 첫 영상 프레임" 계측은 네이티브 패치가 있는 PICNIC 앱만 켠다
+  // (third_party/video_player_*/PICNIC_PATCH.md). ttja 는 켜지 않는다.
+  AdFirstFrameTelemetry.enabled = true;
 
   // MainInitializer를 사용하여 앱 초기화
   await MainInitializer.initializeApp(

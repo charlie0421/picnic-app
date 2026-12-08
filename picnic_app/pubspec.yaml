@@ -62,6 +62,13 @@ flutter_intl:
     enabled: true
 
 dependency_overrides:
+    # 자체숏폼 광고 "탭 → 첫 영상 프레임" 계측용 로컬 패치(업스트림 2.9.4 고정).
+    # 내용과 갱신 절차: third_party/<패키지>/PICNIC_PATCH.md.
+    # test/video_player_patch_pin_test.dart 가 이 배선을 지킨다.
+    video_player_android:
+        path: third_party/video_player_android
+    video_player_avfoundation:
+        path: third_party/video_player_avfoundation
 flutter:
     uses-material-design: true
     generate: true
