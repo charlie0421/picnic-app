@@ -568,6 +568,71 @@ void main() {
       expect(await settle(), isA<MemberGateMember>());
     });
 
+    // 그 확인은 서버가 두 동의를 확인해도 열지 않는다. 그 확인이 도는 동안 앱이 다시
+    // 앞으로 오면 그 복귀는 보통 확인이다. 버리면 다음 복귀까지 동의 화면에 남는다.
+    test(
+      'a return from background while that check is outstanding starts an ordinary check, and member access opens',
+      () async {
+        watch();
+        expect(await settle(), isA<MemberGatePending>());
+        agree(_a);
+        final held = Completer<int?>();
+        tableGates[agreementStatusRpcKey] = (_) => held.future;
+        notifier().recheckAfterFailedRequest();
+        await turns();
+        expect(gate(), isA<MemberGateChecking>());
+        final reads = statusReads().length;
+
+        notifier().recheck();
+        await turns();
+        expect(statusReads(), hasLength(reads + 1));
+        held.complete(null);
+
+        expect(await settle(), isA<MemberGateMember>());
+      },
+    );
+
+    test(
+      'a second failed request while that check is outstanding starts no other check',
+      () async {
+        watch();
+        expect(await settle(), isA<MemberGatePending>());
+        agree(_a);
+        final held = Completer<int?>();
+        tableGates[agreementStatusRpcKey] = (_) => held.future;
+        notifier().recheckAfterFailedRequest();
+        await turns();
+        final reads = statusReads().length;
+
+        notifier().recheckAfterFailedRequest();
+        await turns();
+        expect(statusReads(), hasLength(reads));
+        held.complete(null);
+
+        expect(await settle(), isA<MemberGatePending>());
+        expect(states.whereType<MemberGateMember>(), isEmpty);
+      },
+    );
+
+    test(
+      'a return from background while an ordinary check is outstanding starts no second check',
+      () async {
+        final held = Completer<int?>();
+        tableGates[agreementStatusRpcKey] = (_) => held.future;
+        watch();
+        await turns();
+        expect(gate(), isA<MemberGateChecking>());
+        final reads = statusReads().length;
+
+        notifier().recheck();
+        await turns();
+        expect(statusReads(), hasLength(reads));
+        held.complete(null);
+
+        expect(await settle(), isA<MemberGatePending>());
+      },
+    );
+
     test('the account withdrew: inactive', () async {
       watch();
       expect(await settle(), isA<MemberGatePending>());

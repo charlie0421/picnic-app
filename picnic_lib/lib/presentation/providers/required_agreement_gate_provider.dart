@@ -189,7 +189,13 @@ class RequiredAgreementGate extends Notifier<MemberGateState> {
         scheduleMicrotask(() => _check(generation));
       case MemberGatePending() || MemberGateUnavailable():
         _restart();
-      case MemberGateGuest() || MemberGateChecking() || MemberGateInactive():
+      case MemberGateChecking():
+        // 닫는 답만 반영하는 확인([recheckAfterFailedRequest])이 도는 동안의 복귀다. 그
+        // 확인은 서버가 두 동의를 확인해도 열지 않는다. 이 복귀를 버리면 계정이 다음
+        // 복귀까지 동의 화면에 남는다. 그래서 보통 확인을 새로 시작한다(앞 확인의 결과는
+        // 버려진다). 보통 확인이 도는 중이면 그 확인이 답한다.
+        if (_closeOnlyGeneration == _generation) _restart();
+      case MemberGateGuest() || MemberGateInactive():
         break;
     }
   }
@@ -268,12 +274,16 @@ class RequiredAgreementGate extends Notifier<MemberGateState> {
     return MemberGateChecking(user.id);
   }
 
+  /// 지금 도는 확인이 닫는 답만 반영하는 확인이면 그 확인의 세대. [recheck] 가 본다.
+  int? _closeOnlyGeneration;
+
   /// 닫힌 채로 처음부터 다시 확인한다. [mayOpen] 이 false 면 서버가 두 동의를
   /// 확인해도 회원 화면을 열지 않고 동의 대기로 둔다([recheckAfterFailedRequest]).
   void _restart({bool mayOpen = true}) {
     final userId = _userId;
     if (userId == null) return;
     final generation = ++_generation;
+    _closeOnlyGeneration = mayOpen ? null : generation;
     _settled ??= Completer<MemberGateState>();
     _set(MemberGateChecking(userId));
     scheduleMicrotask(() => _check(generation, mayOpen: mayOpen));
