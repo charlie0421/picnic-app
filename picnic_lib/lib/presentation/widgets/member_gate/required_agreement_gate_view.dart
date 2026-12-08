@@ -276,6 +276,12 @@ class _RequiredAgreementGateViewState
     return live == null ? const MemberGateGuest() : MemberGateChecking(live);
   }
 
+  /// 게이트가 지금 계정의 동의를 기다리는 상태인가. 동의 화면의 버튼은 이 상태에서만
+  /// 그린다. 다른 상태에서 온 누름은 상태가 바뀌기 전에 그린 프레임이나, 그때 열어 둔
+  /// 창의 것이다.
+  bool _waitsForConsent() =>
+      _effective(ref.read(requiredAgreementGateProvider)) is MemberGatePending;
+
   void _agreeTerms() {
     if (_busy.value) return;
     final owner = AuthOwner.capture(_container);
@@ -298,10 +304,7 @@ class _RequiredAgreementGateViewState
     // 있다. 그 버튼으로 저장하면, 이미 시작한 확인이 서버에 저장된 동의를 읽고 저장의
     // 응답과 재확인보다 먼저 앱을 연다. 확인이 끝나 동의 화면이 다시 나오면 그때
     // 누른다.
-    if (_effective(ref.read(requiredAgreementGateProvider))
-        is! MemberGatePending) {
-      return;
-    }
+    if (!_waitsForConsent()) return;
     final op = _lock();
     final outcome = await submitAgreement(owner);
     if (!mounted) return;
@@ -391,7 +394,9 @@ class _RequiredAgreementGateViewState
   }
 
   Future<void> _confirmWithdrawal() async {
-    if (_busy.value) return;
+    // 탈퇴는 동의 화면에만 있다. 게이트가 동의를 기다리는 상태가 아니면 창을 열지
+    // 않는다([_waitsForConsent]).
+    if (_busy.value || !_waitsForConsent()) return;
     final owner = AuthOwner.capture(_container);
     final navigator = _navigatorKey.currentState;
     final context = _navigatorKey.currentContext;
@@ -431,7 +436,13 @@ class _RequiredAgreementGateViewState
     dialog = topRouteOf(navigator);
     closeWithOwner(owner, dialog);
     final confirmed = await result;
-    if (confirmed != true || !mounted || !owner.isCurrent || _busy.value) {
+    // 창이 열려 있는 사이 게이트가 동의 화면을 떠났으면(복귀가 시작한 확인, 확인 실패,
+    // 탈퇴 안내) 탈퇴하지 않는다. 그 화면들에는 탈퇴가 없다.
+    if (confirmed != true ||
+        !mounted ||
+        !owner.isCurrent ||
+        _busy.value ||
+        !_waitsForConsent()) {
       return;
     }
     final op = _lock();

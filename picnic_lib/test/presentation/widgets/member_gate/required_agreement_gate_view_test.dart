@@ -1255,6 +1255,152 @@ void main() {
     },
   );
 
+  // 확인이 다음 프레임보다 먼저 끝나도 같다. 이전 프레임의 동의 버튼은 게이트가 동의를
+  // 기다리지 않는 어느 상태에서도 저장하지 않는다.
+  for (final (ending, prepare, isEnded) in [
+    (
+      'an unreadable status',
+      () => rawTableBodies[agreementStatusRpcKey] = '{oops',
+      isA<MemberGateUnavailable>(),
+    ),
+    ('a confirmed member', () => _agree(_a), isA<MemberGateMember>()),
+  ]) {
+    testWidgets(
+      'the agree button of the frame before a check that ended in $ending is tapped before the next frame: nothing is saved',
+      (tester) async {
+        await start(tester);
+        await settle(tester);
+        await tapAgree(tester);
+        expect(privacy(), findsOneWidget);
+        prepare();
+
+        background(tester);
+        foreground(tester);
+        // 프레임을 그리지 않고 시간만 흘린다. 확인이 끝난다.
+        MemberGateState gate() => container.read(requiredAgreementGateProvider);
+        for (var i = 0; i < 30 && gate() is MemberGateChecking; i++) {
+          await tester.binding.delayed(const Duration(milliseconds: 100));
+          await tester.idle();
+        }
+        expect(
+          gate(),
+          isEnded,
+          reason: 'precondition: the check ended before the next frame',
+        );
+        await tester.tap(
+          find.text(l(tester).label_button_agreement).hitTestable(),
+        );
+        await settle(tester, 5);
+
+        expect(_submits(), isEmpty);
+        expect(privacy(), findsNothing);
+        await stop(tester);
+      },
+    );
+  }
+
+  // 탈퇴도 게이트가 이 계정의 동의를 기다리는 상태에서만 한다. 다른 상태의 화면(확인 중,
+  // 확인 실패, 탈퇴 안내)에는 탈퇴 버튼이 없다. 그 상태에서 온 누름은 상태가 바뀌기
+  // 전에 그린 프레임이나, 그때 열어 둔 확인 창의 것이다.
+  testWidgets(
+    'the withdraw button of the frame before a return from background is tapped before the next frame: no confirm dialog opens',
+    (tester) async {
+      await start(tester);
+      await settle(tester);
+      final held = Completer<int?>();
+      tableGates[agreementStatusRpcKey] = (_) => held.future;
+
+      background(tester);
+      foreground(tester);
+      expect(
+        container.read(requiredAgreementGateProvider),
+        isA<MemberGateChecking>(),
+        reason: 'precondition: the return started a check',
+      );
+      await tester.tap(
+        find.text(l(tester).label_mypage_withdrawal).hitTestable(),
+      );
+      await settle(tester, 5);
+
+      expect(find.byType(AlertDialog), findsNothing);
+      expect(deletes(), isEmpty);
+
+      held.complete(null);
+      await settle(tester);
+      expect(terms(), findsOneWidget);
+      await stop(tester);
+    },
+  );
+
+  testWidgets(
+    'self-deletion is confirmed while the check of a return from background is outstanding: nothing is deleted',
+    (tester) async {
+      await openWithdrawal(tester);
+      final held = Completer<int?>();
+      tableGates[agreementStatusRpcKey] = (_) => held.future;
+
+      background(tester);
+      foreground(tester);
+      await settle(tester, 5);
+      expect(
+        container.read(requiredAgreementGateProvider),
+        isA<MemberGateChecking>(),
+        reason: 'precondition: the return started a check',
+      );
+      expect(
+        find.byType(AlertDialog),
+        findsOneWidget,
+        reason: 'precondition: the confirm dialog is still open',
+      );
+      await tester.tap(
+        find.text(l(tester).dialog_withdraw_button_ok).hitTestable(),
+      );
+      await untilReal(tester, () => deletes().isNotEmpty);
+      await settle(tester, 5);
+
+      expect(deletes(), isEmpty);
+      expect(find.byType(AlertDialog), findsNothing);
+      expect(supabase.auth.currentUser?.id, _a);
+
+      held.complete(null);
+      await settle(tester);
+      expect(terms(), findsOneWidget);
+      await stop(tester);
+    },
+  );
+
+  testWidgets(
+    'self-deletion is confirmed after the status became unreadable: nothing is deleted',
+    (tester) async {
+      await openWithdrawal(tester);
+      rawTableBodies[agreementStatusRpcKey] = '{oops';
+
+      background(tester);
+      foreground(tester);
+      await settle(tester);
+      expect(
+        container.read(requiredAgreementGateProvider),
+        isA<MemberGateUnavailable>(),
+        reason: 'precondition: the status could not be read',
+      );
+      expect(
+        find.byType(AlertDialog),
+        findsOneWidget,
+        reason: 'precondition: the confirm dialog is still open',
+      );
+      await tester.tap(
+        find.text(l(tester).dialog_withdraw_button_ok).hitTestable(),
+      );
+      await untilReal(tester, () => deletes().isNotEmpty);
+      await settle(tester, 5);
+
+      expect(deletes(), isEmpty);
+      expect(find.byType(AlertDialog), findsNothing);
+      expect(supabase.auth.currentUser?.id, _a);
+      await stop(tester);
+    },
+  );
+
   testWidgets('inactive alone (a system dialog) does not close the app', (
     tester,
   ) async {
