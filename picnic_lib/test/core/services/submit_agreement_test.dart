@@ -546,7 +546,7 @@ void main() {
   );
 
   // 이 코드는 SDK 의 여유를 숫자로 적어 쓴다(SDK 가 내보내지 않는다). SDK 가 그 값을
-  // 바꾸면 이 테스트가 실패한다.
+  // 2초 이상 바꾸면 이 테스트가 실패한다. 1초 차이는 잡지 못한다.
   // 토큰의 만료 시각은 초 단위로 내림한다. 그래서 여유보다 2초 긴 토큰은 31초 넘게,
   // 1초 짧은 토큰은 29초 이하로 남는다.
   Session token(Duration life) => Session.fromJson({
@@ -574,7 +574,7 @@ void main() {
   });
 
   // 이 코드가 갱신을 시작하는 기준은 SDK 의 기준과 같다. 더 일찍 시작하면 SDK 가
-  // 시작하지 않는 갱신이다.
+  // 시작하지 않는 갱신이다. 위 테스트와 같이 2초 이상의 차이를 잡는다.
   test('this code asks for a refresh exactly when the SDK does', () {
     expect(sdkWaitsToRefresh(token(const Duration(seconds: 32))), isFalse);
     expect(sdkWaitsToRefresh(token(const Duration(seconds: 29))), isTrue);
@@ -676,9 +676,10 @@ void main() {
     'B signs in while the SDK refreshes the token of A: the consent goes out '
     'with the token of A only',
     () async {
-      // A 의 토큰은 SDK 의 만료 여유(30초) 안이다. 이 코드는 그런 토큰을 싣지 않는다.
-      // 운영에서 SDK 만 갱신을 기다리는 일은, 이 코드가 본 직후 토큰이 여유 안으로
-      // 들어올 때뿐이다. 그 상태를 만들려고 이 코드의 판단만 바꾼다.
+      // A 의 토큰은 SDK 의 만료 여유(30초) 안이다. 이 코드는 그런 토큰을 갱신하지 않고는
+      // 싣지 않는다. 운영에서 SDK 만 갱신을 기다리는 일은 두 경우다: 이 코드가 본 직후
+      // 토큰이 여유 안으로 들어온 때, 그리고 시계가 앞선 기기([sdkWaitsToRefresh]). 첫
+      // 경우를 만들려고 이 코드의 판단만 바꾼다.
       server.tokenLife = const Duration(seconds: 10);
       final o = await owner();
       sdkWaitsToRefresh = (_) => false;
@@ -1083,14 +1084,16 @@ void main() {
       expect(deletes(), isEmpty);
     });
 
-    // 탈퇴 요청에도 확인을 누른 로그인의 토큰을 직접 싣는다. SDK 에 맡기면 토큰 갱신을
-    // 기다리는 사이 로그인한 다른 계정의 토큰으로(로그인이 끝났으면 공개 키로) 나간다.
+    // 탈퇴 요청에도 확인을 누른 로그인의 토큰을 직접 싣는다. SDK 에 맡기면 SDK 가
+    // 갱신을 기다린 뒤에 고른 토큰으로 나간다. 갱신이 일시 오류로 끝나고 그 사이 다른
+    // 계정이 로그인했으면 그 계정의 토큰이고, 갱신이 거절돼 로그인이 끝났으면 공개
+    // 키다.
     test(
       'B signs in while the SDK refreshes the token of A: the delete request '
       'goes out with the token of A only',
       () async {
-        // 이 코드는 SDK 의 만료 여유(30초) 안의 토큰을 싣지 않는다. SDK 만 갱신을
-        // 기다리는 상태를 만들려고 이 코드의 판단만 바꾼다.
+        // 이 코드는 SDK 의 만료 여유(30초) 안의 토큰을 갱신하지 않고는 싣지 않는다.
+        // SDK 만 갱신을 기다리는 상태를 만들려고 이 코드의 판단만 바꾼다.
         server.tokenLife = const Duration(seconds: 10);
         final o = await owner();
         sdkWaitsToRefresh = (_) => false;

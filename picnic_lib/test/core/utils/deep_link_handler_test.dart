@@ -566,9 +566,10 @@ void main() {
     testWidgets(
       'another account signs in while the SDK refreshes the token before it sends: the read goes out with the token of the account that opened the link',
       (tester) async {
-        // A 의 토큰은 SDK 의 만료 여유(30초) 안이다. 링크는 그런 토큰을 싣지 않는다.
-        // 운영에서 SDK 만 갱신을 기다리는 일은, 링크가 본 직후 토큰이 여유 안으로
-        // 들어올 때뿐이다. 그 상태를 만들려고 링크의 판단만 바꾼다.
+        // A 의 토큰은 SDK 의 만료 여유(30초) 안이다. 링크는 그런 토큰을 갱신하지 않고는
+        // 싣지 않는다. 운영에서 SDK 만 갱신을 기다리는 일은 두 경우다: 링크가 본 직후
+        // 토큰이 여유 안으로 들어온 때, 그리고 시계가 앞선 기기([sdkWaitsToRefresh]). 첫
+        // 경우를 만들려고 링크의 판단만 바꾼다.
         mockTokenLife = const Duration(seconds: 10);
         await supabase.auth.signInWithPassword(
           email: 'a@test.com',
