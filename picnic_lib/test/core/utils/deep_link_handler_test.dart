@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:picnic_lib/core/services/auth/auth_owner.dart';
 import 'package:picnic_lib/core/services/required_agreement_signal.dart';
 import 'package:picnic_lib/core/utils/deep_link_handler.dart';
 import 'package:picnic_lib/enums.dart';
@@ -371,7 +372,44 @@ void main() {
     );
 
     testWidgets(
-      'the token cannot be refreshed: nothing is read and nothing opens',
+      'the token is not refreshed in time and the login stays: nothing is read and nothing opens',
+      (tester) async {
+        await signInWithShortToken(const Duration(seconds: 20));
+        final login = liveAuthLogin();
+        final before = await mountNavigator(tester);
+        // 갱신 요청이 응답하지 않는다. 로그인은 그대로이다.
+        final held = Completer<int>();
+        onMockTokenRefresh = () => held.future;
+        capturedMockRequestUsers.clear();
+
+        final handled = DeepLinkHandler.handleDeepLink(ref, qnaUrl());
+        await tester.pump(const Duration(seconds: 31));
+        await handled;
+        await tester.pump();
+
+        expect(
+          isSameAuthLogin(liveAuthLogin(), login),
+          isTrue,
+          reason: 'precondition: the same login, so only the refresh stops it',
+        );
+        expect(
+          capturedMockRequestUsers.where((r) => r.table == 'qna_threads'),
+          isEmpty,
+        );
+        expect(pushed.skip(before), isEmpty);
+
+        // 테스트를 끝내려고 갱신을 푼다. 새 세션을 본 프로필 읽기가 0초 타이머를 몇 번
+        // 만든다. 그것들을 지나간다.
+        held.complete(200);
+        for (var i = 0; i < 5; i++) {
+          await tester.pump(const Duration(milliseconds: 10));
+        }
+        await unmount(tester);
+      },
+    );
+
+    testWidgets(
+      'the server refuses the refresh and the SDK signs the account out: nothing is read and nothing opens',
       (tester) async {
         await signInWithShortToken(const Duration(seconds: 20));
         final before = await mountNavigator(tester);
