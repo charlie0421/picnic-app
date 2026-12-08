@@ -4,6 +4,16 @@ This document tells how to read the PICNIC app metric "time from the ad tap to
 the first rendered video frame" in Sentry. The metric covers the internal
 shortform ad (자체숏폼) in the free charge station, on Android and iOS.
 
+### 중국 광고 첫 프레임 · 화면 표시 추정
+
+광고 탭을 수락한 시점부터 첫 영상 프레임을 받은 뒤 해당 광고 화면의
+렌더링이 끝난 시점까지 걸린 시간을 집계합니다. Sentry에서 국가가 중국으로
+분류된 표본의 중앙값(P50), P90, 실제 표본 수를 앱 버전과 운영체제별로
+확인할 수 있습니다. 표본이 0건이면 두 백분위 값은 비워 둡니다.
+[Sentry에서 화면 표시 추정 열기][cn-first-frame]
+
+[cn-first-frame]: https://icon-casting.sentry.io/explore/traces/?id=2900905&title=%EC%A4%91%EA%B5%AD%20%EA%B4%91%EA%B3%A0%20%EC%B2%AB%20%ED%94%84%EB%A0%88%EC%9E%84%20%C2%B7%20%ED%99%94%EB%A9%B4%20%ED%91%9C%EC%8B%9C%20%EC%B6%94%EC%A0%95&project=4507695242739712&statsPeriod=14d&mode=aggregate&query=user.geo.country_code%3ACN%20transaction%3Aad.shortform.first_frame%20span.op%3Aui.ad.shortform.first_frame.rendered_estimate&aggregateField=%7B%22groupBy%22%3A%22release%22%7D&aggregateField=%7B%22groupBy%22%3A%22os.name%22%7D&aggregateField=%7B%22yAxes%22%3A%5B%22p50%28span.duration%29%22%2C%22p90%28span.duration%29%22%5D%2C%22chartType%22%3A1%7D&aggregateField=%7B%22yAxes%22%3A%5B%22count_sample%28%29%22%5D%2C%22chartType%22%3A0%7D
+
 > **What the value is.** The end time is the end of the raster-thread stage
 > (`FramePhase.rasterFinish`) of one Flutter engine frame. The metric uses
 > that time as an explicit estimate of screen time. It is **not** the time
@@ -158,7 +168,8 @@ export RELEASE='...'              # exact Sentry release of the patched binary
 
 ### Prefilter by release and OS
 
-Always filter by one release and one OS. Releases before the native patch
+Read each release and OS separately. The saved view groups by both.
+For the API examples below, filter by one release and one OS. Releases before the native patch
 send nothing or only `unsupported`, and the two platforms have different
 signal points (see "Accuracy limits"). Add both filters to every query:
 
@@ -210,8 +221,8 @@ curl -sG "https://sentry.io/api/0/organizations/$SENTRY_ORG/events/" \
   --data-urlencode "per_page=100"
 ```
 
-Label the output "rendered estimate (raster finish)". Do not label it
-"observed time to screen" or "display time".
+Use **화면 표시 추정** as the Korean reporting label. Report both
+percentiles with the received sample count for the same release and OS.
 
 ### 2. All outcomes: count by outcome
 
