@@ -5,6 +5,7 @@ import 'dart:ui' as ui;
 import 'package:flutter/foundation.dart';
 import 'package:mime/mime.dart';
 import 'package:uuid/uuid.dart';
+import 'package:picnic_lib/core/services/auth/auth_owner.dart';
 import 'package:picnic_lib/data/models/qna/qna_message.dart';
 import 'package:picnic_lib/data/models/qna/qna_category.dart';
 import 'package:picnic_lib/data/models/qna/qna_attachment.dart';
@@ -92,14 +93,27 @@ class QnaRepository {
   }
 
   /// 특정 Q&A 스레드 및 메시지 조회
+  ///
+  /// 읽기는 세 번이고 차례로 보낸다. SDK 는 요청을 보낼 때의 로그인의 토큰을 싣는다.
+  /// 앞 읽기를 기다리는 사이 로그인이 바뀌면(로그아웃, 다른 계정, 같은 계정의 새
+  /// 로그인) 뒤 읽기를 보내지 않고 실패로 끝낸다(PICNIC-3353). 보내면 앞 로그인의
+  /// 문의를 다음 로그인의 토큰으로 묻는다.
   Future<QaThreadWithMessages> getQaThreadById(int threadId) async {
     try {
+      final startedBy = liveAuthLogin();
+      void stopIfLoginChanged() {
+        if (!isSameAuthLogin(liveAuthLogin(), startedBy)) {
+          throw StateError('the login changed while the thread was read');
+        }
+      }
+
       final threadResponse = await _client
           .from('qna_threads')
           .select()
           .eq('id', threadId)
           .single();
 
+      stopIfLoginChanged();
       final messagesResponse = await _client
           .from('qna_messages')
           .select('*, qna_attachments(*)')
@@ -114,6 +128,7 @@ class QnaRepository {
       String? categoryLabel;
       final categoryCode = threadResponse['category_code'] as String?;
       if (categoryCode != null && categoryCode.isNotEmpty) {
+        stopIfLoginChanged();
         categoryLabel = await _getCategoryLabelByCode(categoryCode);
       }
 

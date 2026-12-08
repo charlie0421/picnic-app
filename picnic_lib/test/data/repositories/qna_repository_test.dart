@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter_test/flutter_test.dart';
 import 'package:picnic_lib/data/models/qna/qna_attachment.dart';
 import 'package:picnic_lib/data/models/qna/qna_category.dart';
@@ -213,6 +215,131 @@ void main() {
     });
 
     group('getQaThreadById', () {
+      // PICNIC-3353: 읽기는 세 번이고 차례로 보낸다. SDK 는 보낼 때의 로그인의 토큰을
+      // 싣는다. 앞 읽기를 기다리는 사이 로그인이 바뀌면 뒤 읽기는 보내지 않는다.
+      test(
+        'another account signs in while the thread row is outstanding: the message read is not sent',
+        () async {
+          const a = '00000000-0000-4000-8000-00000000000a';
+          const b = '00000000-0000-4000-8000-00000000000b';
+          await setupMockSupabaseWithAuth({
+            'qna_threads': [
+              {
+                'id': 42,
+                'user_id': a,
+                'title': 'question of A',
+                'created_at': '2026-12-01T00:00:00.000Z',
+                'updated_at': '2026-12-01T00:00:00.000Z',
+                'status': 'RECEIVED',
+              },
+            ],
+            'qna_messages': <Map<String, dynamic>>[],
+          }, userId: a);
+          addTearDown(tearDownMockSupabase);
+          final held = Completer<int?>();
+          tableGates['qna_threads'] = (_) => held.future;
+          capturedMockRequestUsers.clear();
+
+          final read = QnaRepository(client: supabase).getQaThreadById(42);
+          await Future<void>.delayed(Duration.zero);
+          nextSignInUserId = b;
+          await supabase.auth.signInWithPassword(
+            email: 'b@test.com',
+            password: 'x',
+          );
+          held.complete(null);
+
+          await expectLater(read, throwsException);
+          expect(
+            capturedMockRequestUsers.map((r) => r.table),
+            ['qna_threads'],
+            reason: 'no read of the thread of A goes out as B',
+          );
+        },
+      );
+
+      test(
+        'another account signs in while the messages are outstanding: the category read is not sent',
+        () async {
+          const a = '00000000-0000-4000-8000-00000000000a';
+          const b = '00000000-0000-4000-8000-00000000000b';
+          await setupMockSupabaseWithAuth({
+            'qna_threads': [
+              {
+                'id': 42,
+                'user_id': a,
+                'title': 'question of A',
+                'category_code': 'ACCOUNT',
+                'created_at': '2026-12-01T00:00:00.000Z',
+                'updated_at': '2026-12-01T00:00:00.000Z',
+                'status': 'RECEIVED',
+              },
+            ],
+            'qna_messages': <Map<String, dynamic>>[],
+            'qna_categories': <Map<String, dynamic>>[],
+          }, userId: a);
+          addTearDown(tearDownMockSupabase);
+          final held = Completer<int?>();
+          tableGates['qna_messages'] = (_) => held.future;
+          capturedMockRequestUsers.clear();
+
+          final read = QnaRepository(client: supabase).getQaThreadById(42);
+          await Future<void>.delayed(Duration.zero);
+          await Future<void>.delayed(Duration.zero);
+          expect(
+            capturedMockRequestUsers.map((r) => r.table),
+            ['qna_threads', 'qna_messages'],
+            reason: 'precondition: the message read is outstanding',
+          );
+          nextSignInUserId = b;
+          await supabase.auth.signInWithPassword(
+            email: 'b@test.com',
+            password: 'x',
+          );
+          held.complete(null);
+
+          await expectLater(read, throwsException);
+          expect(
+            [for (final r in capturedMockRequestUsers) (r.table, r.userId)],
+            [('qna_threads', a), ('qna_messages', a)],
+            reason: 'no read for the thread of A goes out as B',
+          );
+        },
+      );
+
+      test(
+        'the same login: the three reads go out',
+        () async {
+          const a = '00000000-0000-4000-8000-00000000000a';
+          await setupMockSupabaseWithAuth({
+            'qna_threads': [
+              {
+                'id': 42,
+                'user_id': a,
+                'title': 'question of A',
+                'category_code': 'ACCOUNT',
+                'created_at': '2026-12-01T00:00:00.000Z',
+                'updated_at': '2026-12-01T00:00:00.000Z',
+                'status': 'RECEIVED',
+              },
+            ],
+            'qna_messages': <Map<String, dynamic>>[],
+            'qna_categories': <Map<String, dynamic>>[],
+          }, userId: a);
+          addTearDown(tearDownMockSupabase);
+          capturedMockRequestUsers.clear();
+
+          await QnaRepository(client: supabase).getQaThreadById(42);
+
+          expect(capturedMockRequestUsers.map((r) => r.table), [
+            'qna_threads',
+            'qna_messages',
+            'qna_categories',
+          ]);
+          expect(capturedMockRequestUsers.map((r) => r.userId).toSet(), {a});
+        },
+      );
+
       test('스레드와 메시지를 함께 조회한다', () async {
         setupMockSupabase({
           'qna_threads': [
