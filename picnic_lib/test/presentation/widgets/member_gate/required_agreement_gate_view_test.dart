@@ -1212,6 +1212,49 @@ void main() {
     },
   );
 
+  // 복귀한 직후, 다음 프레임을 그리기 전에는 화면에 이전 프레임의 동의 버튼이 남아
+  // 있다. 그 버튼이 눌려도 저장하지 않는다. 저장하면, 복귀가 시작한 확인이 서버에
+  // 저장된 동의를 읽고, 저장의 응답과 재확인보다 먼저 앱을 연다.
+  testWidgets(
+    'the agree button of the frame before a return from background is tapped before the next frame: nothing is saved',
+    (tester) async {
+      await start(tester);
+      await settle(tester);
+      await tapAgree(tester);
+      expect(privacy(), findsOneWidget);
+      final reads = statusReads();
+      final held = Completer<int?>();
+      tableGates[agreementStatusRpcKey] = (_) => held.future;
+
+      background(tester);
+      foreground(tester);
+      // 프레임을 그리지 않았다. 확인은 시작됐고 화면에는 아직 개인정보 동의 버튼이 있다.
+      expect(
+        container.read(requiredAgreementGateProvider),
+        isA<MemberGateChecking>(),
+        reason: 'precondition: the return started a check',
+      );
+      await tester.tap(
+        find.text(l(tester).label_button_agreement).hitTestable(),
+      );
+      await settle(tester, 5);
+
+      expect(_submits(), isEmpty);
+      expect(statusReads(), reads + 1, reason: 'the check of the return only');
+      expect(find.byKey(const ValueKey('member-gate-checking')), findsOneWidget);
+
+      // 확인이 끝나면(동의 없음) 같은 단계가 다시 나온다. 그때 누르면 저장한다.
+      held.complete(null);
+      await settle(tester);
+      expect(privacy(), findsOneWidget);
+      await tapAgree(tester);
+      await settle(tester);
+      expect(_submits(), hasLength(1));
+      expect(find.text('protected $_a'), findsOneWidget);
+      await stop(tester);
+    },
+  );
+
   testWidgets('inactive alone (a system dialog) does not close the app', (
     tester,
   ) async {

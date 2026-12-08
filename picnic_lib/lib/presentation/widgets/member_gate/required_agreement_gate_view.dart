@@ -293,6 +293,15 @@ class _RequiredAgreementGateViewState
       _step.value = 0;
       return;
     }
+    // 게이트가 이 계정의 동의를 기다리는 상태일 때만 저장한다. 복귀가 확인을 시작한
+    // 직후에는, 다음 프레임을 그리기 전까지 이전 프레임의 동의 버튼이 화면에 남아
+    // 있다. 그 버튼으로 저장하면, 이미 시작한 확인이 서버에 저장된 동의를 읽고 저장의
+    // 응답과 재확인보다 먼저 앱을 연다. 확인이 끝나 동의 화면이 다시 나오면 그때
+    // 누른다.
+    if (_effective(ref.read(requiredAgreementGateProvider))
+        is! MemberGatePending) {
+      return;
+    }
     final op = _lock();
     final outcome = await submitAgreement(owner);
     if (!mounted) return;
