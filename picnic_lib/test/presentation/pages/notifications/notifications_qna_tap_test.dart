@@ -156,6 +156,41 @@ void main() {
     },
   );
 
+  // 회원 확인이 열려 있으면 정책이 켜져 있어도 뒤 읽기가 나간다.
+  testWidgets(
+    'a confirmed member with the member check enforced: the thread is read and opens',
+    (tester) async {
+      RequiredAgreementPolicy.enforced = true;
+      mockRequiredAgreements[a] = {
+        'terms': '2026-12-01T00:00:00Z',
+        'privacy': '2026-12-01T00:00:00Z',
+      };
+      await tester.pumpWidget(
+        buildTestAppPage(NotificationsPage(service: _service())),
+      );
+      final container = ProviderScope.containerOf(
+        tester.element(find.byType(NotificationsPage)),
+      );
+      MemberGateState gate() => container.read(requiredAgreementGateProvider);
+      gate();
+      for (var i = 0; i < 20 && gate() is! MemberGateMember; i++) {
+        await tester.pump(const Duration(milliseconds: 50));
+      }
+      expect(gate(), isA<MemberGateMember>(), reason: 'precondition');
+      final held = Completer<int?>();
+      await tapTheAnswer(tester, held);
+
+      held.complete(null);
+      await tester.pump();
+      await tester.pump();
+
+      expect(qnaReads().take(2), ['qna_threads', 'qna_messages']);
+      // 올린 화면을 그리기 전에 끝낸다.
+      await tester.pumpWidget(const SizedBox.shrink());
+      await pumpFrames(tester, 5);
+    },
+  );
+
   testWidgets(
     'the page goes away while the thread row is outstanding: the message read is not sent',
     (tester) async {

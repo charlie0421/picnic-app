@@ -82,7 +82,8 @@ class QnaRepository {
   /// 실은 토큰은 SDK 가 바꾸지 않으므로, SDK 가 갱신을 기다릴 토큰이면 먼저 갱신한다.
   /// 갱신하지 못했으면 같은 로그인의 그 토큰이 아직 만료 전일 때만 그 토큰으로 읽는다
   /// (SDK 가 스스로 보내는 요청과 같은 기준, [liveAccessTokenNotPastEnd]). 만료됐으면
-  /// 그 읽기를 보내지 않고 실패로 끝낸다.
+  /// 그 읽기를 보내지 않는다. 스레드 행과 메시지의 읽기이면 실패로 끝내고, 분류의
+  /// 읽기이면 분류 이름 없이 돌려준다(분류 읽기가 실패한 때와 같다).
   ///
   /// [stillWanted] 는 읽는 쪽이 아직 있고 읽어도 되는가이다. 읽기를 보내기 전마다,
   /// 그리고 결과를 돌려주기 전에 묻는다. false 이면 실패로 끝낸다. 회원 화면은 자신의
@@ -108,24 +109,36 @@ class QnaRepository {
       // 읽기를 위해 갱신하지 않도록 로그인과 읽는 쪽을 먼저 묻는다. 로그인하지 않고
       // 시작했으면 갱신하지 않는다.
       //
-      // 갱신하지 못했어도 같은 로그인의 토큰이 아직 만료 전이면 그 토큰으로 읽는다.
-      // SDK 가 스스로 보내는 요청에 쓰는 기준과 같다. 만료됐으면 보내지 않는다.
-      Future<void> freshenToken() async {
+      // 다음 읽기에 실을 토큰이 있으면 true 다. 갱신하지 못했어도 같은 로그인의 토큰이
+      // 아직 만료 전이면 true 다(그 토큰으로 읽는다). SDK 가 스스로 보내는 요청에 쓰는
+      // 기준과 같다. 만료됐으면 false 다. 로그인이 바뀌었거나 읽는 쪽이 사라졌으면
+      // false 가 아니라 실패로 끝낸다.
+      Future<bool> tokenReady() async {
         stopIfNoLongerWanted();
-        if (startedBy == null) return;
+        if (startedBy == null) return true;
         final usable = await refreshShortLivedAccessToken(
           timeout: _tokenRefreshTimeout,
         );
-        if (usable) return;
+        if (usable) return true;
         stopIfNoLongerWanted();
-        if (!liveAccessTokenNotPastEnd()) {
+        return liveAccessTokenNotPastEnd();
+      }
+
+      // 스레드 행과 메시지는 읽지 못하면 실패로 끝낸다.
+      Future<void> freshenToken() async {
+        if (!await tokenReady()) {
           throw StateError('the access token could not be refreshed');
         }
       }
 
       // 다음 읽기에 실을 토큰. 로그인과 읽는 쪽을 확인한 그 턴에 읽는다. 이 함수를 부른
-      // 뒤 요청을 보낼 때까지 await 가 없어야 한다. 로그인하지 않고 시작했으면 싣지
+      // 뒤 요청을 만들 때까지 await 가 없어야 한다. 로그인하지 않고 시작했으면 싣지
       // 않는다(SDK 가 고른다).
+      //
+      // 만든 요청을 SDK 가 곧바로 보내지 않을 때가 있다. 실은 토큰이 SDK 가 갱신을
+      // 기다리는 토큰이면(갱신하지 못한 토큰, 시계가 서버보다 앞선 기기) SDK 는 보내기
+      // 직전에 갱신을 기다린다. 그 사이의 변화는 여기서 다시 확인하지 않는다. 응답을
+      // 받은 뒤의 확인이 뒤 읽기와 결과를 막는다.
       String? tokenNow() {
         stopIfNoLongerWanted();
         return startedBy == null ? null : liveAuthAccessToken();
@@ -154,8 +167,11 @@ class QnaRepository {
 
       String? categoryLabel;
       final categoryCode = threadResponse['category_code'] as String?;
-      if (categoryCode != null && categoryCode.isNotEmpty) {
-        await freshenToken();
+      // 분류 이름은 없어도 문의를 돌려준다. 분류 읽기가 실패한 때와 같이, 그 읽기에
+      // 실을 토큰이 없을 때에도 이름 없이 돌려준다.
+      if (categoryCode != null &&
+          categoryCode.isNotEmpty &&
+          await tokenReady()) {
         categoryLabel = await _getCategoryLabelByCode(
           categoryCode,
           accessToken: tokenNow(),

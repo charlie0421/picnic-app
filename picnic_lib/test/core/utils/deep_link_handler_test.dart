@@ -958,6 +958,98 @@ void main() {
       },
     );
 
+    // 마지막 읽기를 기다리는 사이 회원 확인이 닫히면, 그 읽기가 성공해도 문의를 열지
+    // 않는다. 같은 로그인이 살아 있어도 그렇다.
+    testWidgets(
+      'the member check closes while the messages are outstanding and that read succeeds: nothing opens',
+      (tester) async {
+        RequiredAgreementPolicy.enforced = true;
+        addTearDown(() => RequiredAgreementPolicy.enforced = false);
+        mockRequiredAgreements[a] = {
+          'terms': '2026-12-01T00:00:00Z',
+          'privacy': '2026-12-01T00:00:00Z',
+        };
+        final before = await mountNavigator(tester);
+        MemberGateState gate() => ref.read(requiredAgreementGateProvider);
+        gate();
+        for (var i = 0; i < 20 && gate() is! MemberGateMember; i++) {
+          await tester.pump(const Duration(milliseconds: 50));
+        }
+        expect(gate(), isA<MemberGateMember>());
+        final held = Completer<int?>();
+        tableGates['qna_messages'] = (_) => held.future;
+        capturedMockRequestUsers.clear();
+
+        final handled = DeepLinkHandler.handleDeepLink(ref, qnaUrl());
+        await tester.pump();
+        await tester.pump();
+        expect(
+          [
+            for (final r in capturedMockRequestUsers)
+              if (r.table.startsWith('qna_')) r.table,
+          ],
+          ['qna_threads', 'qna_messages'],
+          reason: 'precondition: the messages are outstanding',
+        );
+        mockRequiredAgreements.remove(a);
+        RequiredAgreementSignals.report(
+          RequiredAgreementRejection(
+            userId: a,
+            sessionId: null,
+            epoch: RequiredAgreementSignals.epoch,
+          ),
+        );
+        await tester.pump();
+        expect(gate(), isNot(isA<MemberGateMember>()));
+        expect(
+          isSameAuthLogin(liveAuthLogin(), (userId: a, sessionId: null)),
+          isTrue,
+          reason: 'precondition: the same login, so only the member check stops it',
+        );
+        held.complete(null);
+        await handled;
+        await tester.pump();
+
+        expect(pushed.skip(before), isEmpty);
+        for (var i = 0; i < 20 && gate() is MemberGateChecking; i++) {
+          await tester.pump(const Duration(milliseconds: 50));
+        }
+        expect(pushed.skip(before), isEmpty, reason: 'the link is not kept');
+        await unmount(tester);
+      },
+    );
+
+    // 스레드 번호가 없는 문의 경로는 문의 링크로 보지 않는다. 정적 경로 처리로 넘긴다
+    // (그 처리가 회원 프로필 읽기를 시작한다).
+    testWidgets(
+      'a Q&A path without a thread number: no thread is read and the link goes on to the static routes',
+      (tester) async {
+        final before = await mountNavigator(tester);
+        capturedMockRequestUsers.clear();
+
+        await DeepLinkHandler.handleDeepLink(
+          ref,
+          'https://applink.picnic.fan/qna/abc?t=${uniqueId++}',
+        );
+        await tester.pump();
+        for (var i = 0; i < 5; i++) {
+          await tester.pump(const Duration(milliseconds: 10));
+        }
+
+        expect(pushed.skip(before), isEmpty);
+        expect(
+          capturedMockRequestUsers.where((r) => r.table.startsWith('qna_')),
+          isEmpty,
+        );
+        expect(
+          capturedMockRequestUsers.map((r) => r.table),
+          contains('user_profiles'),
+          reason: 'the static routes start the profile read',
+        );
+        await unmount(tester);
+      },
+    );
+
     testWidgets('logs out while the answer is outstanding: nothing opens', (
       tester,
     ) async {

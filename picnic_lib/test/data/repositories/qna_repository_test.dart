@@ -670,6 +670,94 @@ void main() {
         },
       );
 
+      // 분류 이름은 없어도 문의를 돌려준다(분류 읽기가 실패한 때와 같다). 분류 읽기에
+      // 실을 토큰이 없을 때에도 그렇다.
+      Future<Future<QaThreadWithMessages>> readUntilTheMessagesAreOutstanding(
+        Completer<int?> held,
+      ) async {
+        await threadOfA(category: true);
+        tableGates['qna_messages'] = (_) => held.future;
+        final read = QnaRepository(client: supabase).getQaThreadById(42);
+        await Future<void>.delayed(Duration.zero);
+        await Future<void>.delayed(Duration.zero);
+        expect(
+          capturedMockRequestUsers.map((r) => r.table),
+          ['qna_threads', 'qna_messages'],
+          reason: 'precondition: the message read is outstanding',
+        );
+        return read;
+      }
+
+      test(
+        'the token is inside the expiry margin before the category read and cannot be refreshed, and it is past its end by then: the thread is returned without the category name and that read is not sent',
+        () async {
+          final held = Completer<int?>();
+          final read = await readUntilTheMessagesAreOutstanding(held);
+          // 갱신이 실패로 끝나기 전에 만료된다(SDK 의 재시도는 약 12초).
+          mockTokenLife = const Duration(seconds: 5);
+          await supabase.auth.refreshSession();
+          mockTokenLife = const Duration(hours: 1);
+          await refreshFailsOnce();
+          held.complete(null);
+
+          final result = await read;
+          expect(result.thread.id, 42);
+          expect(result.categoryLabel, isNull);
+          expect(supabase.auth.currentUser?.id, loginA);
+          expect(
+            capturedMockRequestUsers.map((r) => r.table),
+            ['qna_threads', 'qna_messages'],
+          );
+        },
+      );
+
+      test(
+        'the token is inside the expiry margin before the category read and cannot be refreshed, and it is not past its end: that read goes out with it',
+        () async {
+          final held = Completer<int?>();
+          final read = await readUntilTheMessagesAreOutstanding(held);
+          mockTokenLife = const Duration(seconds: 25);
+          await supabase.auth.refreshSession();
+          final unrefreshed = supabase.auth.currentSession!.accessToken;
+          mockTokenLife = const Duration(hours: 1);
+          await refreshFailsOnce();
+          held.complete(null);
+
+          final result = await read;
+          expect(result.thread.id, 42);
+          final category = capturedMockRequestUsers.singleWhere(
+            (r) => r.table == 'qna_categories',
+          );
+          expect(category.userId, loginA);
+          expect(category.authorization, 'Bearer $unrefreshed');
+        },
+      );
+
+      // 로그인이 바뀌었거나 읽는 쪽이 사라졌으면 분류 읽기 앞에서도 문의를 돌려주지
+      // 않는다. 토큰이 없는 것과 다르다.
+      test(
+        'the reader is gone while the message read is outstanding and the thread has a category: the thread is not returned and the category read is not sent',
+        () async {
+          await threadOfA(category: true);
+          final held = Completer<int?>();
+          tableGates['qna_messages'] = (_) => held.future;
+          var wanted = true;
+          final read = QnaRepository(
+            client: supabase,
+          ).getQaThreadById(42, stillWanted: () => wanted);
+          await Future<void>.delayed(Duration.zero);
+          await Future<void>.delayed(Duration.zero);
+          wanted = false;
+          held.complete(null);
+
+          await expectLater(read, throwsException);
+          expect(
+            capturedMockRequestUsers.map((r) => r.table),
+            ['qna_threads', 'qna_messages'],
+          );
+        },
+      );
+
       // 시계가 서버보다 앞선 기기에서는 서버가 방금 준 토큰도 기기의 시계로는 만료가
       // 가깝다. SDK 는 그런 기기에서 요청마다 갱신하고 그 토큰으로 보내며, 서버는 자기
       // 시계로 받아들인다. 이 읽기도 갱신한 토큰으로 나간다.
