@@ -544,6 +544,65 @@ void main() {
         },
       );
 
+      // 첫 읽기와 분류 읽기 앞에서도 먼저 갱신한다.
+      test(
+        'the token is inside the expiry margin before the first read: it is refreshed first and that read carries the new token',
+        () async {
+          await threadOfA();
+          mockTokenLife = const Duration(seconds: 10);
+          await supabase.auth.refreshSession();
+          final short = supabase.auth.currentSession!.accessToken;
+          mockTokenLife = const Duration(hours: 1);
+
+          final result = await QnaRepository(
+            client: supabase,
+          ).getQaThreadById(42);
+
+          expect(result.thread.id, 42);
+          final first = capturedMockRequestUsers.first;
+          expect((first.table, first.userId), ('qna_threads', loginA));
+          expect(first.authorization, isNot('Bearer $short'));
+          expect(
+            first.authorization,
+            'Bearer ${supabase.auth.currentSession!.accessToken}',
+          );
+        },
+      );
+
+      test(
+        'the token is inside the expiry margin before the category read: it is refreshed first and that read carries the new token',
+        () async {
+          await threadOfA(category: true);
+          final held = Completer<int?>();
+          tableGates['qna_messages'] = (_) => held.future;
+
+          final read = QnaRepository(client: supabase).getQaThreadById(42);
+          await Future<void>.delayed(Duration.zero);
+          await Future<void>.delayed(Duration.zero);
+          expect(
+            capturedMockRequestUsers.map((r) => r.table),
+            ['qna_threads', 'qna_messages'],
+            reason: 'precondition: the message read is outstanding',
+          );
+          mockTokenLife = const Duration(seconds: 10);
+          await supabase.auth.refreshSession();
+          final short = supabase.auth.currentSession!.accessToken;
+          mockTokenLife = const Duration(hours: 1);
+          held.complete(null);
+
+          await read;
+          final category = capturedMockRequestUsers.singleWhere(
+            (r) => r.table == 'qna_categories',
+          );
+          expect(category.userId, loginA);
+          expect(category.authorization, isNot('Bearer $short'));
+          expect(
+            category.authorization,
+            'Bearer ${supabase.auth.currentSession!.accessToken}',
+          );
+        },
+      );
+
       test(
         'the token is inside the expiry margin before the message read and cannot be refreshed: that read is not sent',
         () async {
@@ -652,6 +711,101 @@ void main() {
           held.complete(null);
 
           await expectLater(read, throwsException);
+        },
+      );
+
+      // 보내지 않을 읽기를 위해 토큰을 갱신하지 않는다. 갱신을 시작하기 전에 로그인과
+      // 읽는 쪽을 먼저 묻는다.
+      test(
+        'the reader is gone while the thread row is outstanding and the token is inside the expiry margin: no refresh is started',
+        () async {
+          await threadOfA();
+          final held = Completer<int?>();
+          tableGates['qna_threads'] = (_) => held.future;
+          var wanted = true;
+
+          final read = QnaRepository(
+            client: supabase,
+          ).getQaThreadById(42, stillWanted: () => wanted);
+          await Future<void>.delayed(Duration.zero);
+          mockTokenLife = const Duration(seconds: 10);
+          await supabase.auth.refreshSession();
+          mockTokenLife = const Duration(hours: 1);
+          var refreshes = 0;
+          onMockTokenRefresh = () async {
+            refreshes++;
+            return 200;
+          };
+          wanted = false;
+          held.complete(null);
+
+          await expectLater(read, throwsException);
+          expect(refreshes, 0);
+          expect(capturedMockRequestUsers.map((r) => r.table), ['qna_threads']);
+        },
+      );
+
+      test(
+        'another account signs in with a token inside the expiry margin while the thread row is outstanding: no refresh is started for it',
+        () async {
+          await threadOfA();
+          final held = Completer<int?>();
+          tableGates['qna_threads'] = (_) => held.future;
+
+          final read = QnaRepository(client: supabase).getQaThreadById(42);
+          await Future<void>.delayed(Duration.zero);
+          mockTokenLife = const Duration(seconds: 10);
+          nextSignInUserId = loginB;
+          await supabase.auth.signInWithPassword(
+            email: 'b@test.com',
+            password: 'x',
+          );
+          mockTokenLife = const Duration(hours: 1);
+          var refreshes = 0;
+          onMockTokenRefresh = () async {
+            refreshes++;
+            return 200;
+          };
+          held.complete(null);
+
+          await expectLater(read, throwsException);
+          expect(refreshes, 0);
+          expect(capturedMockRequestUsers.map((r) => r.table), ['qna_threads']);
+        },
+      );
+
+      // 이 코드가 갱신을 기다리는 사이에도 읽는 쪽이 사라질 수 있다. 기다린 뒤에 다시
+      // 묻고, 그 읽기를 보내지 않는다.
+      test(
+        'the reader is gone while this code refreshes the token before the message read: that read is not sent',
+        () async {
+          await threadOfA();
+          final held = Completer<int?>();
+          tableGates['qna_threads'] = (_) => held.future;
+          var wanted = true;
+
+          final read = QnaRepository(
+            client: supabase,
+          ).getQaThreadById(42, stillWanted: () => wanted);
+          await Future<void>.delayed(Duration.zero);
+          mockTokenLife = const Duration(seconds: 10);
+          await supabase.auth.refreshSession();
+          mockTokenLife = const Duration(hours: 1);
+          final refreshing = Completer<void>();
+          final release = Completer<void>();
+          onMockTokenRefresh = () async {
+            refreshing.complete();
+            await release.future;
+            return 200;
+          };
+          held.complete(null);
+          await refreshing.future;
+          wanted = false;
+          release.complete();
+
+          await expectLater(read, throwsException);
+          expect(supabase.auth.currentUser?.id, loginA);
+          expect(capturedMockRequestUsers.map((r) => r.table), ['qna_threads']);
         },
       );
 

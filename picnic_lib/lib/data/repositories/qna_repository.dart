@@ -118,9 +118,11 @@ class QnaRepository {
         }
       }
 
-      // 읽기 전마다 부른다. SDK 가 갱신을 기다릴 토큰이면 먼저 갱신한다. 로그인하지
-      // 않고 시작했으면 아무것도 하지 않는다.
+      // 읽기 전마다 부른다. SDK 가 갱신을 기다릴 토큰이면 먼저 갱신한다. 보내지 않을
+      // 읽기를 위해 갱신하지 않도록 로그인과 읽는 쪽을 먼저 묻는다. 로그인하지 않고
+      // 시작했으면 갱신하지 않는다.
       Future<void> freshenToken() async {
+        stopIfNoLongerWanted();
         if (startedBy == null) return;
         final usable = await refreshShortLivedAccessToken(
           timeout: _tokenRefreshTimeout,
