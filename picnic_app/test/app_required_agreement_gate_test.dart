@@ -413,6 +413,73 @@ void main() {
   );
 
   testWidgets(
+    'App does not open a link that waited when the app cannot confirm the consent the server stored, and opens it once after a confirmed save',
+    (tester) async {
+      final held = Completer<int?>();
+      tableGates[submitAgreementRpcKey] = (_) => held.future;
+      // 저장 응답의 시각이 따로 다시 읽은 시각과 다르다. 서버에는 두 동의가 있지만 앱은
+      // 저장을 확인하지 못한다.
+      rawTableBodies[submitAgreementRpcKey] = jsonEncode({
+        'user_id': _a,
+        'agreed': true,
+        'terms': '2026-12-02T00:00:00Z',
+        'privacy': '2026-12-02T00:00:00Z',
+      });
+      await start(tester);
+      // 다른 테스트가 쓰지 않는 링크. 2초 안에 다시 온 같은 링크는 버려진다.
+      BranchLinkService.instance.hold(
+        'https://applink.picnic.fan/vote/detail/33566',
+      );
+      await frames(tester, 3);
+      await agreeToBoth(tester);
+      expect(_submits(), hasLength(1), reason: 'the submit is pending');
+
+      // 응답을 기다리는 동안 앱이 뒤로 갔다 온다. 이 복귀의 확인은 건너뛴다.
+      _agree(_a);
+      for (final s in [
+        AppLifecycleState.inactive,
+        AppLifecycleState.hidden,
+        AppLifecycleState.paused,
+        AppLifecycleState.hidden,
+        AppLifecycleState.inactive,
+        AppLifecycleState.resumed,
+      ]) {
+        tester.binding.handleAppLifecycleStateChanged(s);
+      }
+      await frames(tester, 5);
+
+      held.complete(null);
+      await frames(tester);
+
+      expect(portal(), findsNothing);
+      expect(
+        votePages(),
+        isEmpty,
+        reason: 'a save that was not confirmed runs no waiting navigation',
+      );
+      expect(
+        container.read(requiredAgreementGateProvider),
+        isA<MemberGatePending>(),
+      );
+
+      rawTableBodies.remove(submitAgreementRpcKey);
+      tableGates.clear();
+      final l = AppLocalizations.of(
+        tester.element(find.byType(AlertDialog)),
+      );
+      await tester.tap(find.text(l.dialog_button_ok));
+      await frames(tester, 5);
+      await tester.tap(find.text(l.label_button_agreement).hitTestable());
+      await frames(tester);
+
+      expect(_submits(), hasLength(2));
+      expect(find.text('portal $_a'), findsOneWidget);
+      expect(votePages(), hasLength(1));
+      await stop(tester);
+    },
+  );
+
+  testWidgets(
     'App holds a link that arrives in the frame where the member gate closes, and opens it once after the same account agrees',
     (tester) async {
       _agree(_a);

@@ -535,6 +535,97 @@ void main() {
     },
   );
 
+  // 동의 화면의 요청(저장, 탈퇴)이 실패로 끝난 뒤의 확인. 닫는 답만 반영한다. 서버에
+  // 두 동의가 있어도 회원 화면을 열지 않는다. 실패한 저장 바로 뒤에 열면, 그 계정을
+  // 기다리던 이동이 저장을 확인하지 못한 채 실행된다.
+  group('after a failed request of the consent screen', () {
+    test(
+      'the server has both agreements: the account stays pending and is never a member',
+      () async {
+        watch();
+        expect(await settle(), isA<MemberGatePending>());
+        agree(_a);
+        final reads = statusReads().length;
+
+        notifier().recheckAfterFailedRequest();
+        expect(gate(), isA<MemberGateChecking>());
+        expect(await settle(), isA<MemberGatePending>());
+
+        expect(statusReads(), hasLength(reads + 1));
+        expect(states.whereType<MemberGateMember>(), isEmpty);
+        expect(fullProfileReads(), isEmpty);
+      },
+    );
+
+    test('the next check after it opens member access', () async {
+      watch();
+      expect(await settle(), isA<MemberGatePending>());
+      agree(_a);
+      notifier().recheckAfterFailedRequest();
+      expect(await settle(), isA<MemberGatePending>());
+
+      notifier().recheck();
+      expect(await settle(), isA<MemberGateMember>());
+    });
+
+    test('the account withdrew: inactive', () async {
+      watch();
+      expect(await settle(), isA<MemberGatePending>());
+      serverAnswersForWithdrawn();
+
+      notifier().recheckAfterFailedRequest();
+      expect(await settle(), isWithdrawn);
+    });
+
+    test('the server refuses the account: unavailable', () async {
+      watch();
+      expect(await settle(), isA<MemberGatePending>());
+      rawTableErrors[agreementStatusRpcKey] = (
+        status: 403,
+        body: refusal('REQUIRED_AGREEMENT_ACCOUNT_INACTIVE'),
+      );
+
+      notifier().recheckAfterFailedRequest();
+      expect(await settle(), isA<MemberGateUnavailable>());
+    });
+
+    test('the status cannot be read: unavailable', () async {
+      watch();
+      expect(await settle(), isA<MemberGatePending>());
+      tableGates[agreementStatusRpcKey] = (_) => Future<int?>.value(500);
+
+      notifier().recheckAfterFailedRequest();
+      expect(await settle(), isA<MemberGateUnavailable>());
+    });
+
+    test('there is still no consent: pending', () async {
+      watch();
+      expect(await settle(), isA<MemberGatePending>());
+
+      notifier().recheckAfterFailedRequest();
+      expect(gate(), isA<MemberGateChecking>());
+      expect(await settle(), isA<MemberGatePending>());
+    });
+
+    test(
+      'a status that cannot be read stays unavailable: nothing is read',
+      () async {
+        tableGates[agreementStatusRpcKey] = (_) => Future<int?>.value(500);
+        watch();
+        expect(await settle(), isA<MemberGateUnavailable>());
+        tableGates.clear();
+        agree(_a);
+        final reads = statusReads().length;
+
+        notifier().recheckAfterFailedRequest();
+        await turns();
+
+        expect(gate(), isA<MemberGateUnavailable>());
+        expect(statusReads(), hasLength(reads));
+      },
+    );
+  });
+
   // 확인된 회원을 다시 읽을 때는 두 읽기(동의 상태, 탈퇴 여부)를 함께 보낸다. 화면은
   // 열려 있다. 먼저 온 답이 "아니다"이면 다른 읽기(최대 30초)를 기다리지 않고 닫는다.
   group('foreground: the first negative answer closes the member', () {

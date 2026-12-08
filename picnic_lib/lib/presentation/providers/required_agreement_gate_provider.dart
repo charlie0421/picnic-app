@@ -194,6 +194,32 @@ class RequiredAgreementGate extends Notifier<MemberGateState> {
     }
   }
 
+  /// 동의 화면의 요청(저장, 탈퇴)이 실패로 끝난 뒤, 그 요청을 기다리느라 건너뛴 복귀
+  /// 확인을 한다.
+  ///
+  /// 닫는 답만 반영한다: 탈퇴한 계정이다, 서버가 이 계정을 거절한다, 읽지 못했다.
+  /// 서버가 이 계정의 두 동의가 있다고 답해도 회원 화면을 열지 않고 동의 대기로 둔다.
+  /// 실패한 저장 바로 뒤에 열면, 이 계정을 기다리던 이동(링크, 알림)이 저장을 확인하지
+  /// 못한 채 실행된다. 회원 화면은 다음 저장이 확인되거나 다음 확인(복귀, 다시 시도,
+  /// 앱 시작)이 연다.
+  ///
+  /// 동의 화면은 동의 대기에서만 보인다. 다른 상태에서는 [recheck] 와 같되, 읽지 못한
+  /// 상태는 그대로 둔다(다시 시도는 사람이 누른다).
+  void recheckAfterFailedRequest() {
+    if (!ref.mounted) return;
+    switch (state) {
+      case MemberGatePending():
+        _restart(mayOpen: false);
+      case MemberGateMember():
+        recheck();
+      case MemberGateGuest() ||
+          MemberGateChecking() ||
+          MemberGateUnavailable() ||
+          MemberGateInactive():
+        break;
+    }
+  }
+
   /// 동의 화면에서 저장을 확인한 뒤 부른다. [owner] 가 지금 로그인이고 [status]
   /// 가 그 계정의 확인된 동의이며, 지금 상태가 그 계정의 동의 대기일 때만 회원이
   /// 된다. 그렇지 않으면 서버에서 다시 확인한다.
@@ -242,13 +268,15 @@ class RequiredAgreementGate extends Notifier<MemberGateState> {
     return MemberGateChecking(user.id);
   }
 
-  void _restart() {
+  /// 닫힌 채로 처음부터 다시 확인한다. [mayOpen] 이 false 면 서버가 두 동의를
+  /// 확인해도 회원 화면을 열지 않고 동의 대기로 둔다([recheckAfterFailedRequest]).
+  void _restart({bool mayOpen = true}) {
     final userId = _userId;
     if (userId == null) return;
     final generation = ++_generation;
     _settled ??= Completer<MemberGateState>();
     _set(MemberGateChecking(userId));
-    scheduleMicrotask(() => _check(generation));
+    scheduleMicrotask(() => _check(generation, mayOpen: mayOpen));
   }
 
   /// 지금 계정의 동의 상태와 탈퇴 여부를 읽어 상태를 정한다. 읽지 못하면 회원이
@@ -263,7 +291,7 @@ class RequiredAgreementGate extends Notifier<MemberGateState> {
   /// 확인된 회원의 화면은 읽는 동안 열려 있다. 그래서 두 읽기 가운데 먼저 온 답이
   /// "아니다"이면 다른 읽기를 기다리지 않고 닫는다. 응답이 없는 읽기는 30초 뒤에야
   /// 끝나므로, 기다리면 그동안 회원 화면이 열려 있다.
-  Future<void> _check(int generation) async {
+  Future<void> _check(int generation, {bool mayOpen = true}) async {
     if (!ref.mounted || generation != _generation) return;
     final owner = AuthOwner.captureRef(ref);
     final userId = owner.userId;
@@ -323,7 +351,9 @@ class RequiredAgreementGate extends Notifier<MemberGateState> {
       next = MemberGateUnavailable(userId);
     } else {
       if (confirmed) return;
-      next = MemberGateMember(userId, status.status!);
+      next = mayOpen
+          ? MemberGateMember(userId, status.status!)
+          : MemberGatePending(userId);
     }
     _set(next);
   }

@@ -85,11 +85,14 @@ class _RequiredAgreementGateViewState
   /// [op] 가 상태를 정하지 못하고 끝났다(실패). 그 응답을 기다리느라 건너뛴 복귀
   /// 확인이 있으면 지금 한다. 건너뛴 확인을 잊으면, 기다리는 동안 탈퇴했거나 정지된
   /// 계정이 다음 복귀 때까지 동의 화면에 남는다.
+  ///
+  /// 이 확인은 닫는 답만 반영한다. 서버에 두 동의가 있어도 회원 화면을 열지 않는다.
+  /// 실패한 저장은 기다리던 이동을 실행하지 않는다.
   void _recheckIfSkippedDuring(int op) {
     if (_resumeSkippedDuring != op) return;
     _resumeSkippedDuring = null;
     if (!widget.enabled) return;
-    ref.read(requiredAgreementGateProvider.notifier).recheck();
+    ref.read(requiredAgreementGateProvider.notifier).recheckAfterFailedRequest();
   }
 
   /// 이용약관에 동의한 계정과 로그인. 개인정보 동의는 이 소유자가 그대로일 때만

@@ -786,6 +786,63 @@ void main() {
   );
 
   testWidgets(
+    'resume from background while the submit is outstanding, and the app cannot confirm the consent the server stored: the check then does not open the app',
+    (tester) async {
+      final held = Completer<int?>();
+      tableGates[submitAgreementRpcKey] = (_) => held.future;
+      // 저장 응답의 시각이 따로 다시 읽은 시각과 다르다. 서버에는 두 동의가 있지만 앱은
+      // 저장을 확인하지 못한다.
+      rawTableBodies[submitAgreementRpcKey] = jsonEncode({
+        'user_id': _a,
+        'agreed': true,
+        'terms': '2026-12-02T00:00:00Z',
+        'privacy': '2026-12-02T00:00:00Z',
+      });
+      await start(tester);
+      await settle(tester);
+      await tapAgree(tester);
+      await tapAgree(tester);
+      expect(_submits(), hasLength(1), reason: 'the submit is pending');
+      final reads = statusReads();
+
+      _agree(_a);
+      background(tester);
+      foreground(tester);
+      await settle(tester);
+      expect(statusReads(), reads, reason: 'no check beside the submit');
+
+      held.complete(null);
+      await settle(tester);
+
+      expect(
+        container.read(requiredAgreementGateProvider),
+        isA<MemberGatePending>(),
+        reason: 'a save that was not confirmed does not open the app',
+      );
+      expect(builds, isEmpty);
+      expect(find.textContaining('protected'), findsNothing);
+      expect(find.text(l(tester).message_agreement_fail), findsOneWidget);
+      expect(
+        statusReads(),
+        reads + 2,
+        reason: 'the read-back of the submit, then the skipped check',
+      );
+
+      // 다음 저장이 확인되면 열린다.
+      rawTableBodies.remove(submitAgreementRpcKey);
+      tableGates.clear();
+      await tester.tap(find.text(l(tester).dialog_button_ok));
+      await settle(tester, 5);
+      expect(privacy(), findsOneWidget, reason: 'the privacy step is kept');
+      await tapAgree(tester);
+      await settle(tester);
+      expect(_submits(), hasLength(2));
+      expect(find.text('protected $_a'), findsOneWidget);
+      await stop(tester);
+    },
+  );
+
+  testWidgets(
     'resume from background while the withdrawal is outstanding, and the withdrawal fails: the server is asked then',
     (tester) async {
       final held = Completer<void>();
