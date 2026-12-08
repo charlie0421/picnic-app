@@ -33,7 +33,7 @@ final class UserInfoProvider
   UserInfo create() => UserInfo();
 }
 
-String _$userInfoHash() => r'2985637ac44a988a9ef84bbf6e1bc3cd5423d989';
+String _$userInfoHash() => r'3a6f76f94466c5cb7a9269cbba258d35559c48da';
 
 abstract class _$UserInfo extends $AsyncNotifier<UserProfilesModel?> {
   FutureOr<UserProfilesModel?> build();
@@ -54,39 +54,6 @@ abstract class _$UserInfo extends $AsyncNotifier<UserProfilesModel?> {
     element.handleValue(ref, created);
   }
 }
-
-@ProviderFor(setAgreement)
-const setAgreementProvider = SetAgreementProvider._();
-
-final class SetAgreementProvider
-    extends $FunctionalProvider<AsyncValue<bool>, bool, FutureOr<bool>>
-    with $FutureModifier<bool>, $FutureProvider<bool> {
-  const SetAgreementProvider._()
-    : super(
-        from: null,
-        argument: null,
-        retry: null,
-        name: r'setAgreementProvider',
-        isAutoDispose: true,
-        dependencies: null,
-        $allTransitiveDependencies: null,
-      );
-
-  @override
-  String debugGetCreateSourceHash() => _$setAgreementHash();
-
-  @$internal
-  @override
-  $FutureProviderElement<bool> $createElement($ProviderPointer pointer) =>
-      $FutureProviderElement(pointer);
-
-  @override
-  FutureOr<bool> create(Ref ref) {
-    return setAgreement(ref);
-  }
-}
-
-String _$setAgreementHash() => r'f3bc7175872263d3c9b9e06fb528e0e068516846';
 
 @ProviderFor(agreement)
 const agreementProvider = AgreementProvider._();

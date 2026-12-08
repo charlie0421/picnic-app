@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:convert';
 
+import 'package:flutter/foundation.dart' show visibleForTesting;
 import 'package:picnic_lib/core/errors/auth_exception.dart';
 import 'package:picnic_lib/core/services/auth/auth_service_helper.dart';
 import 'package:picnic_lib/core/services/auth/social_login/apple_login.dart';
@@ -51,7 +52,12 @@ class AuthService {
        _networkService = networkService ?? NetworkConnectivityService(),
        _loginProviders = loginProviders ?? _createDefaultLoginProviders();
 
+  /// 테스트에서 소셜 로그인을 대신한다. 테스트 뒤에 null 로 되돌린다.
+  @visibleForTesting
+  static Map<supa.OAuthProvider, SocialLogin>? testLoginProviders;
+
   static Map<supa.OAuthProvider, SocialLogin> _createDefaultLoginProviders() =>
+      testLoginProviders ??
       {
         // Google 로그인 재활성화 - 플랫폼별 권장 설정 적용
         supa.OAuthProvider.google: GoogleLogin(),
@@ -59,7 +65,12 @@ class AuthService {
         supa.OAuthProvider.kakao: KakaoLogin(),
       };
 
-  Future<supa.User?> signInWithProvider(supa.OAuthProvider provider) async {
+  /// [onSignedIn] 은 세션이 생긴 직후, 다른 일을 기다리기 전에 불린다. 이 로그인의
+  /// 계정을 잡아 두는 데 쓴다. 뒤의 작업을 기다리는 동안 계정이 바뀔 수 있다.
+  Future<supa.User?> signInWithProvider(
+    supa.OAuthProvider provider, {
+    void Function(Session session)? onSignedIn,
+  }) async {
     try {
       if (await DeviceManager.isDeviceBanned()) {
         throw PicnicAuthExceptions.deviceBanned();
@@ -86,6 +97,12 @@ class AuthService {
 
       if (response.session == null || response.user == null) {
         throw PicnicAuthExceptions.invalidToken();
+      }
+      try {
+        onSignedIn?.call(response.session!);
+      } catch (e, s) {
+        // 부른 쪽이 사라졌어도 로그인 뒤의 작업은 계속한다.
+        logger.w('onSignedIn failed', error: e, stackTrace: s);
       }
 
       await DeviceManager.registerDevice(response.user!.id);

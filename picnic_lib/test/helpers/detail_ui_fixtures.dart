@@ -32,7 +32,10 @@ class DetailQnaRepository extends QnaRepository {
   static int sendAttempts = 0;
   int loads = 0;
   @override
-  Future<QaThreadWithMessages> getQaThreadById(int threadId) async {
+  Future<QaThreadWithMessages> getQaThreadById(
+    int threadId, {
+    bool Function()? stillWanted,
+  }) async {
     if (failFirst && loads++ == 0) {
       throw StateError('local fixture load failure');
     }

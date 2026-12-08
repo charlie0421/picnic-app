@@ -1,10 +1,13 @@
 import 'dart:async';
 import 'dart:convert';
 
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:picnic_lib/core/services/auth/auth_owner.dart';
 import 'package:picnic_lib/core/services/auth/auth_service.dart';
 import 'package:picnic_lib/core/utils/logger.dart';
 import 'package:picnic_lib/data/models/user_profiles.dart';
 import 'package:picnic_lib/presentation/providers/navigation_provider.dart';
+import 'package:picnic_lib/presentation/providers/required_agreement_gate_provider.dart';
 import 'package:picnic_lib/presentation/providers/user_info_provider_helper.dart';
 import 'package:picnic_lib/supabase_options.dart';
 import 'package:riverpod_annotation/riverpod_annotation.dart';
@@ -13,6 +16,9 @@ import 'package:supabase_flutter/supabase_flutter.dart'
     show AuthState, Session, SupabaseClient;
 
 part '../../generated/providers/user_info_provider.g.dart';
+
+const _profileColumns =
+    'id,avatar_url,star_candy,nickname,email,star_candy_bonus,is_admin,is_super_admin,birth_date,gender,birth_time,deleted_at,user_agreement(id,terms,privacy)';
 
 @Riverpod(keepAlive: true)
 class UserInfo extends _$UserInfo {
@@ -52,6 +58,15 @@ class UserInfo extends _$UserInfo {
       logger.i('User is not logged in');
       return null;
     }
+    if (RequiredAgreementPolicy.enforced) {
+      // 동의를 확인한 회원만 프로필을 읽는다. 확인되면 다시 빌드된다(PICNIC-3353).
+      final member = ref.watch(
+        requiredAgreementGateProvider.select(
+          (s) => s is MemberGateMember ? s.userId : null,
+        ),
+      );
+      if (member == null || member != currentUserId) return null;
+    }
 
     final owner = _AvatarOwner(client, currentUserId!);
     final removeOwnerDisposer = ref.onDispose(owner.close);
@@ -78,6 +93,47 @@ class UserInfo extends _$UserInfo {
     }
   }
 
+  /// 로그인한 [owner] 의 프로필. [getUserProfiles] 와 달리 조회 실패를
+  /// "프로필 없음"과 구분한다. 실패한 조회로 동의 화면을 띄우지 않기 위해서다
+  /// (PICNIC-3353).
+  Future<({bool ok, UserProfilesModel? profile})> readLoginProfile(
+    AuthOwner owner,
+  ) async {
+    final userId = owner.userId;
+    if (userId == null) return (ok: false, profile: null);
+    final client = supabase;
+    final generation = _profileGeneration;
+    try {
+      // maybeSingle() 은 깨진 본문과 빈 본문도 null 로 만든다. 목록으로 읽어 빈
+      // 목록일 때만 "없음"으로 본다.
+      final rows = await client
+          .from('user_profiles')
+          .select(_profileColumns)
+          .eq('id', userId)
+          .timeout(const Duration(seconds: 30));
+      if (rows.length > 1 || rows.any((r) => r['id'] != userId)) {
+        throw StateError('Unexpected profile rows');
+      }
+      final profile = rows.isEmpty
+          ? null
+          : UserProfilesModel.fromJson(rows.single);
+      // 늦은 응답이 새 로그인이나 더 새로운 빌드의 프로필을 덮어쓰지 않게 한다.
+      // 확인과 대입 사이에 await 가 없다.
+      if (profile != null &&
+          await owner.stillCurrent() &&
+          owner.isCurrent &&
+          ref.mounted &&
+          generation == _profileGeneration) {
+        state = AsyncValue.data(profile);
+      }
+      return (ok: true, profile: profile);
+    } catch (_) {
+      // getUserProfiles 와 같이 오류의 내용(개인정보가 있을 수 있다)을 남기지 않는다.
+      logger.e('Error reading the login profile');
+      return (ok: false, profile: null);
+    }
+  }
+
   Future<UserProfilesModel?> getUserProfiles() async {
     if (!isSupabaseLoggedSafely) {
       logger.i('User is not logged in');
@@ -86,6 +142,11 @@ class UserInfo extends _$UserInfo {
 
     final client = supabase;
     final ownerId = client.auth.currentUser!.id;
+    if (RequiredAgreementPolicy.enforced &&
+        !isConfirmedMember(ref.read(requiredAgreementGateProvider), ownerId)) {
+      // 동의 전에는 회원 프로필을 읽지 않는다(PICNIC-3353).
+      return null;
+    }
     final owner = _AvatarOwner(client, ownerId);
     final generation = _profileGeneration;
     // A direct caller (login/withdrawal) still needs its owned result if the
@@ -96,9 +157,7 @@ class UserInfo extends _$UserInfo {
       // read authoritative balances from walletSummaryProvider.
       final response = await client
           .from('user_profiles')
-          .select(
-            'id,avatar_url,star_candy,nickname,email,star_candy_bonus,is_admin,is_super_admin,birth_date,gender,birth_time,deleted_at,user_agreement(id,terms,privacy)',
-          )
+          .select(_profileColumns)
           .eq('id', ownerId)
           .maybeSingle()
           .timeout(const Duration(seconds: 30));
@@ -366,29 +425,6 @@ bool _isSignedInAs(Object client, String userId) {
         supabase.auth.currentUser?.id == userId;
   } on StateError {
     // 클라이언트가 더 이상 없다.
-    return false;
-  }
-}
-
-@riverpod
-Future<bool> setAgreement(Ref ref) async {
-  logger.i('Setting user agreement');
-  if (!isSupabaseLoggedSafely) {
-    logger.w('Cannot set agreement: user not logged in');
-    return false;
-  }
-  try {
-    await supabase.auth.refreshSession();
-    await supabase.from('user_agreement').upsert({
-      'id': supabase.auth.currentUser!.id,
-      'terms': 'now',
-      'privacy': 'now',
-    }).select();
-
-    logger.i('User agreement set successfully');
-    return true;
-  } catch (e, s) {
-    logger.e('Error setting user agreement', error: e, stackTrace: s);
     return false;
   }
 }

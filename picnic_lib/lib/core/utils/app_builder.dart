@@ -44,6 +44,8 @@ class AppBuilder {
   /// [supportedLocales] 지원하는 언어 로케일 목록
   /// [localizationsDelegates] 국제화 델리게이트 목록
   /// [locale] 현재 언어 로케일
+  /// [startOnHome] true 면 내비게이터는 언제나 [home] 하나로 시작한다. 플랫폼이 준
+  /// 최초 경로가 등록된 화면의 경로여도 그 화면을 올리지 않는다.
   static Widget buildApp({
     required GlobalKey<NavigatorState> navigatorKey,
     required GlobalKey<ScaffoldMessengerState> scaffoldKey,
@@ -54,6 +56,8 @@ class AppBuilder {
     required List<LocalizationsDelegate<dynamic>> localizationsDelegates,
     required List<Locale> supportedLocales,
     required Locale locale,
+    TransitionBuilder? builder,
+    bool startOnHome = false,
   }) {
     // ScreenUtil 초기화 문제를 해결하기 위한 개선된 구현
     return ScreenUtilInit(
@@ -87,6 +91,8 @@ class AppBuilder {
               localizationsDelegates: localizationsDelegates,
               supportedLocales: supportedLocales,
               locale: locale,
+              builder: builder,
+              startOnHome: startOnHome,
             );
 
         return safeChild;
@@ -102,6 +108,8 @@ class AppBuilder {
         localizationsDelegates: localizationsDelegates,
         supportedLocales: supportedLocales,
         locale: locale,
+        builder: builder,
+        startOnHome: startOnHome,
       ),
     );
   }
@@ -117,6 +125,8 @@ class AppBuilder {
     required List<LocalizationsDelegate<dynamic>> localizationsDelegates,
     required List<Locale> supportedLocales,
     required Locale locale,
+    TransitionBuilder? builder,
+    bool startOnHome = false,
   }) {
     // OverlaySupport 토스트는 MaterialApp 바깥 오버레이에 그려지므로, 글자 크기
     // 상한은 그 위에 둔다. 앱·다이얼로그·토스트가 모두 같은 상한을 받는다.
@@ -134,6 +144,8 @@ class AppBuilder {
             localizationsDelegates: localizationsDelegates,
             supportedLocales: supportedLocales,
             locale: locale,
+            builder: builder,
+            startOnHome: startOnHome,
           ),
         ),
       ),
@@ -151,8 +163,10 @@ class AppBuilder {
     required List<LocalizationsDelegate<dynamic>> localizationsDelegates,
     required List<Locale> supportedLocales,
     required Locale locale,
+    TransitionBuilder? builder,
+    bool startOnHome = false,
   }) {
-    return MaterialApp(
+    final app = MaterialApp(
       navigatorKey: navigatorKey,
       navigatorObservers: AppAnalytics.buildNavigatorObservers(),
       // 원복: 앱에서 전달한 scaffoldKey 사용
@@ -161,7 +175,18 @@ class AppBuilder {
       theme: applySystemNavigationBarInset(theme),
       debugShowCheckedModeBanner: false,
       routes: routes,
-      home: home,
+      // Flutter 는 home 과 onGenerateInitialRoutes 를 함께 받지 않는다. 그래서
+      // [startOnHome] 이면 home 을 기본 경로의 화면으로 직접 만든다.
+      home: startOnHome ? null : home,
+      onGenerateRoute: startOnHome ? _homeRoute : null,
+      onGenerateInitialRoutes: startOnHome
+          ? (_) => Navigator.defaultGenerateInitialRoutes(
+              navigatorKey.currentState!,
+              Navigator.defaultRouteName,
+            )
+          : null,
+      // 내비게이터 바깥에 두는 앱 공통 층. PICNIC 은 필수 동의 확인을 둔다.
+      builder: builder,
       locale: locale,
       supportedLocales: supportedLocales,
       localizationsDelegates: localizationsDelegates,
@@ -195,7 +220,18 @@ class AppBuilder {
         return locale;
       },
     );
+    return startOnHome ? _HomeScope(home: home, child: app) : app;
   }
+
+  /// 기본 경로("/")의 화면. home 은 [_HomeScope] 에서 읽는다. 그래서 앱이 home 을
+  /// 바꿔 다시 그리면(시작 화면 → 포털) 이미 올라간 이 경로도 새 home 을 보여 준다.
+  static Route<dynamic>? _homeRoute(RouteSettings settings) =>
+      settings.name == Navigator.defaultRouteName
+      ? MaterialPageRoute<dynamic>(
+          settings: settings,
+          builder: (_) => const _HomeView(),
+        )
+      : null;
 
   /// [child] 아래의 시스템 글자 크기를 [kAppMaxTextScaleFactor] 로 제한한다.
   ///
@@ -286,4 +322,23 @@ class AppBuilder {
       return false;
     }
   }
+}
+
+/// [AppBuilder.buildApp] 의 home 을 내비게이터 아래로 전한다(`startOnHome`).
+class _HomeScope extends InheritedWidget {
+  const _HomeScope({required this.home, required super.child});
+
+  final Widget home;
+
+  @override
+  bool updateShouldNotify(_HomeScope old) => !identical(home, old.home);
+}
+
+/// 기본 경로의 화면. 지금의 home 을 보여 준다.
+class _HomeView extends StatelessWidget {
+  const _HomeView();
+
+  @override
+  Widget build(BuildContext context) =>
+      context.dependOnInheritedWidgetOfExactType<_HomeScope>()!.home;
 }

@@ -2,23 +2,27 @@ import 'package:flutter/material.dart';
 import 'package:flutter_markdown/flutter_markdown.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_svg/flutter_svg.dart';
-import 'package:overlay_loading_progress/overlay_loading_progress.dart';
+import 'package:picnic_lib/core/services/agreement_service.dart';
+import 'package:picnic_lib/core/services/auth/auth_owner.dart';
 import 'package:picnic_lib/core/utils/date.dart';
-import 'package:picnic_lib/core/utils/logger.dart';
 import 'package:picnic_lib/core/utils/ui.dart';
 import 'package:picnic_lib/data/models/policy.dart';
 import 'package:picnic_lib/l10n/app_localizations.dart';
 import 'package:picnic_lib/presentation/common/navigator_key.dart';
 import 'package:picnic_lib/presentation/dialogs/simple_dialog.dart';
+import 'package:picnic_lib/presentation/pages/signup/sign_up_host.dart';
 import 'package:picnic_lib/presentation/providers/navigation_provider.dart';
 import 'package:picnic_lib/presentation/providers/policy_provider.dart';
-import 'package:picnic_lib/presentation/providers/user_info_provider.dart';
+import 'package:picnic_lib/presentation/providers/required_agreement_gate_provider.dart';
 import 'package:picnic_lib/presentation/widgets/error.dart';
+import 'package:picnic_lib/presentation/widgets/ui/pulse_loading_indicator.dart';
 import 'package:picnic_lib/ui/style.dart';
-import 'package:sentry_flutter/sentry_flutter.dart';
 
 class AgreementPrivacyPage extends ConsumerStatefulWidget {
-  const AgreementPrivacyPage({super.key});
+  const AgreementPrivacyPage({super.key, this.owner});
+
+  /// 이 동의 화면을 연 계정. 없으면 화면이 열린 시점의 로그인 계정이다.
+  final AuthOwner? owner;
 
   @override
   ConsumerState<AgreementPrivacyPage> createState() =>
@@ -26,9 +30,93 @@ class AgreementPrivacyPage extends ConsumerStatefulWidget {
 }
 
 class _AgreementPrivacyPageState extends ConsumerState<AgreementPrivacyPage> {
+  late final ProviderContainer _container;
+  late final AuthOwner _owner;
+  bool _submitting = false;
+
   @override
   void initState() {
     super.initState();
+    _container = ProviderScope.containerOf(context, listen: false);
+    _owner = widget.owner ?? AuthOwner.capture(_container);
+  }
+
+  Future<void> _submit() async {
+    if (_submitting) return;
+    setState(() => _submitting = true);
+    // 결과를 처리할 때 이 화면이 없을 수 있다. 닫을 경로를 지금 잡아 둔다.
+    final host = ModalRoute.of(context);
+    final outcome = await submitAgreement(_owner);
+    if (mounted) setState(() => _submitting = false);
+    if (_owner.isScopeDisposed) return;
+
+    // 저장하는 동안 사용자가 화면을 떠났으면 안내 없이 끝낸다.
+    final onScreen = mounted && (host?.isActive ?? false);
+    final status = outcome.status;
+    if (outcome.result == AgreementResult.stored &&
+        status != null &&
+        _owner.isCurrent) {
+      // 앱의 동의 확인 상태도 이 계정의 확인된 동의로 맞춘다.
+      _container
+          .read(requiredAgreementGateProvider.notifier)
+          .confirmAgreed(_owner, status);
+    }
+    switch (outcome.result) {
+      case AgreementResult.stored when _owner.isCurrent:
+        // 이미 저장돼 있던 동의도 처음 동의한 서버 시각으로 알린다.
+        if (onScreen) _showStored(host, outcome.storedAt);
+      case AgreementResult.failed when _owner.isCurrent:
+        if (onScreen) _showFailed();
+      case AgreementResult.accountChanged ||
+          AgreementResult.stored ||
+          AgreementResult.failed:
+        resetSignUpOf(_container, _owner);
+        closeSignUpHost(host);
+    }
+  }
+
+  void _showStored(ModalRoute<dynamic>? host, DateTime? storedAt) {
+    Route<dynamic>? dialog;
+    showSimpleDialog(
+      title: AppLocalizations.of(context).title_dialog_success,
+      contentWidget: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Text(
+            AppLocalizations.of(context).message_agreement_success,
+            style: getTextStyle(AppTypo.body16R, AppColors.grey900),
+          ),
+          const SizedBox(height: 10),
+          Text(
+            formatDateTimeSeconds(storedAt),
+            style: getTextStyle(AppTypo.caption10SB, AppColors.grey500),
+          ),
+        ],
+      ),
+      onOk: () {
+        if (!ownsTop(_owner, dialog)) return;
+        // 결과 창을 닫고, 이 동의 화면의 경로만 닫는다.
+        dialog!.navigator?.pop();
+        resetSignUpOf(_container, _owner);
+        closeSignUpHost(host);
+      },
+    );
+    dialog = topRouteOf(navigatorKey.currentState);
+    closeWithOwner(_owner, dialog);
+  }
+
+  void _showFailed() {
+    Route<dynamic>? dialog;
+    showSimpleDialog(
+      title: AppLocalizations.of(context).title_dialog_error,
+      content: AppLocalizations.of(context).message_agreement_fail,
+      onOk: () {
+        if (!ownsTop(_owner, dialog)) return;
+        dialog!.navigator?.pop();
+      },
+    );
+    dialog = topRouteOf(navigatorKey.currentState);
+    closeWithOwner(_owner, dialog);
   }
 
   @override
@@ -38,11 +126,19 @@ class _AgreementPrivacyPageState extends ConsumerState<AgreementPrivacyPage> {
 
   @override
   Widget build(BuildContext context) {
+    // 동의 전이므로 회원 프로필을 지켜보지 않는다(PICNIC-3353).
     final asyncPolicyState = ref.watch(asyncPolicyProvider);
-    ref.watch(userInfoProvider);
 
     return asyncPolicyState.when(
-      data: (data) => _buildPrivacy(data),
+      data: (data) => Stack(
+        children: [
+          _buildPrivacy(data),
+          if (_submitting) ...[
+            const ModalBarrier(dismissible: false, color: Colors.black26),
+            const Center(child: LargePulseLoadingIndicator()),
+          ],
+        ],
+      ),
       error: (error, stackTrace) =>
           buildErrorView(context, error: error, stackTrace: stackTrace),
       loading: () => buildLoadingOverlay(),
@@ -130,91 +226,7 @@ class _AgreementPrivacyPageState extends ConsumerState<AgreementPrivacyPage> {
             crossAxisAlignment: CrossAxisAlignment.center,
             children: [
               ElevatedButton(
-                onPressed: () async {
-                  try {
-                    OverlayLoadingProgress.start(context);
-
-                    bool ret = await ref.read(setAgreementProvider.future);
-                    logger.i(ret);
-                    if (ret == true) {
-                      WidgetsBinding.instance.addPostFrameCallback((_) {
-                        showSimpleDialog(
-                          title: AppLocalizations.of(
-                            context,
-                          ).title_dialog_success,
-                          contentWidget: Column(
-                            mainAxisSize: MainAxisSize.min,
-                            children: [
-                              Text(
-                                AppLocalizations.of(
-                                  context,
-                                ).message_agreement_success,
-                                style: getTextStyle(
-                                  AppTypo.body16R,
-                                  AppColors.grey900,
-                                ),
-                              ),
-                              const SizedBox(height: 10),
-                              Text(
-                                formatCurrentTime(),
-                                style: getTextStyle(
-                                  AppTypo.caption10SB,
-                                  AppColors.grey500,
-                                ),
-                              ),
-                            ],
-                          ),
-                          onOk: () {
-                            navigationInfoNotifier.setResetStackSignUp();
-                            final navContext = navigatorKey.currentContext;
-                            if (navContext != null && navContext.mounted) {
-                              Navigator.of(navContext).pop();
-                              Navigator.of(navContext).pop();
-                            }
-                          },
-                        );
-                      });
-                    } else {
-                      WidgetsBinding.instance.addPostFrameCallback((_) {
-                        showSimpleDialog(
-                          title: AppLocalizations.of(
-                            context,
-                          ).title_dialog_error,
-                          content: AppLocalizations.of(
-                            context,
-                          ).message_agreement_fail,
-                          onOk: () {
-                            final navContext = navigatorKey.currentContext;
-                            if (navContext != null && navContext.mounted) {
-                              Navigator.of(navContext).pop();
-                            }
-                          },
-                        );
-                      });
-                    }
-                  } catch (e, s) {
-                    logger.e('error', error: e, stackTrace: s);
-                    Sentry.captureException(e, stackTrace: s);
-
-                    WidgetsBinding.instance.addPostFrameCallback((_) {
-                      showSimpleDialog(
-                        title: AppLocalizations.of(context).title_dialog_error,
-                        content: AppLocalizations.of(
-                          context,
-                        ).message_agreement_fail,
-                        onOk: () {
-                          final navContext = navigatorKey.currentContext;
-                          if (navContext != null && navContext.mounted) {
-                            Navigator.of(navContext).pop();
-                          }
-                        },
-                      );
-                    });
-                    rethrow;
-                  } finally {
-                    OverlayLoadingProgress.stop();
-                  }
-                },
+                onPressed: _submitting ? null : _submit,
                 child: Text(
                   AppLocalizations.of(context).label_button_agreement,
                   style: getTextStyle(AppTypo.body16B, AppColors.grey00),

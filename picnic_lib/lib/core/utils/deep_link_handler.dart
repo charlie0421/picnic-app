@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:picnic_lib/core/services/auth/auth_owner.dart';
 import 'package:picnic_lib/core/utils/app_initializer_helper.dart';
 import 'package:picnic_lib/core/utils/deep_link_navigation_plan.dart';
 import 'package:picnic_lib/core/utils/logger.dart';
@@ -17,9 +18,11 @@ import 'package:picnic_lib/presentation/pages/vote/vote_detail_achieve_page.dart
 import 'package:picnic_lib/presentation/pages/vote/vote_detail_page.dart';
 import 'package:picnic_lib/presentation/pages/vote/vote_list_page.dart';
 import 'package:picnic_lib/presentation/providers/navigation_provider.dart';
+import 'package:picnic_lib/presentation/providers/required_agreement_gate_provider.dart';
 import 'package:picnic_lib/presentation/providers/user_info_provider.dart';
 import 'package:picnic_lib/presentation/screens/privacy.dart';
 import 'package:picnic_lib/presentation/screens/terms.dart';
+import 'package:picnic_lib/supabase_options.dart';
 
 /// Deep link URL routing logic extracted from [AppInitializer].
 ///
@@ -79,7 +82,7 @@ class DeepLinkHandler {
             if (await _handlePost(uri, navigationNotifier)) return;
             break;
           case 'qna':
-            if (await _handleQna(uri, navigationNotifier)) return;
+            if (await _handleQna(uri, navigationNotifier, ref)) return;
             break;
         }
       }
@@ -192,19 +195,40 @@ class DeepLinkHandler {
     return true;
   }
 
-  /// Returns `true` if navigation was handled successfully.
+  /// Returns `true` if the link was a Q&A link.
+  ///
+  /// 문의 링크로 인식한 뒤에는(스레드 번호가 있다) 언제나 true 다. 읽지 못했어도 정적
+  /// 경로 처리로 넘기지 않는다. 그 처리는 회원 프로필 읽기를 시작한다.
   static Future<bool> _handleQna(
     Uri uri,
     NavigationInfo navigationNotifier,
+    WidgetRef ref,
   ) async {
     if (uri.pathSegments.length < 2) return false;
-    final questionIdStr = uri.pathSegments[1];
-    if (questionIdStr.isEmpty) return false;
+    final threadId = int.tryParse(uri.pathSegments[1]);
+    if (threadId == null) return false;
 
+    // 문의는 계정의 것이다. 링크를 연 로그인이 응답을 기다리는 사이 끝나면(로그아웃,
+    // 다른 계정, 같은 계정의 새 로그인) 열지 않는다(PICNIC-3353). 열면 앞 로그인의
+    // 문의 제목과 상태가 다음 사람의 화면에 보인다. 계정 ID 만 비교하면 A → B → A 와
+    // 같은 계정의 재로그인을 놓치므로 로그인(세션)으로 비교한다.
+    final openedBy = liveAuthLogin();
+    bool sameAccount() => isSameAuthLogin(liveAuthLogin(), openedBy);
     try {
-      final threadId = int.parse(questionIdStr);
-      final repo = QnaRepository();
-      final withMsgs = await repo.getQaThreadById(threadId);
+      // 문의 전체(스레드 행, 메시지, 분류 이름)를 읽은 뒤에만 화면을 연다. 스레드 행만
+      // 읽고 열면, 뒤 읽기가 실패한 화면에 문의의 제목과 상태가 남는다. 그 사이
+      // 로그아웃했으면 다음 사람이 그것을 본다.
+      //
+      // 읽기마다 링크를 연 로그인의 토큰을 싣는다. 읽기를 보내기 전마다 로그인과 회원
+      // 확인을 다시 보고, 하나라도 바뀌었으면 뒤 읽기를 보내지 않고 화면도 열지
+      // 않는다([QnaRepository.getQaThreadById]). 앱의 클라이언트를 그대로 쓴다
+      // (운영에서는 같은 인스턴스다).
+      final repo = QnaRepository(client: supabase);
+      final loaded = await repo.getQaThreadById(
+        threadId,
+        stillWanted: () => memberGateOpen(ref),
+      );
+      if (!sameAccount()) return true;
       final context = navigatorKey.currentContext;
       if (context == null) {
         logger.w('Navigator context가 없어 QnA 페이지를 열 수 없습니다');
@@ -213,13 +237,13 @@ class DeepLinkHandler {
       _pushFullScreenPage(
         context,
         navigationNotifier,
-        QnaThreadDetailPage(thread: withMsgs.thread, syncNavigation: false),
+        QnaThreadDetailPage(thread: loaded.thread, syncNavigation: false),
+        stillWanted: sameAccount,
       );
-      return true;
     } catch (e, s) {
-      logger.e('QnA thread 로드 실패: $questionIdStr', error: e, stackTrace: s);
-      return false;
+      logger.e('QnA thread 로드 실패: $threadId', error: e, stackTrace: s);
     }
+    return true;
   }
 
   static void _handleStaticPages(Uri uri, WidgetRef ref) {
@@ -281,13 +305,22 @@ class DeepLinkHandler {
   }
 
   /// Pushes a full-screen page with bottom nav hidden during navigation.
+  ///
+  /// 올리는 일은 다음 프레임 뒤로 미뤄진다. 그 사이 내비게이터가 사라졌거나(필수 동의
+  /// 확인이 닫히면 앱 내비게이터가 없어진다) [stillWanted] 가 false 가 되면 올리지
+  /// 않고 하단 내비게이션만 되돌린다.
   static void _pushFullScreenPage(
     BuildContext context,
     NavigationInfo navigationNotifier,
-    Widget page,
-  ) {
+    Widget page, {
+    bool Function()? stillWanted,
+  }) {
     navigationNotifier.setShowBottomNavigation(false);
     WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!context.mounted || !(stillWanted?.call() ?? true)) {
+        navigationNotifier.setShowBottomNavigation(true);
+        return;
+      }
       Navigator.of(context)
           .push(MaterialPageRoute(builder: (_) => page))
           .whenComplete(() {

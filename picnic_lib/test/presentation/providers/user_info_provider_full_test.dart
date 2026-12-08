@@ -323,53 +323,6 @@ void main() {
     });
   });
 
-  group('setAgreement provider', () {
-    late ProviderContainer container;
-
-    setUp(() {
-      setupMockSupabase({
-        'user_agreement': [
-          {
-            'id': 'test-user-id',
-            'terms': 'now',
-            'privacy': 'now',
-          },
-        ],
-      }, userId: 'test-user-id');
-      container = ProviderContainer();
-    });
-
-    tearDown(() {
-      container.dispose();
-      tearDownMockSupabase();
-    });
-
-    test('setAgreement returns bool', () async {
-      final result = await container.read(setAgreementProvider.future);
-      expect(result, isA<bool>());
-    });
-  });
-
-  group('setAgreement provider - not logged in', () {
-    late ProviderContainer container;
-
-    setUp(() {
-      setupMockSupabase({
-        'user_agreement': [],
-      });
-      container = ProviderContainer();
-    });
-
-    tearDown(() {
-      container.dispose();
-      tearDownMockSupabase();
-    });
-
-    test('setAgreement returns false when not logged in', () async {
-      final result = await container.read(setAgreementProvider.future);
-      expect(result, false);
-    });
-  });
 
   group('agreement provider', () {
     late ProviderContainer container;

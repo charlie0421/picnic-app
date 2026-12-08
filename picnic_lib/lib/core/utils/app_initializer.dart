@@ -10,6 +10,7 @@ import 'package:picnic_lib/core/config/environment.dart';
 import 'package:picnic_lib/core/services/account_deletion_handler.dart';
 import 'package:picnic_lib/core/services/profile_image_diagnostics.dart';
 import 'package:picnic_lib/core/services/purchase_diagnostics.dart';
+import 'package:picnic_lib/core/services/auth/auth_owner.dart';
 import 'package:picnic_lib/core/services/auth/auth_service.dart';
 import 'package:picnic_lib/core/services/device_manager.dart';
 import 'package:picnic_lib/core/services/network_connectivity_service.dart';
@@ -36,6 +37,7 @@ import 'package:picnic_lib/presentation/providers/app_setting_provider.dart';
 import 'package:picnic_lib/presentation/providers/check_update_provider.dart';
 import 'package:picnic_lib/presentation/providers/global_media_query.dart';
 import 'package:picnic_lib/presentation/providers/product_provider.dart';
+import 'package:picnic_lib/presentation/providers/required_agreement_gate_provider.dart';
 import 'package:picnic_lib/presentation/providers/user_info_provider.dart';
 import 'package:picnic_lib/core/utils/firebase_analytics_utils.dart';
 import 'package:picnic_lib/supabase_options.dart';
@@ -54,6 +56,25 @@ class StartupCheckOperations {
   final Future<bool> Function() checkNetwork;
   final Future<UpdateInfo> Function({required bool forceRefresh}) checkUpdate;
   final Future<bool> Function() checkBan;
+}
+
+/// Portal 을 보여 준 뒤의 백그라운드 작업이 부르는 기기 기능(상품 정보, 배지, 알림).
+///
+/// 테스트는 이것만 바꾼다. 작업을 시작하는 코드와 알림 탭 핸들러는 실제 것을 쓴다.
+class BackgroundTaskOperations {
+  const BackgroundTaskOperations({
+    required this.preloadProducts,
+    required this.syncBadge,
+    required this.initializePush,
+  });
+
+  final FutureOr<void> Function(WidgetRef ref) preloadProducts;
+  final FutureOr<void> Function() syncBadge;
+  final FutureOr<void> Function({
+    required void Function(RemoteMessage) onNotificationTap,
+    required void Function(String) onActionUrlTap,
+  })
+  initializePush;
 }
 
 class AppInitializer {
@@ -572,6 +593,8 @@ class AppInitializer {
     await Future.wait([initializeApp(context, ref)]);
   }
 
+  /// [isMobilePlatform] 과 [backgroundTaskOperations] 는 테스트가 바꾼다. 테스트를
+  /// 돌리는 컴퓨터는 모바일이 아니고, 백그라운드 작업은 기기의 플러그인을 부른다.
   static Future<void> initializeApp(
     BuildContext context,
     WidgetRef ref, {
@@ -579,6 +602,8 @@ class AppInitializer {
     StartupConnectionChecks<UpdateInfo>? connectionChecks,
     StartupCheckOperations? startupCheckOperations,
     bool Function()? isActive,
+    @visibleForTesting bool Function() isMobilePlatform = isMobile,
+    @visibleForTesting BackgroundTaskOperations? backgroundTaskOperations,
   }) async {
     final stages = startupStages ?? RetryableStartupStages();
     bool canPublish() => context.mounted && (isActive == null || isActive());
@@ -607,7 +632,7 @@ class AppInitializer {
 
       // 필수 블로킹 초기화: 네트워크 + 업데이트 + 밴 체크
       // (결과에 따라 화면 전환이 필요하므로 Portal 표시 전에 완료)
-      if (isMobile()) {
+      if (isMobilePlatform()) {
         await stages.run('app-required-mobile-checks', () async {
           await _runStartupChecks(
             ref,
@@ -644,10 +669,10 @@ class AppInitializer {
 
       // 백그라운드 초기화: Portal 표시 후 비동기로 진행
       // (메인 화면 진입을 블로킹하지 않음)
-      if (isMobile()) {
+      if (isMobilePlatform()) {
         await stages.run('app-background-tasks-launch', () async {
           if (canPublish()) {
-            _initializeBackgroundTasks(ref, isActive: canPublish);
+            startBackgroundTasks(ref, operations: backgroundTaskOperations);
           }
         });
       }
@@ -660,22 +685,41 @@ class AppInitializer {
   }
 
   /// Portal 표시 후 백그라운드에서 실행되는 비필수 초기화
-  static void _initializeBackgroundTasks(
+  ///
+  /// 이 일들과 알림 탭 핸들러는 [ref] 만 쓴다. 그래서 "앱이 살아 있는가" 는 [ref] 의
+  /// 주인이 살아 있는지만 본다. initializeApp 이 받은 context 와 isActive 는 보지
+  /// 않는다.
+  ///
+  /// PICNIC 앱이 initializeApp 에 넘기는 context 는 시작 화면의 Navigator 이다. 회원
+  /// 확인 화면은 확인하는 동안 그 Navigator 를 없애고, 확인 뒤에 새로 만든다
+  /// (PICNIC-3353). 그래서 저장된 로그인으로 시작하면 첫 확인에서 그 context 가
+  /// 사라진다. 그 context 를 보면 그 뒤의 알림 탭이 앱을 다시 시작할 때까지 모두
+  /// 버려진다.
+  @visibleForTesting
+  static void startBackgroundTasks(
     WidgetRef ref, {
-    required bool Function() isActive,
+    BackgroundTaskOperations? operations,
   }) {
+    final selected = operations ?? _deviceBackgroundTaskOperations;
+    bool isActive() => ref.context.mounted;
     Future.microtask(() async {
       await runIndependentBackgroundTasks(
         isActive: isActive,
-        preloadProducts: () => _loadProducts(ref),
-        syncBadge: AppBadgeService.syncBadgeWithUnreadCount,
-        initializePush: () => PushTokenService.initialize(
+        preloadProducts: () => selected.preloadProducts(ref),
+        syncBadge: selected.syncBadge,
+        initializePush: () => selected.initializePush(
           onNotificationTap: buildPushTapHandler(ref, isActive),
           onActionUrlTap: buildActionUrlTapHandler(ref, isActive),
         ),
       );
     });
   }
+
+  static const _deviceBackgroundTaskOperations = BackgroundTaskOperations(
+    preloadProducts: _loadProducts,
+    syncBadge: AppBadgeService.syncBadgeWithUnreadCount,
+    initializePush: PushTokenService.initialize,
+  );
 
   /// The handler [PushTokenService] calls for a tapped remote notification.
   @visibleForTesting
@@ -717,8 +761,27 @@ class AppInitializer {
     bool Function() isActive,
   ) {
     final binding = WidgetsBinding.instance;
+    // 탭한 사람의 로그인. 탭은 다음 프레임 뒤에 처리되므로, 그 사이에 로그아웃하거나
+    // 로그인이 바뀌면(다른 계정, 같은 계정의 새 로그인) 그 탭을 버린다. 아무도
+    // 로그인하지 않았을 때의 탭은 그 뒤에 로그인한 계정에게 남는다(링크 대기 줄과 같은
+    // 규칙이다. 콜드 스타트에서는 탭이 세션 복원보다 먼저 올 수 있다).
+    final tappedBy = liveAuthLogin();
     binding.addPostFrameCallback((_) {
       if (!isActive()) return;
+      if (tappedBy != null && !isSameAuthLogin(liveAuthLogin(), tappedBy)) {
+        return;
+      }
+      // 로그인했지만 회원으로 확인되지 않은 계정에게는 열지 않는다(PICNIC-3353).
+      // 링크 대기 줄에 세운다. 같은 계정이 확인돼 앱이 준비됐다고 알리면 한 번 열리고,
+      // 그 계정이 로그아웃하거나 바뀌면 버려진다.
+      if (RequiredAgreementPolicy.enforced &&
+          !isMemberGateOpen(
+            ref.read(requiredAgreementGateProvider),
+            liveAuthUserId(),
+          )) {
+        BranchLinkService.instance.hold(actionUrl);
+        return;
+      }
       handleDeepLink(ref, actionUrl);
     });
     binding.ensureVisualUpdate();

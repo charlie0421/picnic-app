@@ -5,6 +5,7 @@ import 'dart:math';
 
 import 'package:http/http.dart' as http;
 import 'package:http/http.dart';
+import 'package:picnic_lib/core/services/required_agreement_signal.dart';
 import 'package:picnic_lib/core/utils/logger.dart';
 
 class NetworkError implements Exception {
@@ -134,6 +135,60 @@ class RetryHttpClient extends http.BaseClient {
 
   @override
   Future<http.StreamedResponse> send(http.BaseRequest request) async {
+    // 요청을 보내기 전에 보낸 계정과 인증 세대를 잡는다. 응답을 기다리는 동안
+    // 계정이 바뀌어도 거절은 이 요청의 계정 것으로 알린다(PICNIC-3353).
+    final epoch = RequiredAgreementSignals.epoch;
+    final identity = bearerIdentity(_authorizationOf(request.headers));
+    final response = await _send(request);
+    if (response.statusCode != 403 || identity == null) return response;
+    return _observeRequiredAgreement(request, response, identity, epoch);
+  }
+
+  static String? _authorizationOf(Map<String, String> headers) {
+    for (final MapEntry(:key, :value) in headers.entries) {
+      if (key.toLowerCase() == 'authorization') return value;
+    }
+    return null;
+  }
+
+  /// 403 응답의 본문을 읽어 필수 동의 거절이면 알린다. 본문은 그대로 돌려준다.
+  ///
+  /// 요청을 다시 보내지 않는다. 본문을 읽다 난 오류도 원래 호출자에게 그대로 간다.
+  Future<http.StreamedResponse> _observeRequiredAgreement(
+    http.BaseRequest request,
+    http.StreamedResponse response,
+    ({String userId, String? sessionId}) identity,
+    int epoch,
+  ) async {
+    Stream<List<int>> body;
+    List<int>? bytes;
+    try {
+      bytes = await response.stream.toBytes();
+      body = Stream<List<int>>.value(bytes);
+    } catch (e, s) {
+      body = Stream<List<int>>.error(e, s);
+    }
+    if (bytes != null && isRequiredAgreementBody(bytes)) {
+      RequiredAgreementSignals.report(
+        RequiredAgreementRejection(
+          userId: identity.userId,
+          sessionId: identity.sessionId,
+          epoch: epoch,
+        ),
+      );
+    }
+    return http.StreamedResponse(
+      body,
+      response.statusCode,
+      headers: response.headers,
+      isRedirect: response.isRedirect,
+      persistentConnection: response.persistentConnection,
+      reasonPhrase: response.reasonPhrase,
+      request: response.request ?? request,
+    );
+  }
+
+  Future<http.StreamedResponse> _send(http.BaseRequest request) async {
     // Blue payloads and upstream exceptions can contain a number or OTP.
     // One attempt only: the page owns retries and their stable request UUID.
     final path = request.url.path;
@@ -171,7 +226,7 @@ class RetryHttpClient extends http.BaseClient {
     for (int attempt = 1; attempt <= attemptsAllowed; attempt++) {
       try {
         if (attempt > 1) {
-          logger.d('Request attempt $attempt/$maxAttempts to ${request.url}');
+          logger.d('Request attempt $attempt/$maxAttempts to ${_forLog(request.url)}');
         }
 
         final copiedRequest = await _copyRequest(request);
@@ -194,7 +249,7 @@ class RetryHttpClient extends http.BaseClient {
       }
     }
 
-    logger.e('All retry attempts failed for ${request.url}');
+    logger.e('All retry attempts failed for ${_forLog(request.url)}');
     return _createErrorResponse(lastException, request);
   }
 
@@ -243,11 +298,11 @@ class RetryHttpClient extends http.BaseClient {
         response.stream.handleError((error, stackTrace) {
           logger.e(
             'Stream error during response processing',
-            error: error,
+            error: _forLog(error),
             stackTrace: stackTrace,
           );
           throw NetworkError(
-            'Stream processing error: $error',
+            'Stream processing error: ${_forLog(error)}',
             isRetryable: true,
           );
         }).timeout(
@@ -255,7 +310,7 @@ class RetryHttpClient extends http.BaseClient {
           onTimeout: (sink) {
             logger.e(
               'Response body stalled: no data for '
-              '${bodyInactivityTimeout.inSeconds}s from ${request.url}',
+              '${bodyInactivityTimeout.inSeconds}s from ${_forLog(request.url)}',
             );
             sink.addError(
               NetworkError(
@@ -277,7 +332,7 @@ class RetryHttpClient extends http.BaseClient {
     } on TimeoutException {
       rethrow;
     } catch (e, s) {
-      logger.e('Error sending request', error: e, stackTrace: s);
+      logger.e('Error sending request', error: _forLog(e), stackTrace: s);
       if (e is SocketException || e.toString().contains('connection')) {
         throw NetworkError('Network connection error: $e', isRetryable: true);
       }
@@ -285,14 +340,18 @@ class RetryHttpClient extends http.BaseClient {
     }
   }
 
+  /// 로그에 쓸 글. URL 의 조건(`?id=eq.<계정 ID>`)을 지운다(PICNIC-3353).
+  static String _forLog(Object? value) =>
+      '$value'.replaceAll(RegExp(r'\?[^\s,)\]]+'), '?…');
+
   String _createDetailedErrorLog(Exception error, int attempt, Uri url) {
     return '''
 Attempt $attempt failed:
-URL: $url
+URL: ${_forLog(url)}
 Error Type: ${error.runtimeType}
-Error Message: $error
+Error Message: ${_forLog(error)}
 Timestamp: ${DateTime.now().toIso8601String()}
-Headers: ${error is ClientException ? error.uri : 'N/A'}
+Headers: ${error is ClientException ? _forLog(error.uri) : 'N/A'}
 ''';
   }
 
@@ -307,7 +366,9 @@ Headers: ${error is ClientException ? error.uri : 'N/A'}
     Exception? lastException,
     http.BaseRequest request,
   ) {
-    final errorMessage = lastException?.toString() ?? 'Unknown network error';
+    final errorMessage = lastException == null
+        ? 'Unknown network error'
+        : _forLog(lastException);
     final errorBytes = utf8.encode('{"error": "$errorMessage"}');
 
     return http.StreamedResponse(

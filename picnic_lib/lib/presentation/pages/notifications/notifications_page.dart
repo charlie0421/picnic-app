@@ -14,8 +14,10 @@ import 'package:picnic_lib/presentation/pages/my_page/qna/qna_thread_detail_page
 import 'package:picnic_lib/presentation/pages/vote/vote_detail_page.dart';
 import 'package:picnic_lib/presentation/providers/navigation_provider.dart';
 import 'package:picnic_lib/presentation/providers/notifications_unread_count_provider.dart';
+import 'package:picnic_lib/presentation/providers/required_agreement_gate_provider.dart';
 import 'package:picnic_lib/presentation/widgets/ui/picnic_feedback.dart';
 import 'package:picnic_lib/presentation/widgets/ui/pulse_loading_indicator.dart';
+import 'package:picnic_lib/supabase_options.dart';
 import 'package:picnic_lib/ui/presentation_tokens.dart';
 import 'package:picnic_lib/ui/style.dart';
 import 'package:url_launcher/url_launcher.dart';
@@ -323,9 +325,15 @@ class _NotificationsPageState extends ConsumerState<NotificationsPage> {
             '${data['question_id'] ?? data['id'] ?? ''}',
           );
           if (threadId != null) {
-            final withMessages = await QnaRepository().getQaThreadById(
-              threadId,
-            );
+            // 문의를 차례로 읽는다. 앞 읽기를 기다리는 사이 이 화면이 사라지거나 회원
+            // 확인이 닫히면 뒤 읽기를 보내지 않는다(PICNIC-3353). 회원 확인이 닫혀도
+            // 이 화면은 다음 프레임에야 사라지므로 mounted 만 묻지 않는다. 앱의
+            // 클라이언트를 그대로 쓴다(운영에서는 같은 인스턴스다).
+            final withMessages = await QnaRepository(client: supabase)
+                .getQaThreadById(
+                  threadId,
+                  stillWanted: () => mounted && memberGateOpen(ref),
+                );
             if (!mounted) return;
             await Navigator.of(context).push(
               MaterialPageRoute(

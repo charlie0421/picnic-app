@@ -8,6 +8,7 @@ import 'package:picnic_app/presentation/splash/responsive_splash.dart';
 import 'package:picnic_lib/core/utils/app_builder.dart';
 import 'package:picnic_lib/core/utils/app_initializer.dart';
 import 'package:picnic_lib/core/services/app_badge_service.dart';
+import 'package:picnic_lib/core/services/auth/auth_owner.dart';
 import 'package:picnic_lib/core/services/push_token_service.dart';
 import 'package:picnic_lib/core/services/branch_link_service.dart';
 import 'package:picnic_lib/core/services/ad_reward_lifecycle.dart';
@@ -29,6 +30,8 @@ import 'package:picnic_lib/presentation/providers/navigation_provider.dart';
 import 'package:picnic_lib/presentation/providers/global_media_query.dart';
 import 'package:picnic_lib/presentation/providers/check_update_provider.dart';
 import 'package:picnic_lib/presentation/providers/global_purchase_provider.dart';
+import 'package:picnic_lib/presentation/providers/required_agreement_gate_provider.dart';
+import 'package:picnic_lib/presentation/widgets/member_gate/required_agreement_gate_view.dart';
 import 'package:picnic_lib/core/services/global_purchase_listener.dart';
 
 import 'package:picnic_lib/presentation/screens/ban_screen.dart';
@@ -116,10 +119,21 @@ class _AppState extends ConsumerState<App> with WidgetsBindingObserver {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
 
+    // 로그인한 사람은 서버가 두 필수 동의를 확인한 뒤에만 회원 화면과 회원
+    // 프로필을 쓴다(PICNIC-3353). TTJA 는 켜지 않는다.
+    RequiredAgreementPolicy.enforced = true;
+
     // 라우트 설정
     AppLifecycleInitializer.setupAppRoutes(ref, _appSpecificRoutes);
+    // 기다리는 링크(Branch, 알림 탭)는 그때의 로그인의 것이다. 그 계정이 로그아웃하거나
+    // 바뀌면 다음 사람에게 열지 않는다. 같은 계정이 다시 로그인해도 열지 않는다
+    // (PICNIC-3353).
+    BranchLinkService.instance
+      ..accountOf = liveAuthUserId
+      ..sessionOf = () => liveAuthLogin()?.sessionId;
     _branchHandlerOwner = BranchLinkService.instance.attachHandler(
       (url) => AppInitializer.handleDeepLink(ref, url),
+      canOpen: _canOpenLink,
     );
 
     // 구매 스트림 구독을 앱 첫 프레임에 세운다. iOS 는 큐 옵저버가 붙는
@@ -321,6 +335,16 @@ class _AppState extends ConsumerState<App> with WidgetsBindingObserver {
     final currentLocale = parseLocale(appSettingState.language);
     // logger.i('현재 언어: ${currentLocale.languageCode}');
 
+    // 필수 동의 확인(PICNIC-3353). 포털이 준비된 뒤에만 읽는다. Supabase 가 준비되기
+    // 전에 만들면 세션을 관측하지 못한다. 회원으로 확인되지 않은 로그인 계정에게는
+    // 앱 내비게이터를 만들지 않고, Branch 딥링크도 열지 않는다(큐에 남는다).
+    final memberGateOpen = !isPortalReady ||
+        isMemberGateOpen(
+          ref.watch(requiredAgreementGateProvider),
+          liveAuthUserId(),
+        );
+    _portalShown = isPortalReady;
+
     // 라우트 처리
     final routes = RouteManager.mergeRoutes(_appSpecificRoutes);
     final branchGeneration = ++_branchReadinessGeneration;
@@ -328,7 +352,9 @@ class _AppState extends ConsumerState<App> with WidgetsBindingObserver {
       if (!mounted || branchGeneration != _branchReadinessGeneration) return;
       BranchLinkService.instance.setHandlerReady(
         _branchHandlerOwner,
-        isPortalReady && navigatorKey.currentContext != null,
+        isPortalReady &&
+            memberGateOpen &&
+            navigatorKey.currentContext != null,
       );
     });
 
@@ -356,6 +382,24 @@ class _AppState extends ConsumerState<App> with WidgetsBindingObserver {
       ],
       supportedLocales: AppLocalizations.supportedLocales,
       locale: currentLocale,
+      // 앱 내비게이터 바깥에서 필수 동의를 확인한다. 확인되지 않은 로그인 계정에게는
+      // 내비게이터(포털과 모든 회원 화면)를 만들지 않는다(PICNIC-3353).
+      builder: (context, child) => RequiredAgreementGateView(
+        enabled: isPortalReady,
+        child: child ?? const SizedBox.shrink(),
+      ),
+      // 플랫폼은 앱을 연 인텐트에서 최초 경로를 만든다. 링크로 열면 Android 는
+      // 링크의 전체 URL 을 준다. 전체 URL 은 등록된 화면의 이름이 아니라서 그대로
+      // 둬도 home 만 올라간다. 링크의 목적지는 Branch 가 따로 전한다. iOS 는 링크를
+      // 경로로 주지 않는다.
+      //
+      // 인텐트에 문자열 extra `route` 가 있으면 Android 는 그 값을 그대로 준다. 그
+      // 값이 `/purchase` 같은 등록된 경로이면 그 화면이 시작 화면 위에 바로
+      // 올라간다. 그때는 포털도 회원 확인도 아직 없다. 회원 확인이 닫혔다 열려
+      // 내비게이터를 다시 만들 때도 같은 경로가 또 올라간다. 그래서 언제나 home
+      // 하나로 시작한다(PICNIC-3353). 실행 중에 온 경로는
+      // [didPushRouteInformation] 이 다룬다.
+      startOnHome: true,
     );
   }
 
@@ -454,6 +498,40 @@ class _AppState extends ConsumerState<App> with WidgetsBindingObserver {
     AppLifecycleInitializer.disposeAppListeners(null, _appLinksSubscription);
 
     super.dispose();
+  }
+
+  /// 지금 포털을 보여 주는가. 시작·오류·차단·강제 업데이트 화면에서는 false 다.
+  bool _portalShown = false;
+
+  /// 기다리는 링크를 지금 열어도 되는가. 링크 줄이 링크를 꺼내는 바로 그때 묻는다.
+  ///
+  /// 준비 상태는 프레임 끝에 알리므로 한 프레임 늦다. 그 사이에 회원 확인이 닫혔으면
+  /// 링크는 줄에 남고, 다시 열린 뒤에 한 번 열린다. 링크 줄은 준비됐다고 알린 뒤에만
+  /// 묻는다. 그래서 포털 전에 동의 확인 provider 를 만들지 않는다.
+  bool _canOpenLink() =>
+      mounted &&
+      isMemberGateOpen(
+        ref.read(requiredAgreementGateProvider),
+        liveAuthUserId(),
+      );
+
+  /// 플랫폼이 보낸 경로(Android: 실행 중인 앱에 온 링크 인텐트)를 앱 내비게이터에
+  /// 넘기지 않을 때 true 를 돌려줘 여기서 끝낸다(PICNIC-3353).
+  ///
+  /// 넘기면 WidgetsApp 이 `/purchase` 처럼 등록된 경로를 지금 화면 위에 바로 올린다.
+  /// 포털이 아닌 화면(시작, 오류, 차단, 강제 업데이트)과, 회원으로 확인되지 않은
+  /// 로그인 계정에게는 넘기지 않는다. 이 관찰자는 WidgetsApp 보다 먼저 등록되므로
+  /// 먼저 불린다. 판단은 불린 때의 세션으로 한다.
+  @override
+  Future<bool> didPushRouteInformation(
+    RouteInformation routeInformation,
+  ) async {
+    // 포털 전에는 동의 확인 provider 를 만들지 않는다(세션을 관측하지 못한다).
+    if (!_portalShown) return true;
+    return !isMemberGateOpen(
+      ref.read(requiredAgreementGateProvider),
+      liveAuthUserId(),
+    );
   }
 
   @override
