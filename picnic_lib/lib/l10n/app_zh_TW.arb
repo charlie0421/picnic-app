@@ -2193,22 +2193,6 @@
   "@button_update": {
     "description": "Label for update buttons."
   },
-  "notification_patch_update_ready_title": "更新準備就緒",
-  "@notification_patch_update_ready_title": {
-    "description": "Local push notification title when a patch update is ready to apply."
-  },
-  "notification_patch_update_ready_body": "請關閉並重新開啟應用程式以套用更新。",
-  "@notification_patch_update_ready_body": {
-    "description": "Local push notification body when a patch update is ready to apply."
-  },
-  "notification_patch_downloaded_title": "更新下載完成",
-  "@notification_patch_downloaded_title": {
-    "description": "Local push notification title when a patch has been downloaded."
-  },
-  "notification_patch_downloaded_body": "請重新啟動應用程式以套用更新。",
-  "@notification_patch_downloaded_body": {
-    "description": "Local push notification body when a patch has been downloaded."
-  },
   "label_setting_patch_number": " / 補丁：{patchNumber}",
   "@label_setting_patch_number": {
     "description": "Suffix appended to build information to show the current patch number.",
@@ -2342,38 +2326,9 @@
   "@patch_update_ready_title": {
     "description": "Title for patch restart dialog"
   },
-  "patch_update_ios_message": "新更新已下載完成。請關閉並重新開啟應用程式以套用更新。",
-  "@patch_update_ios_message": {
-    "description": "Message for iOS users to manually restart app"
-  },
-  "patch_update_android_message": "新更新已下載完成。是否立即重新啟動應用程式以套用更新？",
-  "@patch_update_android_message": {
-    "description": "Message for Android users asking to restart"
-  },
-  "patch_button_later": "稍後",
-  "@patch_button_later": {
-    "description": "Button to dismiss patch restart dialog"
-  },
-  "patch_button_restart": "重新啟動",
-  "@patch_button_restart": {
-    "description": "Button to restart app for patch"
-  },
-  "patch_button_ok": "確定",
-  "@patch_button_ok": {
-    "description": "OK button for iOS patch dialog"
-  },
   "patch_update_ios_message_detailed": "新更新已下載完成，準備就緒。請完全關閉應用程式後重新開啟。",
   "@patch_update_ios_message_detailed": {
     "description": "Detailed message for iOS users explaining how to apply patch"
-  },
-  "patch_auto_restart_countdown": "{seconds}秒後自動重新啟動...",
-  "@patch_auto_restart_countdown": {
-    "description": "Countdown message before auto restart on Android",
-    "placeholders": {
-      "seconds": {
-        "type": "int"
-      }
-    }
   },
   "patch_ios_how_to_close_title": "如何關閉應用程式:",
   "@patch_ios_how_to_close_title": {
@@ -2390,14 +2345,6 @@
   "patch_ios_how_to_close_step3": "3. 向上滑動關閉應用程式",
   "@patch_ios_how_to_close_step3": {
     "description": "Step 3 for closing app on iOS"
-  },
-  "patch_button_restart_now": "立即重新啟動",
-  "@patch_button_restart_now": {
-    "description": "Button to restart app immediately"
-  },
-  "patch_button_understood": "知道了",
-  "@patch_button_understood": {
-    "description": "Button to acknowledge iOS restart instructions"
   },
   "notifications_mark_all_read": "全部已讀",
   "@notifications_mark_all_read": {

@@ -1741,19 +1741,6 @@ class AppLocalizationsJa extends AppLocalizations {
   String get button_update => 'アップデート';
 
   @override
-  String get notification_patch_update_ready_title => 'アップデート準備完了';
-
-  @override
-  String get notification_patch_update_ready_body =>
-      'アプリを終了して再度開き、アップデートを適用してください。';
-
-  @override
-  String get notification_patch_downloaded_title => 'アップデートダウンロード完了';
-
-  @override
-  String get notification_patch_downloaded_body => 'アプリを再起動してアップデートを適用してください。';
-
-  @override
   String label_setting_patch_number(int patchNumber) {
     return ' / Patch: $patchNumber';
   }
@@ -1850,30 +1837,8 @@ class AppLocalizationsJa extends AppLocalizations {
   String get patch_update_ready_title => 'アップデート準備完了';
 
   @override
-  String get patch_update_ios_message =>
-      '新しいアップデートがダウンロードされました。アプリを閉じて再度開いてアップデートを適用してください。';
-
-  @override
-  String get patch_update_android_message =>
-      '新しいアップデートがダウンロードされました。今すぐアプリを再起動してアップデートを適用しますか？';
-
-  @override
-  String get patch_button_later => '後で';
-
-  @override
-  String get patch_button_restart => '再起動';
-
-  @override
-  String get patch_button_ok => 'OK';
-
-  @override
   String get patch_update_ios_message_detailed =>
       '新しいアップデートがダウンロードされ、適用準備が完了しました。アプリを完全に終了してから再度開いてください。';
-
-  @override
-  String patch_auto_restart_countdown(int seconds) {
-    return '$seconds秒後に自動再起動...';
-  }
 
   @override
   String get patch_ios_how_to_close_title => 'アプリの終了方法:';
@@ -1886,12 +1851,6 @@ class AppLocalizationsJa extends AppLocalizations {
 
   @override
   String get patch_ios_how_to_close_step3 => '3. アプリを上にスワイプして終了';
-
-  @override
-  String get patch_button_restart_now => '今すぐ再起動';
-
-  @override
-  String get patch_button_understood => '了解';
 
   @override
   String get notifications_mark_all_read => '全て既読';

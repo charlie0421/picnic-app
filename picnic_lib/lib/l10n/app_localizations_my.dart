@@ -1832,21 +1832,6 @@ class AppLocalizationsMy extends AppLocalizations {
   String get button_update => 'အပ်ဒိတ်';
 
   @override
-  String get notification_patch_update_ready_title => 'အပ်ဒိတ်အဆင်သင့်ဖြစ်ပြီ';
-
-  @override
-  String get notification_patch_update_ready_body =>
-      'အပ်ဒိတ်အသုံးပြုရန် အက်ပ်ကိုပိတ်ပြီး ပြန်ဖွင့်ပါ။';
-
-  @override
-  String get notification_patch_downloaded_title =>
-      'အပ်ဒိတ်ဒေါင်းလုဒ်ပြီးပါပြီ';
-
-  @override
-  String get notification_patch_downloaded_body =>
-      'အပ်ဒိတ်အသုံးပြုရန် အက်ပ်ကို restart လုပ်ပါ။';
-
-  @override
   String label_setting_patch_number(int patchNumber) {
     return ' / ပက်ချ်: $patchNumber';
   }
@@ -1947,30 +1932,8 @@ class AppLocalizationsMy extends AppLocalizations {
   String get patch_update_ready_title => 'အပ်ဒိတ်အဆင်သင့်ဖြစ်ပြီ';
 
   @override
-  String get patch_update_ios_message =>
-      'အပ်ဒိတ်အသစ်ဒေါင်းလုဒ်ပြီးပါပြီ။ အပ်ဒိတ်အသုံးပြုရန် အက်ပ်ကိုပိတ်ပြီး ပြန်ဖွင့်ပါ။';
-
-  @override
-  String get patch_update_android_message =>
-      'အပ်ဒိတ်အသစ်ဒေါင်းလုဒ်ပြီးပါပြီ။ အပ်ဒိတ်အသုံးပြုရန် အက်ပ်ကို အခု restart လုပ်မလား။';
-
-  @override
-  String get patch_button_later => 'နောက်မှ';
-
-  @override
-  String get patch_button_restart => 'Restart';
-
-  @override
-  String get patch_button_ok => 'အိုကေ';
-
-  @override
   String get patch_update_ios_message_detailed =>
       'အပ်ဒိတ်အသစ်ဒေါင်းလုဒ်ပြီး အသုံးပြုရန်အဆင်သင့်ဖြစ်ပါပြီ။ အက်ပ်ကို လုံးဝပိတ်ပြီး ပြန်ဖွင့်ပါ။';
-
-  @override
-  String patch_auto_restart_countdown(int seconds) {
-    return '$seconds စက္ကန့်အတွင်း အလိုအလျောက် restart...';
-  }
 
   @override
   String get patch_ios_how_to_close_title => 'အက်ပ်ပိတ်နည်း:';
@@ -1986,12 +1949,6 @@ class AppLocalizationsMy extends AppLocalizations {
   @override
   String get patch_ios_how_to_close_step3 =>
       '၃။ ပိတ်ရန် အက်ပ်ပေါ်တွင် အပေါ်သို့ ပွတ်ဆွဲပါ';
-
-  @override
-  String get patch_button_restart_now => 'အခု Restart';
-
-  @override
-  String get patch_button_understood => 'နားလည်ပါပြီ';
 
   @override
   String get notifications_mark_all_read => 'အားလုံးဖတ်';

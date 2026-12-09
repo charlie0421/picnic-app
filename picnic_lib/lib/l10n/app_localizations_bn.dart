@@ -1815,20 +1815,6 @@ class AppLocalizationsBn extends AppLocalizations {
   String get button_update => 'আপডেট';
 
   @override
-  String get notification_patch_update_ready_title => 'আপডেট প্রস্তুত';
-
-  @override
-  String get notification_patch_update_ready_body =>
-      'অনুগ্রহ করে অ্যাপটি বন্ধ করে আবার খুলুন আপডেট প্রয়োগ করতে।';
-
-  @override
-  String get notification_patch_downloaded_title => 'আপডেট ডাউনলোড হয়েছে';
-
-  @override
-  String get notification_patch_downloaded_body =>
-      'অনুগ্রহ করে অ্যাপটি রিস্টার্ট করুন আপডেট প্রয়োগ করতে।';
-
-  @override
   String label_setting_patch_number(int patchNumber) {
     return ' / প্যাচ: $patchNumber';
   }
@@ -1928,30 +1914,8 @@ class AppLocalizationsBn extends AppLocalizations {
   String get patch_update_ready_title => 'আপডেট প্রস্তুত';
 
   @override
-  String get patch_update_ios_message =>
-      'নতুন আপডেট ডাউনলোড হয়েছে। আপডেট প্রয়োগ করতে অ্যাপ বন্ধ করে আবার খুলুন।';
-
-  @override
-  String get patch_update_android_message =>
-      'নতুন আপডেট ডাউনলোড হয়েছে। এখনই অ্যাপ রিস্টার্ট করে আপডেট প্রয়োগ করবেন?';
-
-  @override
-  String get patch_button_later => 'পরে';
-
-  @override
-  String get patch_button_restart => 'রিস্টার্ট';
-
-  @override
-  String get patch_button_ok => 'ঠিক আছে';
-
-  @override
   String get patch_update_ios_message_detailed =>
       'নতুন আপডেট ডাউনলোড হয়েছে এবং প্রয়োগের জন্য প্রস্তুত। অনুগ্রহ করে অ্যাপটি সম্পূর্ণ বন্ধ করে আবার খুলুন।';
-
-  @override
-  String patch_auto_restart_countdown(int seconds) {
-    return '$seconds সেকেন্ডে স্বয়ংক্রিয় রিস্টার্ট...';
-  }
 
   @override
   String get patch_ios_how_to_close_title => 'অ্যাপ বন্ধ করার উপায়:';
@@ -1967,12 +1931,6 @@ class AppLocalizationsBn extends AppLocalizations {
   @override
   String get patch_ios_how_to_close_step3 =>
       '৩. বন্ধ করতে অ্যাপের উপর সোয়াইপ করুন';
-
-  @override
-  String get patch_button_restart_now => 'এখনই রিস্টার্ট';
-
-  @override
-  String get patch_button_understood => 'বুঝেছি';
 
   @override
   String get notifications_mark_all_read => 'সব পড়ুন';
@@ -4050,20 +4008,6 @@ class AppLocalizationsBnBd extends AppLocalizationsBn {
   String get button_update => 'আপডেট';
 
   @override
-  String get notification_patch_update_ready_title => 'আপডেট প্রস্তুত';
-
-  @override
-  String get notification_patch_update_ready_body =>
-      'অনুগ্রহ করে অ্যাপটি বন্ধ করে আবার খুলুন আপডেট প্রয়োগ করতে।';
-
-  @override
-  String get notification_patch_downloaded_title => 'আপডেট ডাউনলোড হয়েছে';
-
-  @override
-  String get notification_patch_downloaded_body =>
-      'অনুগ্রহ করে অ্যাপটি রিস্টার্ট করুন আপডেট প্রয়োগ করতে।';
-
-  @override
   String label_setting_patch_number(int patchNumber) {
     return ' / প্যাচ: $patchNumber';
   }
@@ -4163,30 +4107,8 @@ class AppLocalizationsBnBd extends AppLocalizationsBn {
   String get patch_update_ready_title => 'আপডেট প্রস্তুত';
 
   @override
-  String get patch_update_ios_message =>
-      'নতুন আপডেট ডাউনলোড হয়েছে। আপডেট প্রয়োগ করতে অ্যাপ বন্ধ করে আবার খুলুন।';
-
-  @override
-  String get patch_update_android_message =>
-      'নতুন আপডেট ডাউনলোড হয়েছে। এখনই অ্যাপ রিস্টার্ট করে আপডেট প্রয়োগ করবেন?';
-
-  @override
-  String get patch_button_later => 'পরে';
-
-  @override
-  String get patch_button_restart => 'রিস্টার্ট';
-
-  @override
-  String get patch_button_ok => 'ঠিক আছে';
-
-  @override
   String get patch_update_ios_message_detailed =>
       'নতুন আপডেট ডাউনলোড হয়েছে এবং প্রয়োগের জন্য প্রস্তুত। অনুগ্রহ করে অ্যাপটি সম্পূর্ণ বন্ধ করে আবার খুলুন।';
-
-  @override
-  String patch_auto_restart_countdown(int seconds) {
-    return '$seconds সেকেন্ডে স্বয়ংক্রিয় রিস্টার্ট...';
-  }
 
   @override
   String get patch_ios_how_to_close_title => 'অ্যাপ বন্ধ করার উপায়:';
@@ -4202,12 +4124,6 @@ class AppLocalizationsBnBd extends AppLocalizationsBn {
   @override
   String get patch_ios_how_to_close_step3 =>
       '৩. বন্ধ করতে অ্যাপের উপর সোয়াইপ করুন';
-
-  @override
-  String get patch_button_restart_now => 'এখনই রিস্টার্ট';
-
-  @override
-  String get patch_button_understood => 'বুঝেছি';
 
   @override
   String get notifications_mark_all_read => 'সব পড়ুন';

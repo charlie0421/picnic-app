@@ -1817,20 +1817,6 @@ class AppLocalizationsEn extends AppLocalizations {
   String get button_update => 'Update';
 
   @override
-  String get notification_patch_update_ready_title => 'Update Ready';
-
-  @override
-  String get notification_patch_update_ready_body =>
-      'Please close and reopen the app to apply the update.';
-
-  @override
-  String get notification_patch_downloaded_title => 'Update Downloaded';
-
-  @override
-  String get notification_patch_downloaded_body =>
-      'Please restart the app to apply the update.';
-
-  @override
   String label_setting_patch_number(int patchNumber) {
     return ' / Patch: $patchNumber';
   }
@@ -1930,30 +1916,8 @@ class AppLocalizationsEn extends AppLocalizations {
   String get patch_update_ready_title => 'Update Ready';
 
   @override
-  String get patch_update_ios_message =>
-      'A new update has been downloaded. Please close and reopen the app to apply the update.';
-
-  @override
-  String get patch_update_android_message =>
-      'A new update has been downloaded. Restart the app now to apply the update?';
-
-  @override
-  String get patch_button_later => 'Later';
-
-  @override
-  String get patch_button_restart => 'Restart';
-
-  @override
-  String get patch_button_ok => 'OK';
-
-  @override
   String get patch_update_ios_message_detailed =>
       'A new update has been downloaded and is ready to apply. Please completely close the app and reopen it to apply the update.';
-
-  @override
-  String patch_auto_restart_countdown(int seconds) {
-    return 'Auto restart in $seconds seconds...';
-  }
 
   @override
   String get patch_ios_how_to_close_title => 'How to close the app:';
@@ -1969,12 +1933,6 @@ class AppLocalizationsEn extends AppLocalizations {
   @override
   String get patch_ios_how_to_close_step3 =>
       '3. Swipe up on the app to close it';
-
-  @override
-  String get patch_button_restart_now => 'Restart Now';
-
-  @override
-  String get patch_button_understood => 'Got it';
 
   @override
   String get notifications_mark_all_read => 'Read all';

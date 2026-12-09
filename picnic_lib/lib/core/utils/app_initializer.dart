@@ -1225,44 +1225,4 @@ class AppInitializer {
   /// 실제 로직은 [DeepLinkHandler]에 위임됩니다.
   static Future<void> handleDeepLink(WidgetRef ref, String longUrl) =>
       DeepLinkHandler.handleDeepLink(ref, longUrl);
-
-  /// Shorebird 패치 체크를 포함한 통합 초기화
-  /// ⚠️ DEPRECATED: 이제 SplashImage에서 패치 체크를 담당합니다.
-  /// 중복 체크를 방지하기 위해 이 메서드는 더 이상 사용되지 않습니다.
-  @Deprecated('Use SplashImage with enablePatchCheck=true instead')
-  static Future<bool> initializeWithPatchCheck({
-    Function(String)? onStatusUpdate,
-  }) async {
-    try {
-      logger.i('⚠️ DEPRECATED: initializeWithPatchCheck - SplashImage를 사용하세요');
-      onStatusUpdate?.call('Initializing app...');
-
-      // 패치 체크는 더 이상 여기서 하지 않고 SplashImage에서 담당
-      logger.i('패치 체크는 SplashImage에서 수행됩니다');
-      onStatusUpdate?.call('App initialized');
-
-      return true;
-    } catch (e, stackTrace) {
-      logger.e('앱 초기화 중 오류 발생: $e', stackTrace: stackTrace);
-      onStatusUpdate?.call('Initialization failed');
-      return true; // 패치 체크 실패해도 앱은 계속 실행
-    }
-  }
-
-  /// 백그라운드 패치 체크 (재시작 없이)
-  /// ⚠️ DEPRECATED: 이제 SplashImage에서 패치 체크를 담당합니다.
-  @Deprecated('Use SplashImage for patch checking')
-  static Future<Map<String, dynamic>> checkPatchInBackground({
-    Function(String)? onStatusUpdate,
-  }) async {
-    logger.w('⚠️ DEPRECATED: checkPatchInBackground는 더 이상 사용되지 않습니다');
-    onStatusUpdate?.call('Patch check moved to SplashImage');
-
-    return {
-      'updateAvailable': false,
-      'updateDownloaded': false,
-      'needsRestart': false,
-      'message': 'Use SplashImage for patch checking',
-    };
-  }
 }

@@ -2343,22 +2343,6 @@
   "@button_update": {
     "description": "Label for update buttons."
   },
-  "notification_patch_update_ready_title": "업데이트 준비 완료",
-  "@notification_patch_update_ready_title": {
-    "description": "Local push notification title when a patch update is ready to apply."
-  },
-  "notification_patch_update_ready_body": "앱을 종료 후 다시 열어 업데이트를 적용해주세요.",
-  "@notification_patch_update_ready_body": {
-    "description": "Local push notification body when a patch update is ready to apply."
-  },
-  "notification_patch_downloaded_title": "업데이트 다운로드 완료",
-  "@notification_patch_downloaded_title": {
-    "description": "Local push notification title when a patch has been downloaded."
-  },
-  "notification_patch_downloaded_body": "앱을 재시작하여 업데이트를 적용해주세요.",
-  "@notification_patch_downloaded_body": {
-    "description": "Local push notification body when a patch has been downloaded."
-  },
   "label_setting_patch_number": " / 패치: {patchNumber}",
   "@label_setting_patch_number": {
     "description": "Suffix appended to build information to show the current patch number.",
@@ -2484,38 +2468,9 @@
   "@patch_update_ready_title": {
     "description": "Title for patch restart dialog"
   },
-  "patch_update_ios_message": "새 업데이트가 다운로드되었습니다. 앱을 종료 후 다시 열어 업데이트를 적용해주세요.",
-  "@patch_update_ios_message": {
-    "description": "Message for iOS users to manually restart app"
-  },
-  "patch_update_android_message": "새 업데이트가 다운로드되었습니다. 지금 앱을 재시작하여 업데이트를 적용할까요?",
-  "@patch_update_android_message": {
-    "description": "Message for Android users asking to restart"
-  },
-  "patch_button_later": "나중에",
-  "@patch_button_later": {
-    "description": "Button to dismiss patch restart dialog"
-  },
-  "patch_button_restart": "재시작",
-  "@patch_button_restart": {
-    "description": "Button to restart app for patch"
-  },
-  "patch_button_ok": "확인",
-  "@patch_button_ok": {
-    "description": "OK button for iOS patch dialog"
-  },
   "patch_update_ios_message_detailed": "새 업데이트가 다운로드되어 적용 준비가 완료되었습니다. 앱을 완전히 종료한 후 다시 열어주세요.",
   "@patch_update_ios_message_detailed": {
     "description": "Detailed message for iOS users explaining how to apply patch"
-  },
-  "patch_auto_restart_countdown": "{seconds}초 후 자동 재시작...",
-  "@patch_auto_restart_countdown": {
-    "description": "Countdown message before auto restart on Android",
-    "placeholders": {
-      "seconds": {
-        "type": "int"
-      }
-    }
   },
   "patch_ios_how_to_close_title": "앱 종료 방법:",
   "@patch_ios_how_to_close_title": {
@@ -2532,14 +2487,6 @@
   "patch_ios_how_to_close_step3": "3. 앱 카드를 위로 스와이프하여 종료",
   "@patch_ios_how_to_close_step3": {
     "description": "Step 3 for closing app on iOS"
-  },
-  "patch_button_restart_now": "지금 재시작",
-  "@patch_button_restart_now": {
-    "description": "Button to restart app immediately"
-  },
-  "patch_button_understood": "알겠습니다",
-  "@patch_button_understood": {
-    "description": "Button to acknowledge iOS restart instructions"
   },
   "notifications_mark_all_read": "모두 읽기",
   "@notifications_mark_all_read": {

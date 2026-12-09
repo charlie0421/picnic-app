@@ -1823,20 +1823,6 @@ class AppLocalizationsId extends AppLocalizations {
   String get button_update => 'Perbarui';
 
   @override
-  String get notification_patch_update_ready_title => 'Pembaruan Siap';
-
-  @override
-  String get notification_patch_update_ready_body =>
-      'Silakan tutup dan buka kembali aplikasi untuk menerapkan pembaruan.';
-
-  @override
-  String get notification_patch_downloaded_title => 'Pembaruan Diunduh';
-
-  @override
-  String get notification_patch_downloaded_body =>
-      'Silakan restart aplikasi untuk menerapkan pembaruan.';
-
-  @override
   String label_setting_patch_number(int patchNumber) {
     return ' / Patch: $patchNumber';
   }
@@ -1936,30 +1922,8 @@ class AppLocalizationsId extends AppLocalizations {
   String get patch_update_ready_title => 'Pembaruan Siap';
 
   @override
-  String get patch_update_ios_message =>
-      'Pembaruan baru telah diunduh. Silakan tutup dan buka kembali aplikasi untuk menerapkan pembaruan.';
-
-  @override
-  String get patch_update_android_message =>
-      'Pembaruan baru telah diunduh. Restart aplikasi sekarang untuk menerapkan pembaruan?';
-
-  @override
-  String get patch_button_later => 'Nanti';
-
-  @override
-  String get patch_button_restart => 'Restart';
-
-  @override
-  String get patch_button_ok => 'OK';
-
-  @override
   String get patch_update_ios_message_detailed =>
       'Pembaruan baru telah diunduh dan siap diterapkan. Silakan tutup aplikasi sepenuhnya lalu buka kembali.';
-
-  @override
-  String patch_auto_restart_countdown(int seconds) {
-    return 'Restart otomatis dalam $seconds detik...';
-  }
 
   @override
   String get patch_ios_how_to_close_title => 'Cara menutup aplikasi:';
@@ -1975,12 +1939,6 @@ class AppLocalizationsId extends AppLocalizations {
   @override
   String get patch_ios_how_to_close_step3 =>
       '3. Geser ke atas pada aplikasi untuk menutup';
-
-  @override
-  String get patch_button_restart_now => 'Restart Sekarang';
-
-  @override
-  String get patch_button_understood => 'Mengerti';
 
   @override
   String get notifications_mark_all_read => 'Baca Semua';

@@ -3401,30 +3401,6 @@ abstract class AppLocalizations {
   /// **'Update'**
   String get button_update;
 
-  /// Local push notification title when a patch update is ready to apply.
-  ///
-  /// In en, this message translates to:
-  /// **'Update Ready'**
-  String get notification_patch_update_ready_title;
-
-  /// Local push notification body when a patch update is ready to apply.
-  ///
-  /// In en, this message translates to:
-  /// **'Please close and reopen the app to apply the update.'**
-  String get notification_patch_update_ready_body;
-
-  /// Local push notification title when a patch has been downloaded.
-  ///
-  /// In en, this message translates to:
-  /// **'Update Downloaded'**
-  String get notification_patch_downloaded_title;
-
-  /// Local push notification body when a patch has been downloaded.
-  ///
-  /// In en, this message translates to:
-  /// **'Please restart the app to apply the update.'**
-  String get notification_patch_downloaded_body;
-
   /// Suffix appended to build information to show the current patch number.
   ///
   /// In en, this message translates to:
@@ -3605,47 +3581,11 @@ abstract class AppLocalizations {
   /// **'Update Ready'**
   String get patch_update_ready_title;
 
-  /// Message for iOS users to manually restart app
-  ///
-  /// In en, this message translates to:
-  /// **'A new update has been downloaded. Please close and reopen the app to apply the update.'**
-  String get patch_update_ios_message;
-
-  /// Message for Android users asking to restart
-  ///
-  /// In en, this message translates to:
-  /// **'A new update has been downloaded. Restart the app now to apply the update?'**
-  String get patch_update_android_message;
-
-  /// Button to dismiss patch restart dialog
-  ///
-  /// In en, this message translates to:
-  /// **'Later'**
-  String get patch_button_later;
-
-  /// Button to restart app for patch
-  ///
-  /// In en, this message translates to:
-  /// **'Restart'**
-  String get patch_button_restart;
-
-  /// OK button for iOS patch dialog
-  ///
-  /// In en, this message translates to:
-  /// **'OK'**
-  String get patch_button_ok;
-
   /// Detailed message for iOS users explaining how to apply patch
   ///
   /// In en, this message translates to:
   /// **'A new update has been downloaded and is ready to apply. Please completely close the app and reopen it to apply the update.'**
   String get patch_update_ios_message_detailed;
-
-  /// Countdown message before auto restart on Android
-  ///
-  /// In en, this message translates to:
-  /// **'Auto restart in {seconds} seconds...'**
-  String patch_auto_restart_countdown(int seconds);
 
   /// Title for iOS app close instructions
   ///
@@ -3670,18 +3610,6 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'3. Swipe up on the app to close it'**
   String get patch_ios_how_to_close_step3;
-
-  /// Button to restart app immediately
-  ///
-  /// In en, this message translates to:
-  /// **'Restart Now'**
-  String get patch_button_restart_now;
-
-  /// Button to acknowledge iOS restart instructions
-  ///
-  /// In en, this message translates to:
-  /// **'Got it'**
-  String get patch_button_understood;
 
   /// Button to mark all notifications as read
   ///

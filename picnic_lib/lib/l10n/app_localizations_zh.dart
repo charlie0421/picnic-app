@@ -1720,18 +1720,6 @@ class AppLocalizationsZh extends AppLocalizations {
   String get button_update => 'Update';
 
   @override
-  String get notification_patch_update_ready_title => '更新准备就绪';
-
-  @override
-  String get notification_patch_update_ready_body => '请关闭并重新打开应用以应用更新。';
-
-  @override
-  String get notification_patch_downloaded_title => '更新下载完成';
-
-  @override
-  String get notification_patch_downloaded_body => '请重启应用以应用更新。';
-
-  @override
   String label_setting_patch_number(int patchNumber) {
     return ' / 补丁：$patchNumber';
   }
@@ -1825,27 +1813,7 @@ class AppLocalizationsZh extends AppLocalizations {
   String get patch_update_ready_title => '更新准备就绪';
 
   @override
-  String get patch_update_ios_message => '新更新已下载完成。请关闭并重新打开应用以应用更新。';
-
-  @override
-  String get patch_update_android_message => '新更新已下载完成。是否立即重启应用以应用更新？';
-
-  @override
-  String get patch_button_later => '稍后';
-
-  @override
-  String get patch_button_restart => '重启';
-
-  @override
-  String get patch_button_ok => '确定';
-
-  @override
   String get patch_update_ios_message_detailed => '新更新已下载完成，准备就绪。请完全关闭应用后重新打开。';
-
-  @override
-  String patch_auto_restart_countdown(int seconds) {
-    return '$seconds秒后自动重启...';
-  }
 
   @override
   String get patch_ios_how_to_close_title => '如何关闭应用:';
@@ -1858,12 +1826,6 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get patch_ios_how_to_close_step3 => '3. 向上滑动关闭应用';
-
-  @override
-  String get patch_button_restart_now => '立即重启';
-
-  @override
-  String get patch_button_understood => '知道了';
 
   @override
   String get notifications_mark_all_read => '全部已读';
@@ -3835,18 +3797,6 @@ class AppLocalizationsZhCn extends AppLocalizationsZh {
   String get button_update => '更新';
 
   @override
-  String get notification_patch_update_ready_title => '更新准备就绪';
-
-  @override
-  String get notification_patch_update_ready_body => '请关闭并重新打开应用以应用更新。';
-
-  @override
-  String get notification_patch_downloaded_title => '更新下载完成';
-
-  @override
-  String get notification_patch_downloaded_body => '请重启应用以应用更新。';
-
-  @override
   String label_setting_patch_number(int patchNumber) {
     return ' / 补丁：$patchNumber';
   }
@@ -3940,27 +3890,7 @@ class AppLocalizationsZhCn extends AppLocalizationsZh {
   String get patch_update_ready_title => '更新准备就绪';
 
   @override
-  String get patch_update_ios_message => '新更新已下载完成。请关闭并重新打开应用以应用更新。';
-
-  @override
-  String get patch_update_android_message => '新更新已下载完成。是否立即重启应用以应用更新？';
-
-  @override
-  String get patch_button_later => '稍后';
-
-  @override
-  String get patch_button_restart => '重启';
-
-  @override
-  String get patch_button_ok => '确定';
-
-  @override
   String get patch_update_ios_message_detailed => '新更新已下载完成，准备就绪。请完全关闭应用后重新打开。';
-
-  @override
-  String patch_auto_restart_countdown(int seconds) {
-    return '$seconds秒后自动重启...';
-  }
 
   @override
   String get patch_ios_how_to_close_title => '如何关闭应用:';
@@ -3973,12 +3903,6 @@ class AppLocalizationsZhCn extends AppLocalizationsZh {
 
   @override
   String get patch_ios_how_to_close_step3 => '3. 向上滑动关闭应用';
-
-  @override
-  String get patch_button_restart_now => '立即重启';
-
-  @override
-  String get patch_button_understood => '知道了';
 
   @override
   String get notifications_mark_all_read => '全部已读';
@@ -5950,18 +5874,6 @@ class AppLocalizationsZhTw extends AppLocalizationsZh {
   String get button_update => '更新';
 
   @override
-  String get notification_patch_update_ready_title => '更新準備就緒';
-
-  @override
-  String get notification_patch_update_ready_body => '請關閉並重新開啟應用程式以套用更新。';
-
-  @override
-  String get notification_patch_downloaded_title => '更新下載完成';
-
-  @override
-  String get notification_patch_downloaded_body => '請重新啟動應用程式以套用更新。';
-
-  @override
   String label_setting_patch_number(int patchNumber) {
     return ' / 補丁：$patchNumber';
   }
@@ -6055,28 +5967,8 @@ class AppLocalizationsZhTw extends AppLocalizationsZh {
   String get patch_update_ready_title => '更新準備就緒';
 
   @override
-  String get patch_update_ios_message => '新更新已下載完成。請關閉並重新開啟應用程式以套用更新。';
-
-  @override
-  String get patch_update_android_message => '新更新已下載完成。是否立即重新啟動應用程式以套用更新？';
-
-  @override
-  String get patch_button_later => '稍後';
-
-  @override
-  String get patch_button_restart => '重新啟動';
-
-  @override
-  String get patch_button_ok => '確定';
-
-  @override
   String get patch_update_ios_message_detailed =>
       '新更新已下載完成，準備就緒。請完全關閉應用程式後重新開啟。';
-
-  @override
-  String patch_auto_restart_countdown(int seconds) {
-    return '$seconds秒後自動重新啟動...';
-  }
 
   @override
   String get patch_ios_how_to_close_title => '如何關閉應用程式:';
@@ -6089,12 +5981,6 @@ class AppLocalizationsZhTw extends AppLocalizationsZh {
 
   @override
   String get patch_ios_how_to_close_step3 => '3. 向上滑動關閉應用程式';
-
-  @override
-  String get patch_button_restart_now => '立即重新啟動';
-
-  @override
-  String get patch_button_understood => '知道了';
 
   @override
   String get notifications_mark_all_read => '全部已讀';

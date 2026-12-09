@@ -163,46 +163,6 @@ void main() {
     });
   });
 
-  group('deprecated initializeWithPatchCheck', () {
-    test('returns true on success', () async {
-      // ignore: deprecated_member_use_from_same_package
-      final result = await AppInitializer.initializeWithPatchCheck();
-      expect(result, isTrue);
-    });
-
-    test('calls onStatusUpdate callbacks', () async {
-      final updates = <String>[];
-      // ignore: deprecated_member_use_from_same_package
-      await AppInitializer.initializeWithPatchCheck(
-        onStatusUpdate: (status) => updates.add(status),
-      );
-      expect(updates, isNotEmpty);
-      expect(updates, contains('Initializing app...'));
-      expect(updates, contains('App initialized'));
-    });
-  });
-
-  group('deprecated checkPatchInBackground', () {
-    test('returns correct structure', () async {
-      // ignore: deprecated_member_use_from_same_package
-      final result = await AppInitializer.checkPatchInBackground();
-      expect(result, isA<Map<String, dynamic>>());
-      expect(result['updateAvailable'], isFalse);
-      expect(result['updateDownloaded'], isFalse);
-      expect(result['needsRestart'], isFalse);
-      expect(result['message'], isNotEmpty);
-    });
-
-    test('calls onStatusUpdate callback', () async {
-      final updates = <String>[];
-      // ignore: deprecated_member_use_from_same_package
-      await AppInitializer.checkPatchInBackground(
-        onStatusUpdate: (status) => updates.add(status),
-      );
-      expect(updates, isNotEmpty);
-    });
-  });
-
   group('Sentry beforeSend filter logic', () {
     // Replicate the filtering logic from initializeSentry
     bool shouldFilterException(String exceptionType, String exceptionValue) {

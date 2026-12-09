@@ -496,10 +496,6 @@ void main() {
       expect(l10n.dialog_setting_restart_body, isA<String>());
       expect(l10n.button_restart, isA<String>());
       expect(l10n.button_update, isA<String>());
-      expect(l10n.notification_patch_update_ready_title, isA<String>());
-      expect(l10n.notification_patch_update_ready_body, isA<String>());
-      expect(l10n.notification_patch_downloaded_title, isA<String>());
-      expect(l10n.notification_patch_downloaded_body, isA<String>());
       expect(l10n.vote_item_request_search_initial_guide, isA<String>());
       expect(l10n.vote_item_request_search_try_other_keyword, isA<String>());
       expect(l10n.goong_hap_what_is, isA<String>());
@@ -529,18 +525,11 @@ void main() {
       expect(l10n.goong_hap_zodiac_dog, isA<String>());
       expect(l10n.goong_hap_zodiac_pig, isA<String>());
       expect(l10n.patch_update_ready_title, isA<String>());
-      expect(l10n.patch_update_ios_message, isA<String>());
-      expect(l10n.patch_update_android_message, isA<String>());
-      expect(l10n.patch_button_later, isA<String>());
-      expect(l10n.patch_button_restart, isA<String>());
-      expect(l10n.patch_button_ok, isA<String>());
       expect(l10n.patch_update_ios_message_detailed, isA<String>());
       expect(l10n.patch_ios_how_to_close_title, isA<String>());
       expect(l10n.patch_ios_how_to_close_step1, isA<String>());
       expect(l10n.patch_ios_how_to_close_step2, isA<String>());
       expect(l10n.patch_ios_how_to_close_step3, isA<String>());
-      expect(l10n.patch_button_restart_now, isA<String>());
-      expect(l10n.patch_button_understood, isA<String>());
       expect(l10n.notifications_mark_all_read, isA<String>());
     });
 
@@ -566,7 +555,6 @@ void main() {
       expect(l10n.message_setting_patch_update_failed('test'), isA<String>());
       expect(l10n.message_setting_patch_status_failed('test'), isA<String>());
       expect(l10n.label_setting_patch_number(1), isA<String>());
-      expect(l10n.patch_auto_restart_countdown(1), isA<String>());
     });
   });
 
@@ -1054,10 +1042,6 @@ void main() {
       expect(l10n.dialog_setting_restart_body, isA<String>());
       expect(l10n.button_restart, isA<String>());
       expect(l10n.button_update, isA<String>());
-      expect(l10n.notification_patch_update_ready_title, isA<String>());
-      expect(l10n.notification_patch_update_ready_body, isA<String>());
-      expect(l10n.notification_patch_downloaded_title, isA<String>());
-      expect(l10n.notification_patch_downloaded_body, isA<String>());
       expect(l10n.vote_item_request_search_initial_guide, isA<String>());
       expect(l10n.vote_item_request_search_try_other_keyword, isA<String>());
       expect(l10n.goong_hap_what_is, isA<String>());
@@ -1087,18 +1071,11 @@ void main() {
       expect(l10n.goong_hap_zodiac_dog, isA<String>());
       expect(l10n.goong_hap_zodiac_pig, isA<String>());
       expect(l10n.patch_update_ready_title, isA<String>());
-      expect(l10n.patch_update_ios_message, isA<String>());
-      expect(l10n.patch_update_android_message, isA<String>());
-      expect(l10n.patch_button_later, isA<String>());
-      expect(l10n.patch_button_restart, isA<String>());
-      expect(l10n.patch_button_ok, isA<String>());
       expect(l10n.patch_update_ios_message_detailed, isA<String>());
       expect(l10n.patch_ios_how_to_close_title, isA<String>());
       expect(l10n.patch_ios_how_to_close_step1, isA<String>());
       expect(l10n.patch_ios_how_to_close_step2, isA<String>());
       expect(l10n.patch_ios_how_to_close_step3, isA<String>());
-      expect(l10n.patch_button_restart_now, isA<String>());
-      expect(l10n.patch_button_understood, isA<String>());
       expect(l10n.notifications_mark_all_read, isA<String>());
     });
 
@@ -1124,7 +1101,6 @@ void main() {
       expect(l10n.message_setting_patch_update_failed('test'), isA<String>());
       expect(l10n.message_setting_patch_status_failed('test'), isA<String>());
       expect(l10n.label_setting_patch_number(1), isA<String>());
-      expect(l10n.patch_auto_restart_countdown(1), isA<String>());
     });
   });
 
@@ -1612,10 +1588,6 @@ void main() {
       expect(l10n.dialog_setting_restart_body, isA<String>());
       expect(l10n.button_restart, isA<String>());
       expect(l10n.button_update, isA<String>());
-      expect(l10n.notification_patch_update_ready_title, isA<String>());
-      expect(l10n.notification_patch_update_ready_body, isA<String>());
-      expect(l10n.notification_patch_downloaded_title, isA<String>());
-      expect(l10n.notification_patch_downloaded_body, isA<String>());
       expect(l10n.vote_item_request_search_initial_guide, isA<String>());
       expect(l10n.vote_item_request_search_try_other_keyword, isA<String>());
       expect(l10n.goong_hap_what_is, isA<String>());
@@ -1645,18 +1617,11 @@ void main() {
       expect(l10n.goong_hap_zodiac_dog, isA<String>());
       expect(l10n.goong_hap_zodiac_pig, isA<String>());
       expect(l10n.patch_update_ready_title, isA<String>());
-      expect(l10n.patch_update_ios_message, isA<String>());
-      expect(l10n.patch_update_android_message, isA<String>());
-      expect(l10n.patch_button_later, isA<String>());
-      expect(l10n.patch_button_restart, isA<String>());
-      expect(l10n.patch_button_ok, isA<String>());
       expect(l10n.patch_update_ios_message_detailed, isA<String>());
       expect(l10n.patch_ios_how_to_close_title, isA<String>());
       expect(l10n.patch_ios_how_to_close_step1, isA<String>());
       expect(l10n.patch_ios_how_to_close_step2, isA<String>());
       expect(l10n.patch_ios_how_to_close_step3, isA<String>());
-      expect(l10n.patch_button_restart_now, isA<String>());
-      expect(l10n.patch_button_understood, isA<String>());
       expect(l10n.notifications_mark_all_read, isA<String>());
     });
 
@@ -1682,7 +1647,6 @@ void main() {
       expect(l10n.message_setting_patch_update_failed('test'), isA<String>());
       expect(l10n.message_setting_patch_status_failed('test'), isA<String>());
       expect(l10n.label_setting_patch_number(1), isA<String>());
-      expect(l10n.patch_auto_restart_countdown(1), isA<String>());
     });
   });
 
@@ -2170,10 +2134,6 @@ void main() {
       expect(l10n.dialog_setting_restart_body, isA<String>());
       expect(l10n.button_restart, isA<String>());
       expect(l10n.button_update, isA<String>());
-      expect(l10n.notification_patch_update_ready_title, isA<String>());
-      expect(l10n.notification_patch_update_ready_body, isA<String>());
-      expect(l10n.notification_patch_downloaded_title, isA<String>());
-      expect(l10n.notification_patch_downloaded_body, isA<String>());
       expect(l10n.vote_item_request_search_initial_guide, isA<String>());
       expect(l10n.vote_item_request_search_try_other_keyword, isA<String>());
       expect(l10n.goong_hap_what_is, isA<String>());
@@ -2203,18 +2163,11 @@ void main() {
       expect(l10n.goong_hap_zodiac_dog, isA<String>());
       expect(l10n.goong_hap_zodiac_pig, isA<String>());
       expect(l10n.patch_update_ready_title, isA<String>());
-      expect(l10n.patch_update_ios_message, isA<String>());
-      expect(l10n.patch_update_android_message, isA<String>());
-      expect(l10n.patch_button_later, isA<String>());
-      expect(l10n.patch_button_restart, isA<String>());
-      expect(l10n.patch_button_ok, isA<String>());
       expect(l10n.patch_update_ios_message_detailed, isA<String>());
       expect(l10n.patch_ios_how_to_close_title, isA<String>());
       expect(l10n.patch_ios_how_to_close_step1, isA<String>());
       expect(l10n.patch_ios_how_to_close_step2, isA<String>());
       expect(l10n.patch_ios_how_to_close_step3, isA<String>());
-      expect(l10n.patch_button_restart_now, isA<String>());
-      expect(l10n.patch_button_understood, isA<String>());
       expect(l10n.notifications_mark_all_read, isA<String>());
     });
 
@@ -2240,7 +2193,6 @@ void main() {
       expect(l10n.message_setting_patch_update_failed('test'), isA<String>());
       expect(l10n.message_setting_patch_status_failed('test'), isA<String>());
       expect(l10n.label_setting_patch_number(1), isA<String>());
-      expect(l10n.patch_auto_restart_countdown(1), isA<String>());
     });
   });
 
@@ -2728,10 +2680,6 @@ void main() {
       expect(l10n.dialog_setting_restart_body, isA<String>());
       expect(l10n.button_restart, isA<String>());
       expect(l10n.button_update, isA<String>());
-      expect(l10n.notification_patch_update_ready_title, isA<String>());
-      expect(l10n.notification_patch_update_ready_body, isA<String>());
-      expect(l10n.notification_patch_downloaded_title, isA<String>());
-      expect(l10n.notification_patch_downloaded_body, isA<String>());
       expect(l10n.vote_item_request_search_initial_guide, isA<String>());
       expect(l10n.vote_item_request_search_try_other_keyword, isA<String>());
       expect(l10n.goong_hap_what_is, isA<String>());
@@ -2761,18 +2709,11 @@ void main() {
       expect(l10n.goong_hap_zodiac_dog, isA<String>());
       expect(l10n.goong_hap_zodiac_pig, isA<String>());
       expect(l10n.patch_update_ready_title, isA<String>());
-      expect(l10n.patch_update_ios_message, isA<String>());
-      expect(l10n.patch_update_android_message, isA<String>());
-      expect(l10n.patch_button_later, isA<String>());
-      expect(l10n.patch_button_restart, isA<String>());
-      expect(l10n.patch_button_ok, isA<String>());
       expect(l10n.patch_update_ios_message_detailed, isA<String>());
       expect(l10n.patch_ios_how_to_close_title, isA<String>());
       expect(l10n.patch_ios_how_to_close_step1, isA<String>());
       expect(l10n.patch_ios_how_to_close_step2, isA<String>());
       expect(l10n.patch_ios_how_to_close_step3, isA<String>());
-      expect(l10n.patch_button_restart_now, isA<String>());
-      expect(l10n.patch_button_understood, isA<String>());
       expect(l10n.notifications_mark_all_read, isA<String>());
     });
 
@@ -2798,7 +2739,6 @@ void main() {
       expect(l10n.message_setting_patch_update_failed('test'), isA<String>());
       expect(l10n.message_setting_patch_status_failed('test'), isA<String>());
       expect(l10n.label_setting_patch_number(1), isA<String>());
-      expect(l10n.patch_auto_restart_countdown(1), isA<String>());
     });
   });
 
@@ -3286,10 +3226,6 @@ void main() {
       expect(l10n.dialog_setting_restart_body, isA<String>());
       expect(l10n.button_restart, isA<String>());
       expect(l10n.button_update, isA<String>());
-      expect(l10n.notification_patch_update_ready_title, isA<String>());
-      expect(l10n.notification_patch_update_ready_body, isA<String>());
-      expect(l10n.notification_patch_downloaded_title, isA<String>());
-      expect(l10n.notification_patch_downloaded_body, isA<String>());
       expect(l10n.vote_item_request_search_initial_guide, isA<String>());
       expect(l10n.vote_item_request_search_try_other_keyword, isA<String>());
       expect(l10n.goong_hap_what_is, isA<String>());
@@ -3319,18 +3255,11 @@ void main() {
       expect(l10n.goong_hap_zodiac_dog, isA<String>());
       expect(l10n.goong_hap_zodiac_pig, isA<String>());
       expect(l10n.patch_update_ready_title, isA<String>());
-      expect(l10n.patch_update_ios_message, isA<String>());
-      expect(l10n.patch_update_android_message, isA<String>());
-      expect(l10n.patch_button_later, isA<String>());
-      expect(l10n.patch_button_restart, isA<String>());
-      expect(l10n.patch_button_ok, isA<String>());
       expect(l10n.patch_update_ios_message_detailed, isA<String>());
       expect(l10n.patch_ios_how_to_close_title, isA<String>());
       expect(l10n.patch_ios_how_to_close_step1, isA<String>());
       expect(l10n.patch_ios_how_to_close_step2, isA<String>());
       expect(l10n.patch_ios_how_to_close_step3, isA<String>());
-      expect(l10n.patch_button_restart_now, isA<String>());
-      expect(l10n.patch_button_understood, isA<String>());
       expect(l10n.notifications_mark_all_read, isA<String>());
     });
 
@@ -3356,7 +3285,6 @@ void main() {
       expect(l10n.message_setting_patch_update_failed('test'), isA<String>());
       expect(l10n.message_setting_patch_status_failed('test'), isA<String>());
       expect(l10n.label_setting_patch_number(1), isA<String>());
-      expect(l10n.patch_auto_restart_countdown(1), isA<String>());
     });
   });
 
@@ -3844,10 +3772,6 @@ void main() {
       expect(l10n.dialog_setting_restart_body, isA<String>());
       expect(l10n.button_restart, isA<String>());
       expect(l10n.button_update, isA<String>());
-      expect(l10n.notification_patch_update_ready_title, isA<String>());
-      expect(l10n.notification_patch_update_ready_body, isA<String>());
-      expect(l10n.notification_patch_downloaded_title, isA<String>());
-      expect(l10n.notification_patch_downloaded_body, isA<String>());
       expect(l10n.vote_item_request_search_initial_guide, isA<String>());
       expect(l10n.vote_item_request_search_try_other_keyword, isA<String>());
       expect(l10n.goong_hap_what_is, isA<String>());
@@ -3877,18 +3801,11 @@ void main() {
       expect(l10n.goong_hap_zodiac_dog, isA<String>());
       expect(l10n.goong_hap_zodiac_pig, isA<String>());
       expect(l10n.patch_update_ready_title, isA<String>());
-      expect(l10n.patch_update_ios_message, isA<String>());
-      expect(l10n.patch_update_android_message, isA<String>());
-      expect(l10n.patch_button_later, isA<String>());
-      expect(l10n.patch_button_restart, isA<String>());
-      expect(l10n.patch_button_ok, isA<String>());
       expect(l10n.patch_update_ios_message_detailed, isA<String>());
       expect(l10n.patch_ios_how_to_close_title, isA<String>());
       expect(l10n.patch_ios_how_to_close_step1, isA<String>());
       expect(l10n.patch_ios_how_to_close_step2, isA<String>());
       expect(l10n.patch_ios_how_to_close_step3, isA<String>());
-      expect(l10n.patch_button_restart_now, isA<String>());
-      expect(l10n.patch_button_understood, isA<String>());
       expect(l10n.notifications_mark_all_read, isA<String>());
     });
 
@@ -3914,7 +3831,6 @@ void main() {
       expect(l10n.message_setting_patch_update_failed('test'), isA<String>());
       expect(l10n.message_setting_patch_status_failed('test'), isA<String>());
       expect(l10n.label_setting_patch_number(1), isA<String>());
-      expect(l10n.patch_auto_restart_countdown(1), isA<String>());
     });
   });
 
@@ -4402,10 +4318,6 @@ void main() {
       expect(l10n.dialog_setting_restart_body, isA<String>());
       expect(l10n.button_restart, isA<String>());
       expect(l10n.button_update, isA<String>());
-      expect(l10n.notification_patch_update_ready_title, isA<String>());
-      expect(l10n.notification_patch_update_ready_body, isA<String>());
-      expect(l10n.notification_patch_downloaded_title, isA<String>());
-      expect(l10n.notification_patch_downloaded_body, isA<String>());
       expect(l10n.vote_item_request_search_initial_guide, isA<String>());
       expect(l10n.vote_item_request_search_try_other_keyword, isA<String>());
       expect(l10n.goong_hap_what_is, isA<String>());
@@ -4435,18 +4347,11 @@ void main() {
       expect(l10n.goong_hap_zodiac_dog, isA<String>());
       expect(l10n.goong_hap_zodiac_pig, isA<String>());
       expect(l10n.patch_update_ready_title, isA<String>());
-      expect(l10n.patch_update_ios_message, isA<String>());
-      expect(l10n.patch_update_android_message, isA<String>());
-      expect(l10n.patch_button_later, isA<String>());
-      expect(l10n.patch_button_restart, isA<String>());
-      expect(l10n.patch_button_ok, isA<String>());
       expect(l10n.patch_update_ios_message_detailed, isA<String>());
       expect(l10n.patch_ios_how_to_close_title, isA<String>());
       expect(l10n.patch_ios_how_to_close_step1, isA<String>());
       expect(l10n.patch_ios_how_to_close_step2, isA<String>());
       expect(l10n.patch_ios_how_to_close_step3, isA<String>());
-      expect(l10n.patch_button_restart_now, isA<String>());
-      expect(l10n.patch_button_understood, isA<String>());
       expect(l10n.notifications_mark_all_read, isA<String>());
     });
 
@@ -4472,7 +4377,6 @@ void main() {
       expect(l10n.message_setting_patch_update_failed('test'), isA<String>());
       expect(l10n.message_setting_patch_status_failed('test'), isA<String>());
       expect(l10n.label_setting_patch_number(1), isA<String>());
-      expect(l10n.patch_auto_restart_countdown(1), isA<String>());
     });
   });
 
@@ -4960,10 +4864,6 @@ void main() {
       expect(l10n.dialog_setting_restart_body, isA<String>());
       expect(l10n.button_restart, isA<String>());
       expect(l10n.button_update, isA<String>());
-      expect(l10n.notification_patch_update_ready_title, isA<String>());
-      expect(l10n.notification_patch_update_ready_body, isA<String>());
-      expect(l10n.notification_patch_downloaded_title, isA<String>());
-      expect(l10n.notification_patch_downloaded_body, isA<String>());
       expect(l10n.vote_item_request_search_initial_guide, isA<String>());
       expect(l10n.vote_item_request_search_try_other_keyword, isA<String>());
       expect(l10n.goong_hap_what_is, isA<String>());
@@ -4993,18 +4893,11 @@ void main() {
       expect(l10n.goong_hap_zodiac_dog, isA<String>());
       expect(l10n.goong_hap_zodiac_pig, isA<String>());
       expect(l10n.patch_update_ready_title, isA<String>());
-      expect(l10n.patch_update_ios_message, isA<String>());
-      expect(l10n.patch_update_android_message, isA<String>());
-      expect(l10n.patch_button_later, isA<String>());
-      expect(l10n.patch_button_restart, isA<String>());
-      expect(l10n.patch_button_ok, isA<String>());
       expect(l10n.patch_update_ios_message_detailed, isA<String>());
       expect(l10n.patch_ios_how_to_close_title, isA<String>());
       expect(l10n.patch_ios_how_to_close_step1, isA<String>());
       expect(l10n.patch_ios_how_to_close_step2, isA<String>());
       expect(l10n.patch_ios_how_to_close_step3, isA<String>());
-      expect(l10n.patch_button_restart_now, isA<String>());
-      expect(l10n.patch_button_understood, isA<String>());
       expect(l10n.notifications_mark_all_read, isA<String>());
     });
 
@@ -5030,7 +4923,6 @@ void main() {
       expect(l10n.message_setting_patch_update_failed('test'), isA<String>());
       expect(l10n.message_setting_patch_status_failed('test'), isA<String>());
       expect(l10n.label_setting_patch_number(1), isA<String>());
-      expect(l10n.patch_auto_restart_countdown(1), isA<String>());
     });
   });
 
@@ -5518,10 +5410,6 @@ void main() {
       expect(l10n.dialog_setting_restart_body, isA<String>());
       expect(l10n.button_restart, isA<String>());
       expect(l10n.button_update, isA<String>());
-      expect(l10n.notification_patch_update_ready_title, isA<String>());
-      expect(l10n.notification_patch_update_ready_body, isA<String>());
-      expect(l10n.notification_patch_downloaded_title, isA<String>());
-      expect(l10n.notification_patch_downloaded_body, isA<String>());
       expect(l10n.vote_item_request_search_initial_guide, isA<String>());
       expect(l10n.vote_item_request_search_try_other_keyword, isA<String>());
       expect(l10n.goong_hap_what_is, isA<String>());
@@ -5551,18 +5439,11 @@ void main() {
       expect(l10n.goong_hap_zodiac_dog, isA<String>());
       expect(l10n.goong_hap_zodiac_pig, isA<String>());
       expect(l10n.patch_update_ready_title, isA<String>());
-      expect(l10n.patch_update_ios_message, isA<String>());
-      expect(l10n.patch_update_android_message, isA<String>());
-      expect(l10n.patch_button_later, isA<String>());
-      expect(l10n.patch_button_restart, isA<String>());
-      expect(l10n.patch_button_ok, isA<String>());
       expect(l10n.patch_update_ios_message_detailed, isA<String>());
       expect(l10n.patch_ios_how_to_close_title, isA<String>());
       expect(l10n.patch_ios_how_to_close_step1, isA<String>());
       expect(l10n.patch_ios_how_to_close_step2, isA<String>());
       expect(l10n.patch_ios_how_to_close_step3, isA<String>());
-      expect(l10n.patch_button_restart_now, isA<String>());
-      expect(l10n.patch_button_understood, isA<String>());
       expect(l10n.notifications_mark_all_read, isA<String>());
     });
 
@@ -5588,7 +5469,6 @@ void main() {
       expect(l10n.message_setting_patch_update_failed('test'), isA<String>());
       expect(l10n.message_setting_patch_status_failed('test'), isA<String>());
       expect(l10n.label_setting_patch_number(1), isA<String>());
-      expect(l10n.patch_auto_restart_countdown(1), isA<String>());
     });
   });
 
@@ -6076,10 +5956,6 @@ void main() {
       expect(l10n.dialog_setting_restart_body, isA<String>());
       expect(l10n.button_restart, isA<String>());
       expect(l10n.button_update, isA<String>());
-      expect(l10n.notification_patch_update_ready_title, isA<String>());
-      expect(l10n.notification_patch_update_ready_body, isA<String>());
-      expect(l10n.notification_patch_downloaded_title, isA<String>());
-      expect(l10n.notification_patch_downloaded_body, isA<String>());
       expect(l10n.vote_item_request_search_initial_guide, isA<String>());
       expect(l10n.vote_item_request_search_try_other_keyword, isA<String>());
       expect(l10n.goong_hap_what_is, isA<String>());
@@ -6109,18 +5985,11 @@ void main() {
       expect(l10n.goong_hap_zodiac_dog, isA<String>());
       expect(l10n.goong_hap_zodiac_pig, isA<String>());
       expect(l10n.patch_update_ready_title, isA<String>());
-      expect(l10n.patch_update_ios_message, isA<String>());
-      expect(l10n.patch_update_android_message, isA<String>());
-      expect(l10n.patch_button_later, isA<String>());
-      expect(l10n.patch_button_restart, isA<String>());
-      expect(l10n.patch_button_ok, isA<String>());
       expect(l10n.patch_update_ios_message_detailed, isA<String>());
       expect(l10n.patch_ios_how_to_close_title, isA<String>());
       expect(l10n.patch_ios_how_to_close_step1, isA<String>());
       expect(l10n.patch_ios_how_to_close_step2, isA<String>());
       expect(l10n.patch_ios_how_to_close_step3, isA<String>());
-      expect(l10n.patch_button_restart_now, isA<String>());
-      expect(l10n.patch_button_understood, isA<String>());
       expect(l10n.notifications_mark_all_read, isA<String>());
     });
 
@@ -6146,7 +6015,6 @@ void main() {
       expect(l10n.message_setting_patch_update_failed('test'), isA<String>());
       expect(l10n.message_setting_patch_status_failed('test'), isA<String>());
       expect(l10n.label_setting_patch_number(1), isA<String>());
-      expect(l10n.patch_auto_restart_countdown(1), isA<String>());
     });
   });
 
@@ -6635,10 +6503,6 @@ void main() {
       expect(l10n.dialog_setting_restart_body, isA<String>());
       expect(l10n.button_restart, isA<String>());
       expect(l10n.button_update, isA<String>());
-      expect(l10n.notification_patch_update_ready_title, isA<String>());
-      expect(l10n.notification_patch_update_ready_body, isA<String>());
-      expect(l10n.notification_patch_downloaded_title, isA<String>());
-      expect(l10n.notification_patch_downloaded_body, isA<String>());
       expect(l10n.vote_item_request_search_initial_guide, isA<String>());
       expect(l10n.vote_item_request_search_try_other_keyword, isA<String>());
       expect(l10n.goong_hap_what_is, isA<String>());
@@ -6668,18 +6532,11 @@ void main() {
       expect(l10n.goong_hap_zodiac_dog, isA<String>());
       expect(l10n.goong_hap_zodiac_pig, isA<String>());
       expect(l10n.patch_update_ready_title, isA<String>());
-      expect(l10n.patch_update_ios_message, isA<String>());
-      expect(l10n.patch_update_android_message, isA<String>());
-      expect(l10n.patch_button_later, isA<String>());
-      expect(l10n.patch_button_restart, isA<String>());
-      expect(l10n.patch_button_ok, isA<String>());
       expect(l10n.patch_update_ios_message_detailed, isA<String>());
       expect(l10n.patch_ios_how_to_close_title, isA<String>());
       expect(l10n.patch_ios_how_to_close_step1, isA<String>());
       expect(l10n.patch_ios_how_to_close_step2, isA<String>());
       expect(l10n.patch_ios_how_to_close_step3, isA<String>());
-      expect(l10n.patch_button_restart_now, isA<String>());
-      expect(l10n.patch_button_understood, isA<String>());
       expect(l10n.notifications_mark_all_read, isA<String>());
     });
 
@@ -6705,7 +6562,6 @@ void main() {
       expect(l10n.message_setting_patch_update_failed('test'), isA<String>());
       expect(l10n.message_setting_patch_status_failed('test'), isA<String>());
       expect(l10n.label_setting_patch_number(1), isA<String>());
-      expect(l10n.patch_auto_restart_countdown(1), isA<String>());
     });
   });
 
@@ -7193,10 +7049,6 @@ void main() {
       expect(l10n.dialog_setting_restart_body, isA<String>());
       expect(l10n.button_restart, isA<String>());
       expect(l10n.button_update, isA<String>());
-      expect(l10n.notification_patch_update_ready_title, isA<String>());
-      expect(l10n.notification_patch_update_ready_body, isA<String>());
-      expect(l10n.notification_patch_downloaded_title, isA<String>());
-      expect(l10n.notification_patch_downloaded_body, isA<String>());
       expect(l10n.vote_item_request_search_initial_guide, isA<String>());
       expect(l10n.vote_item_request_search_try_other_keyword, isA<String>());
       expect(l10n.goong_hap_what_is, isA<String>());
@@ -7226,18 +7078,11 @@ void main() {
       expect(l10n.goong_hap_zodiac_dog, isA<String>());
       expect(l10n.goong_hap_zodiac_pig, isA<String>());
       expect(l10n.patch_update_ready_title, isA<String>());
-      expect(l10n.patch_update_ios_message, isA<String>());
-      expect(l10n.patch_update_android_message, isA<String>());
-      expect(l10n.patch_button_later, isA<String>());
-      expect(l10n.patch_button_restart, isA<String>());
-      expect(l10n.patch_button_ok, isA<String>());
       expect(l10n.patch_update_ios_message_detailed, isA<String>());
       expect(l10n.patch_ios_how_to_close_title, isA<String>());
       expect(l10n.patch_ios_how_to_close_step1, isA<String>());
       expect(l10n.patch_ios_how_to_close_step2, isA<String>());
       expect(l10n.patch_ios_how_to_close_step3, isA<String>());
-      expect(l10n.patch_button_restart_now, isA<String>());
-      expect(l10n.patch_button_understood, isA<String>());
       expect(l10n.notifications_mark_all_read, isA<String>());
     });
 
@@ -7263,7 +7108,6 @@ void main() {
       expect(l10n.message_setting_patch_update_failed('test'), isA<String>());
       expect(l10n.message_setting_patch_status_failed('test'), isA<String>());
       expect(l10n.label_setting_patch_number(1), isA<String>());
-      expect(l10n.patch_auto_restart_countdown(1), isA<String>());
     });
   });
 
@@ -7751,10 +7595,6 @@ void main() {
       expect(l10n.dialog_setting_restart_body, isA<String>());
       expect(l10n.button_restart, isA<String>());
       expect(l10n.button_update, isA<String>());
-      expect(l10n.notification_patch_update_ready_title, isA<String>());
-      expect(l10n.notification_patch_update_ready_body, isA<String>());
-      expect(l10n.notification_patch_downloaded_title, isA<String>());
-      expect(l10n.notification_patch_downloaded_body, isA<String>());
       expect(l10n.vote_item_request_search_initial_guide, isA<String>());
       expect(l10n.vote_item_request_search_try_other_keyword, isA<String>());
       expect(l10n.goong_hap_what_is, isA<String>());
@@ -7784,18 +7624,11 @@ void main() {
       expect(l10n.goong_hap_zodiac_dog, isA<String>());
       expect(l10n.goong_hap_zodiac_pig, isA<String>());
       expect(l10n.patch_update_ready_title, isA<String>());
-      expect(l10n.patch_update_ios_message, isA<String>());
-      expect(l10n.patch_update_android_message, isA<String>());
-      expect(l10n.patch_button_later, isA<String>());
-      expect(l10n.patch_button_restart, isA<String>());
-      expect(l10n.patch_button_ok, isA<String>());
       expect(l10n.patch_update_ios_message_detailed, isA<String>());
       expect(l10n.patch_ios_how_to_close_title, isA<String>());
       expect(l10n.patch_ios_how_to_close_step1, isA<String>());
       expect(l10n.patch_ios_how_to_close_step2, isA<String>());
       expect(l10n.patch_ios_how_to_close_step3, isA<String>());
-      expect(l10n.patch_button_restart_now, isA<String>());
-      expect(l10n.patch_button_understood, isA<String>());
       expect(l10n.notifications_mark_all_read, isA<String>());
     });
 
@@ -7821,7 +7654,6 @@ void main() {
       expect(l10n.message_setting_patch_update_failed('test'), isA<String>());
       expect(l10n.message_setting_patch_status_failed('test'), isA<String>());
       expect(l10n.label_setting_patch_number(1), isA<String>());
-      expect(l10n.patch_auto_restart_countdown(1), isA<String>());
     });
   });
 
