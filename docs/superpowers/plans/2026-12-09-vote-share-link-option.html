@@ -70,6 +70,7 @@ h1 { font-size: 1.75rem; line-height: 1.3; margin: 0; text-wrap: balance; letter
 section { display: flex; flex-direction: column; gap: 0.75rem; }
 h2 { font-size: 1.2rem; line-height: 1.35; margin: 0; padding-top: 1.5rem; border-top: 1px solid var(--line); text-wrap: balance; }
 h3 { font-size: 1rem; margin: 0.5rem 0 0; }
+h4 { font-size: 0.93rem; margin: 0.75rem 0 0; color: var(--muted); }
 p, ul, ol { margin: 0; }
 ul, ol { padding-left: 1.25rem; display: flex; flex-direction: column; gap: 0.3rem; }
 code { font-family: var(--font-mono); font-size: 0.88em; background: var(--code-bg); border-radius: 4px; padding: 0.1em 0.35em; overflow-wrap: anywhere; }
@@ -277,13 +278,13 @@ Future&lt;void&gt; shareVote(
       <li>☑ <code>flutter analyze</code>를 실행한다. 손댄 파일에 새 경고가 없어야 한다.</li>
       <li>☑ <code>flutter test</code> 전체를 실행한다. 실패가 있으면 <code>main</code>의 같은 테스트와 대조해서 이 변경이 만든 실패인지 가린다.</li>
       <li>☑ 설계 문서의 각 항목을 구현과 대조한다.</li>
-      <li>☐ 구현과 다른 공급자의 모델에게 코드 리뷰를 받는다. <span class="tag">미완료</span></li>
+      <li>☑ 구현과 다른 공급자의 모델(Codex)에게 코드 리뷰를 받는다. <span class="tag">마지막 수정 3건은 Codex 재검증 전</span></li>
       <li>☑ QA 실기기 확인 항목을 정리한다: 카카오톡 링크 수신, 미리보기 카드 제목, 이미지 공유 유지, iPad 공유 창.</li>
     </ul>
   </section>
   <section id="result">
     <h2>구현 결과 (2026-12-09)</h2>
-    <p class="note">작업 1~5의 구현과 작업 6의 자체 검증을 끝냈다. 다른 공급자의 코드 리뷰는 아직 받지 못했다. 브랜치 <code>feat/vote-share-link-option</code>은 원격 저장소에 올리지 않았다. 실기기 확인은 하지 않았다.</p>
+    <p class="note">작업 1~6을 끝냈다. Codex 코드 리뷰와 재검증을 받고 지적을 고쳤다. 재검증 뒤의 수정 3건(<code>e5863f5a9</code>, <code>1a5277a94</code>, <code>445aca771</code>)은 Codex가 다시 보지 않았다. 같은 공급자(Claude)의 보조 리뷰만 받았다. 브랜치 <code>feat/vote-share-link-option</code>은 원격 저장소에 올리지 않았다. 실기기 확인은 하지 않았다.</p>
 
     <h3>커밋</h3>
     <div class="scroll">
@@ -296,16 +297,22 @@ Future&lt;void&gt; shareVote(
           <tr><td><code>237cf1e2c</code></td><td>4</td><td>선택 창 <code>showVoteShareModeSheet</code>와 <code>shareVote</code></td></tr>
           <tr><td><code>03a9e67e3</code></td><td>5</td><td>투표 공유 4곳을 <code>shareVote</code>로 연결</td></tr>
           <tr><td><code>f8e705d80</code></td><td>4</td><td>테스트 추가: 선택 창을 아래로 내리면 닫힌다</td></tr>
+          <tr><td><code>1f38a6210</code></td><td>리뷰</td><td>Codex 리뷰 지적 6건 반영(아래 “코드 리뷰”)</td></tr>
+          <tr><td><code>e5863f5a9</code></td><td>리뷰</td><td>Codex 재검증 지적 반영: iPad 공유 창 위치를 공유 직전에 잰다. 소스 검사를 경로 구분자와 띄어 쓴 호출에 맞춘다</td></tr>
+          <tr><td><code>1a5277a94</code></td><td>리뷰</td><td>보조 리뷰 지적 반영: 선택 창 아이콘을 1.3.10 스토어 빌드에 있는 SVG 파일로 바꾼다</td></tr>
+          <tr><td><code>445aca771</code></td><td>리뷰</td><td>보조 리뷰 2 지적 반영: 이미지 공유도 캡처 뒤에 iPad 위치를 잰다. 화면은 앱 뷰 크기로 잰다. SVG 아이콘을 접근성 트리에서 뺀다. 소스 검사의 Windows 경로를 맞춘다</td></tr>
         </tbody>
       </table>
     </div>
 
     <h3>검증</h3>
     <ul>
-      <li><code>flutter test</code> 전체(<code>picnic_lib</code>): 18,331개 통과, 12개 실패. 이 변경이 만든 실패는 없다.</li>
+      <li><code>flutter test</code> 전체(<code>picnic_lib</code>, 리뷰 수정 뒤 <code>445aca771</code>): 18,349개 통과, 6개 건너뜀, 12개 실패. 이 변경이 만든 실패는 없다. (리뷰 전 <code>ce87593e1</code>: 18,331개 통과, 12개 실패.)</li>
       <li>실패 12개는 모두 골든·시각 테스트다. 변경 전 <code>main</code>(<code>49c71796e</code>)에서도 같은 12개가 실패한다: <code>candy_boost_banner_golden_test</code> 1개, <code>reward_breakdown_visual_test</code> 2개, <code>usage_policy_dialog_golden_test</code> 8개, <code>wallet_summary_panel_golden_test</code> 1개.</li>
       <li><code>flutter analyze --no-pub</code>: 브랜치 515건, <code>main</code> 515건. 오류는 0건이다. 손댄 파일에 새 경고가 없다.</li>
-      <li>새 테스트: <code>link_share_test</code> 10개, <code>share_mode_localizations_test</code> 2개, <code>vote_share_test</code> 34개. <code>vote_share_url_test</code>는 소스 검사를 바꾸고 미리보기 제목 검사를 더했다.</li>
+      <li>새 테스트: <code>link_share_test</code> 12개, <code>share_mode_localizations_test</code> 2개, <code>vote_share_test</code> 47개 실행, <code>voting_complete_share_test</code> 1개. <code>vote_share_url_test</code>는 소스 검사를 바꾸고 미리보기 제목 검사를 더했다.</li>
+      <li>리뷰 수정마다 지적을 재현하는 테스트가 먼저 실패하는 것을 확인했다. 가드 제거, 해제 누락, 다른 파일의 <code>voteShareUrl</code> 호출, 띄어 쓴 호출, 함수 참조 전달 같은 일부러 넣은 결함을 테스트가 모두 잡았다.</li>
+      <li>손댄 파일의 <code>flutter analyze</code>: 새 경고 없음. <code>voting_complete.dart</code>의 기존 경고 2건(<code>invalid_use_of_visible_for_testing_member</code>)만 남는다.</li>
       <li>각 작업에서 테스트가 먼저 실패하는 것을 확인했다. 일부러 넣은 결함 6종을 테스트가 모두 잡았다.</li>
       <li>설계 문서의 각 항목을 구현과 대조했다. 다른 점이 없다.</li>
     </ul>
@@ -317,13 +324,17 @@ Future&lt;void&gt; shareVote(
         <tbody>
           <tr><td>준비</td><td>진행 기록을 손으로 썼다.</td><td>계획이 HTML이라 작업 시작·완료 스크립트를 쓸 수 없다.</td><td>스크립트가 남기는 테스트 출력 보관.</td></tr>
           <tr><td>2</td><td><code>vote_share_util.dart</code> 전체에 <code>dart format</code>을 돌리지 않았다.</td><td>이 파일은 변경 전부터 포맷이 맞지 않는다. 무관한 줄이 바뀐다.</td><td>이 파일의 포맷 불일치가 남는다.</td></tr>
-          <tr><td>2</td><td>문구의 앞뒤 공백을 자른다. 문구가 비면 제목(subject)을 보내지 않는다.</td><td>빈 제목을 공유 창에 넘기지 않는다.</td><td>공백으로 끝나는 문구가 달라진다.</td></tr>
+          <tr><td>2</td><td>문구가 비거나 공백뿐이면 제목(subject)을 보내지 않는다. <b>리뷰 뒤 바꿈:</b> 처음에는 문구의 앞뒤 공백을 잘랐으나, 이제 문구를 그대로 보낸다.</td><td>빈 제목을 공유 창에 넘기지 않는다. 문구를 바꾸면 전과 다른 글이 간다(Codex 지적).</td><td>없다.</td></tr>
           <tr><td>2</td><td>가짜 공유 플랫폼은 전이 의존성 <code>share_plus_platform_interface</code>를 가져온다. <code>pubspec</code>은 바꾸지 않았다.</td><td>기존 테스트의 관례다.</td><td><code>share_plus</code>가 인터페이스 패키지를 바꾸면 테스트 컴파일이 깨진다.</td></tr>
           <tr><td>3</td><td>th, bn, bn_BD, my의 번역문이 위 표와 다르다. 아래 표가 실제 값이다.</td><td>계획의 “기존 표기를 따른다” 단계를 적용했다.</td><td>해당 언어의 문구가 어색할 수 있다. 기존 번역도 기계 번역 수준이다.</td></tr>
           <tr><td>3</td><td><code>test/helpers/longest_app_localizations.dart</code>를 다시 생성했다.</td><td>arb를 바꾸면 체크섬 테스트가 재생성을 요구한다.</td><td>없다(생성 파일).</td></tr>
           <tr><td>4</td><td>선택 창에 <code>isScrollControlled: true</code>, 스크롤, 아래쪽 안전 영역을 더했다.</td><td>기본 높이 제한에서는 vi, 글자 2.6배, 폭 320에서 둘째 항목이 가려졌다.</td><td>창이 화면 전체 높이까지 커질 수 있다.</td></tr>
           <tr><td>4</td><td>이미지 공유는 링크를 만든 뒤에도 화면이 있는지 확인한다. 화면이 없으면 끝낸다.</td><td>캡처는 화면이 있어야 한다. 전에는 “캡처 실패” 창이 떴다.</td><td>링크를 만드는 동안 화면을 떠난 사용자의 이미지 공유가 알림 없이 취소된다.</td></tr>
-          <tr><td>4</td><td>링크 공유는 링크를 만든 뒤 화면이 없어도 계속한다.</td><td>글 공유는 화면이 필요 없다.</td><td>화면을 떠난 뒤에 공유 창이 뜬다.</td></tr>
+          <tr><td>4</td><td>링크 공유는 링크를 만든 뒤 화면이 없어도 계속한다. 이때 iPad 공유 창은 화면 가운데를 가리킨다.</td><td>글 공유는 화면이 필요 없다. 사용자는 공유를 이미 골랐다. 보조 리뷰가 이 동작을 확인했다(3명 중 3명, 낮음).</td><td>화면을 떠난 뒤에 공유 창이 뜬다(Android에서 링크를 기다리는 최대 10초 동안 뒤로 가기를 누른 경우).</td></tr>
+          <tr><td>리뷰</td><td>iPad 공유 창 위치를 투표 공유 두 방식 모두에 넘긴다. 처음 결정(“이번 변경에서 고치지 않는다”)을 뒤집었다.</td><td>Codex가 높음으로 지적했다. 새 “링크로 공유”가 iPad에서 늘 실패한다.</td><td>위치 계산이 틀리면 iPad 공유 창이 엉뚱한 곳을 가리킨다.</td></tr>
+          <tr><td>리뷰</td><td>선택 창 아이콘을 <code>Icons.image_outlined</code>·<code>Icons.link</code>에서 <code>assets/icons/post_media_style=line.svg</code>·<code>post_link_style=line.svg</code>로 바꿨다.</td><td>Shorebird 패치는 Dart 코드만 싣는다. 1.3.10+131002의 아이콘 폰트에는 두 글리프가 없어 패치 뒤 빈 네모로 보인다. 두 SVG는 그 빌드에 있다.</td><td>아이콘 모양이 설계 시안과 조금 다르다.</td></tr>
+          <tr><td>리뷰</td><td><code>ShareUtils.shareToSocial</code>의 <code>Rect? sharePositionOrigin</code>을 <code>Rect Function()? sharePositionOriginOf</code>로 바꿨다. 캡처가 끝난 뒤에 부른다.</td><td>값으로 받으면 캡처 전에 위치가 정해진다. 캡처 중에 iPad를 돌리면 공유가 실패한다. 다른 호출부(운세, 궁합)는 이 인자를 쓰지 않는다.</td><td>없다.</td></tr>
+          <tr><td>리뷰</td><td><code>voteShareOrigin</code>의 화면은 MediaQuery 크기가 아니라 앱 뷰 크기다.</td><td>iPad에서 <code>FixedWidthLayout</code>은 600pt 열에 더 좁은 MediaQuery를 준다. 상자 위치는 뷰 좌표다.</td><td>뷰를 찾지 못하면 MediaQuery 크기를 쓴다.</td></tr>
           <tr><td>4</td><td><code>shareLink</code>의 오류 창은 내비게이터 컨텍스트가 살아 있을 때만 띄운다.</td><td>린트 <code>use_build_context_synchronously</code>.</td><td>없다.</td></tr>
           <tr><td>5</td><td>상세 화면은 제목을 한 번 계산해서 세 인자에 쓴다.</td><td>값이 같다.</td><td>없다.</td></tr>
           <tr><td>5</td><td>4곳 모두 <code>shareVote</code>를 <code>await</code>한다.</td><td>호출하는 함수가 <code>void async</code>라서 동작이 같다.</td><td>없다.</td></tr>
@@ -345,17 +356,55 @@ Future&lt;void&gt; shareVote(
     </div>
 
     <h3>코드 리뷰</h3>
+    <p>리뷰어에게는 요구사항, 변경 내용, 관련 파일, 테스트 결과만 주었다. 구현자의 판단 과정은 주지 않았다.</p>
+
+    <h4>1차 리뷰 — Codex (다른 공급자), 지적 6건</h4>
+    <div class="scroll">
+      <table>
+        <thead><tr><th>심각도</th><th>지적</th><th>처리</th></tr></thead>
+        <tbody>
+          <tr><td>높음</td><td>iPad에서 공유 창 위치(<code>sharePositionOrigin</code>)가 없어 “링크로 공유”가 늘 실패한다.</td><td>투표 공유 두 방식에 위치를 넘긴다(<code>1f38a6210</code>).</td></tr>
+          <tr><td>중간</td><td>링크를 기다리는 동안 공유를 다시 누르면 공유가 두 번 진행된다.</td><td>같은 캡처 키의 공유가 진행 중이면 새 공유를 시작하지 않는다.</td></tr>
+          <tr><td>중간</td><td>투표 완료 창이 닫힌 뒤 공유가 끝나면 해제된 화면에서 <code>setState</code>를 부른다.</td><td>공유 콜백에서 <code>mounted</code>를 확인한다.</td></tr>
+          <tr><td>중간</td><td>큰 글자로 선택 창이 스크롤되면 손잡이도 스크롤 영역 안에 있어 아래로 내려 닫을 수 없다.</td><td>손잡이를 스크롤 밖으로 옮겼다.</td></tr>
+          <tr><td>낮음</td><td>링크 공유가 문구의 앞뒤 공백을 잘라 전과 다른 글을 보낸다.</td><td>문구를 그대로 보낸다.</td></tr>
+          <tr><td>낮음</td><td>“링크 주소는 한 곳에서만 만든다” 소스 검사가 4개 파일만 본다.</td><td><code>lib</code> 전체를 검사한다.</td></tr>
+        </tbody>
+      </table>
+    </div>
+
+    <h4>재검증 — 같은 Codex 리뷰어, 1회</h4>
     <ul>
-      <li>다른 공급자의 코드 리뷰는 실행하지 못했다. 리뷰어의 사용량 확인 단계가 막혔다. 리뷰 작업자를 만들지 않았다.</li>
-      <li>작성자가 전체 변경을 다시 읽었다. 이 검토는 다른 공급자의 리뷰를 대신하지 않는다.</li>
-      <li><code>main</code>에 병합하기 전에 다른 공급자의 리뷰가 필요하다.</li>
+      <li>지적 2~5는 해결됨. 지적 1과 6은 일부 해결.</li>
+      <li>새 지적(중간): 공유 창 위치를 선택 창을 열기 전에 재서, 화면이 회전하면 낡은 위치를 쓴다. → 공유 직전에 잰다. 화면이 없으면 화면 가운데를 쓴다(<code>e5863f5a9</code>).</li>
+      <li>새 지적(낮음): 소스 검사가 Windows 경로와 띄어 쓴 호출을 놓친다. → 경로 조각과 정규식으로 검사한다(<code>e5863f5a9</code>).</li>
+      <li>정책상 재검증은 1회다. <code>e5863f5a9</code>는 Codex가 다시 보지 않았다. 각 수정은 먼저 실패하는 테스트로 확인했다.</li>
     </ul>
 
-    <h3>자체 검토에서 찾은 것</h3>
+    <h4>보조 리뷰 — 같은 공급자(Claude Opus), 2라운드</h4>
+    <p>다른 공급자의 리뷰를 대신하지 않는다. 지적마다 독립 검증자 3명이 확인했다. 2명 이상이 확인한 지적만 남겼다.</p>
     <ul>
-      <li><b>iPad의 공유 창.</b> <code>share_plus</code> 12.0.2의 iOS 구현은 iPad에서 <code>sharePositionOrigin</code>이 없으면 공유 창을 열지 않고 오류를 돌려준다. 앱은 iPad를 대상 기기에 넣고 있다(<code>TARGETED_DEVICE_FAMILY = "1,2"</code>). <code>picnic_lib</code>의 어떤 공유 호출도 이 값을 넘기지 않는다.</li>
-      <li>따라서 iPad에서는 기존 이미지 공유와 새 링크 공유가 모두 “실패” 창으로 끝날 것으로 본다. 코드를 읽어서 얻은 결론이며 실기기에서 확인하지 않았다.</li>
-      <li>이 문제는 이 변경 전부터 있었다. 이 변경에서 고치지 않았다. 고치려면 공유 버튼의 화면 위치를 모든 공유 호출에 넘겨야 한다.</li>
+      <li>1차 지적 10건 중 5건은 Codex 지적과 같고 이미 고쳤다.</li>
+      <li><b>새로 고친 것(중간, 3/3 확인):</b> 선택 창의 <code>Icons.image_outlined</code>와 <code>Icons.link</code>는 1.3.10+131002 스토어 빌드의 아이콘 폰트에 없다. 이 변경을 Shorebird 패치로 내보내면 아이콘이 빈 네모로 보인다. 그 빌드에 이미 있는 SVG 파일로 바꿨다(<code>1a5277a94</code>). 새 스토어 바이너리로 내보내면 원래 문제가 없지만, 바꾼 쪽은 두 경우 모두 안전하다. Codex가 다시 보지 않았다.</li>
+      <li>결정으로 남긴 것: 링크를 기다리는 동안 화면을 떠나도 링크 공유는 계속한다(3/3, 낮음). 위 “계획과 다르게 한 것”을 참고한다.</li>
+      <li>반박된 지적: 호출부 인자 전달 테스트 공백(0/3), fil 문구의 “boto” 용어(0/3), <code>shareVote</code> 수준의 10초 시간 초과 테스트(1/3), 소스 검사 범위(1/3, Codex 지적으로 이미 고침).</li>
+    </ul>
+
+    <h4>보조 리뷰 2 — 같은 공급자(Claude Opus), 재검증 뒤 수정 2건</h4>
+    <p>대상: <code>e5863f5a9</code>, <code>1a5277a94</code>. 커밋마다 찾는 사람 1명, 지적마다 반박을 시도하는 검증자 2명(코드 추적, 사용자 영향)을 두었다. 커밋마다 심각도가 높은 2건만 검증했다.</p>
+    <ul>
+      <li><b>고친 것(2/2 확인):</b> 이미지 공유는 여전히 캡처 전에 iPad 위치를 쟀다. 캡처(약 0.4~1.5초) 중에 iPad를 돌리면 오류 창이 뜨고 공유되지 않는다. <code>e5863f5a9</code>의 수정이 링크 공유에만 맞았다. → 캡처 뒤에 잰다(<code>445aca771</code>).</li>
+      <li><b>고친 것(2/2 확인, 이번 변경이 만듦):</b> SVG 아이콘이 각 선택지의 접근성 노드에 ‘이미지’ 표시를 더했다. → 접근성 트리에서 뺐다.</li>
+      <li><b>고친 것(1/2 확인):</b> iPad의 600pt 고정폭 열 안에서는 화면 크기를 열 폭으로 재서 공유 창 화살표가 어긋났다. 공유는 성공한다. → 앱 뷰 크기로 잰다.</li>
+      <li><b>고친 것(검증 상한으로 빠짐):</b> 옆 소스 검사의 <code>deeplink.dart</code> 제외는 Windows 경로를 맞추지 않았다. 테스트 코드만 바꿨다.</li>
+      <li>반박된 지적: 새 아이콘 테스트가 스토어 빌드에 없는 자산을 통과시킨다(0/2). 두 SVG는 1.3.10+131002 태그와 같은 바이트이고, <code>assets/icons/</code>로 선언되어 있다.</li>
+      <li><b>배포 주의(기존, 검증 상한으로 빠짐):</b> 기준점 <code>49c71796e</code>에는 #333(<code>a37ca0d65</code>)의 video_player 네이티브 패치가 있다. 그래서 이 브랜치를 병합한 <code>main</code>은 1.3.10+131002 대상 Shorebird 패치로 그대로 내보낼 수 없다. 이 브랜치 자체에는 자산·폰트·네이티브·의존성 변경이 없다.</li>
+    </ul>
+
+    <h4>고치지 않은 작은 지적</h4>
+    <ul>
+      <li>iOS 이미지 공유는 투표 제목이 빈 문자열이면 빈 제목(subject)을 넘긴다. 변경 전부터 있던 코드다. 운영 투표 300건 중 빈 제목은 0건이다(2/3 확인, 낮음).</li>
+      <li><code>codemagic.yaml</code>의 프로덕션 패치가 <code>--allow-asset-diffs</code>를 늘 넘겨 Shorebird의 자산 차이 경고가 CI를 멈추지 않는다. 변경 전부터 있던 설정이다(3/3 확인, 낮음).</li>
     </ul>
 
     <h3>QA 실기기 확인 항목</h3>
@@ -364,16 +413,21 @@ Future&lt;void&gt; shareVote(
       <li>미리보기 카드: 카드의 제목이 사용자 언어의 투표 제목이다. 카드에 이미지는 없다(웹의 대표 이미지 파일을 고친 뒤에 나온다).</li>
       <li>“이미지로 공유”: 전과 같이 이미지와 글이 간다. 카카오톡은 전과 같이 이미지만 받는다.</li>
       <li>공유 4곳에서 선택 창이 뜬다: 투표 상세, 홈의 대표 투표 카드, 투표 목록 카드, 투표 완료 화면.</li>
+      <li>선택 창의 두 아이콘(이미지, 링크)이 보인다. 빈 네모가 아니다. OTA 패치로 받은 기기에서도 확인한다.</li>
       <li>선택 창 닫기: 창 밖을 누르거나 아래로 내리면 공유 없이 닫힌다.</li>
-      <li>작은 화면과 큰 글자: 두 항목이 모두 보이고 누를 수 있다.</li>
+      <li>작은 화면과 큰 글자: 두 항목이 모두 보이고 누를 수 있다. 창 위쪽 손잡이를 아래로 내리면 닫힌다.</li>
       <li>iOS 카카오톡: “링크로 공유”의 수신 결과를 확인한다. iOS의 동작은 확인한 적이 없다.</li>
-      <li>iPad: 두 공유 방식의 결과를 확인한다. 위 “자체 검토에서 찾은 것”을 참고한다.</li>
+      <li>iPad: 두 공유 방식 모두 공유 창이 공유한 화면이나 카드를 가리키며 열린다. 공유 중에 기기를 돌려도 공유 창이 열린다. 변경 전에는 iPad의 투표 이미지 공유가 실패했을 것으로 본다(코드 근거, 실기기 미확인).</li>
+      <li>VoiceOver·TalkBack: 선택 창의 두 항목이 버튼으로 읽히고, 제목과 설명이 읽힌다. ‘이미지’라고 따로 읽히지 않는다.</li>
+      <li>공유를 빠르게 두 번 눌러도 공유는 한 번만 진행된다.</li>
     </ol>
 
     <h3>후속 작업</h3>
     <ul>
       <li>웹 저장소의 대표 이미지 파일(<code>www.picnic.fan/images/og-image.jpg</code>)을 실제 이미지로 바꾼다. 그러면 앱을 고치지 않아도 미리보기 카드에 이미지가 나온다.</li>
-      <li>iPad의 공유 위치 전달. 실기기에서 실패를 확인한 뒤 별도 작업으로 다룬다.</li>
+      <li>투표 밖의 공유 호출도 iPad 공유 창 위치를 넘기지 않는다: <code>fortune_dialog.dart</code>(운세 공유), <code>goonghap_result_page.dart</code>(커뮤니티, 미운영). 별도 작업으로 다룬다.</li>
+      <li><code>codemagic.yaml</code>의 <code>--allow-asset-diffs</code> 재검토. 자산이나 아이콘 폰트가 바뀐 패치를 CI가 멈추게 할지 정한다.</li>
+      <li>배포 방식 결정(배포 담당 세션). <code>main</code>에는 #333의 네이티브 변경이 있어 1.3.10+131002 대상 Shorebird 패치로 그대로 낼 수 없다. 새 스토어 바이너리로 내거나, 릴리스 태그 위에 이 브랜치 커밋만 올린 별도 기준점에서 패치를 만든다.</li>
     </ul>
   </section>
 </main>
