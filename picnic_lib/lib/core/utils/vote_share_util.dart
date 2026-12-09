@@ -137,6 +137,44 @@ class ShareUtils {
     }
   }
 
+  /// The text of a link share: [message], then [link] on its own line. A
+  /// blank [message] leaves only the link.
+  static String linkShareText(String message, String link) {
+    final firstLine = message.trim();
+    return firstLine.isEmpty ? link : '$firstLine\n$link';
+  }
+
+  /// Shares [message] and [link] as text, without an image.
+  ///
+  /// Some messengers drop the text of a share that has an image (KakaoTalk
+  /// on Android keeps only the image), so the link of [shareToSocial] does
+  /// not arrive there. A share that has only text keeps the link.
+  ///
+  /// With a null [link], the text has the configured download link. Returns
+  /// true when the user picked a share target.
+  static Future<bool> shareLink({required String message, String? link}) async {
+    try {
+      final subject = message.trim();
+      final result = await SharePlus.instance.share(
+        ShareParams(
+          text: linkShareText(message, link ?? Environment.downloadLink),
+          subject: subject.isEmpty ? null : subject,
+        ),
+      );
+      return result.status == ShareResultStatus.success;
+    } catch (e, s) {
+      logger.e('Link share failed', error: e, stackTrace: s);
+      final context = navigatorKey.currentContext;
+      if (context != null) {
+        showSimpleDialog(
+          type: DialogType.error,
+          content: AppLocalizations.of(context).error_action_failed,
+        );
+      }
+      return false;
+    }
+  }
+
   static Future<bool> saveImage(
     GlobalKey key, {
     VoidCallback? onStart,
