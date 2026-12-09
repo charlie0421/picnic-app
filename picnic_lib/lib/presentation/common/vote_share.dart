@@ -165,6 +165,16 @@ Rect voteShareOrigin(BuildContext context) {
   return Rect.fromCenter(center: screen.center, width: 1, height: 1);
 }
 
+/// A point at the center of the app's view: the share sheet position for a
+/// link share whose screen is gone.
+Rect _viewCenter() {
+  final view = WidgetsBinding.instance.platformDispatcher.implicitView;
+  final size = view == null
+      ? Size.zero
+      : view.physicalSize / view.devicePixelRatio;
+  return Rect.fromCenter(center: size.center(Offset.zero), width: 1, height: 1);
+}
+
 /// The capture keys of the shares in progress. An image share asks for the
 /// link before [shareVote]'s `onStart`, so its share button stays active
 /// while Branch is slow.
@@ -197,9 +207,10 @@ Future<void> shareVote(
   try {
     final mode = await showVoteShareModeSheet(context);
     if (mode == null || !context.mounted) return;
-    final origin = voteShareOrigin(context);
 
-    // A null link makes each share use the download link.
+    // A null link makes each share use the download link. The share sheet
+    // position is measured just before each share: an iPad can turn while
+    // Branch is slow.
     Future<String?> createLink() =>
         createShareLink(title, voteShareUrl(voteId), ogTitle: title);
 
@@ -213,17 +224,21 @@ Future<void> shareVote(
           message: message,
           hashtag: hashtag,
           downloadLink: link,
-          sharePositionOrigin: origin,
+          sharePositionOrigin: voteShareOrigin(context),
           onStart: onStart,
           onComplete: onComplete,
         );
       case VoteShareMode.link:
         onStart?.call();
         try {
+          final link = await createLink();
           await ShareUtils.shareLink(
             message: message,
-            link: await createLink(),
-            sharePositionOrigin: origin,
+            link: link,
+            // A link share goes on when its screen is gone.
+            sharePositionOrigin: context.mounted
+                ? voteShareOrigin(context)
+                : _viewCenter(),
           );
         } finally {
           onComplete?.call();

@@ -181,15 +181,18 @@ void main() {
     expect(arguments[1].replaceAll(RegExp(r'\s+'), ''), 'voteShareUrl(voteId)');
   });
 
-  test('only shareVote calls voteShareUrl', () {
-    final callers = <String>[
+  test('only shareVote uses voteShareUrl', () {
+    // Any use of the name: a call (also with space before the parenthesis)
+    // or a tear-off.
+    final use = RegExp(r'(?<![\w$])voteShareUrl(?![\w$])');
+    final users = <String>[
       for (final entity in Directory('lib').listSync(recursive: true))
         if (entity is File &&
             entity.path.endsWith('.dart') &&
-            _code(entity).contains('voteShareUrl('))
-          entity.path.replaceAll(r'\\', '/'),
+            use.hasMatch(_code(entity)))
+          entity.uri.pathSegments.join('/'),
     ]..sort();
-    expect(callers, [
+    expect(users, [
       'lib/core/utils/deeplink.dart',
       'lib/presentation/common/vote_share.dart',
     ]);

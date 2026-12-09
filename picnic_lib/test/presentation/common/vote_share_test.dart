@@ -111,6 +111,21 @@ void main() {
     await tester.pumpAndSettle();
   }
 
+  /// An image share writes the capture to the temporary directory.
+  void mockTemporaryDirectory() {
+    final temp = Directory.systemTemp.createTempSync('vote-share-test-');
+    final messenger =
+        TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+    messenger.setMockMethodCallHandler(
+      _pathProviderChannel,
+      (call) async => call.method == 'getTemporaryDirectory' ? temp.path : null,
+    );
+    addTearDown(() {
+      messenger.setMockMethodCallHandler(_pathProviderChannel, null);
+      if (temp.existsSync()) temp.deleteSync(recursive: true);
+    });
+  }
+
   _Run startShare(WidgetTester tester, {http.Client Function()? client}) {
     final context = tester.element(find.byType(_Host));
     final run = _Run();
@@ -374,6 +389,53 @@ void main() {
       );
     });
 
+    testWidgets('measures the position when the share starts', (tester) async {
+      addTearDown(tester.view.reset);
+      final gate = Completer<void>();
+      await pumpHost(tester);
+      final run = await startAndPick(
+        tester,
+        _linkOption,
+        client: branch(gate: gate.future),
+      );
+
+      tester.view.physicalSize = const Size(1800, 2400);
+      await tester.pump();
+      gate.complete();
+      await settle(tester, run);
+
+      expect(
+        tester.getRect(find.byType(_Host)),
+        const Rect.fromLTWH(0, 0, 600, 800),
+      );
+      expect(
+        platform.shares.single.sharePositionOrigin,
+        tester.getRect(find.byType(_Host)),
+      );
+    });
+
+    testWidgets('points at the screen center when the screen left', (
+      tester,
+    ) async {
+      final gate = Completer<void>();
+      await pumpHost(tester);
+      final run = await startAndPick(
+        tester,
+        _linkOption,
+        client: branch(gate: gate.future),
+      );
+
+      hostVisible.value = false;
+      await tester.pump();
+      gate.complete();
+      await settle(tester, run);
+
+      expect(
+        platform.shares.single.sharePositionOrigin,
+        Rect.fromCenter(center: const Offset(400, 300), width: 1, height: 1),
+      );
+    });
+
     testWidgets('the link opens the vote and names it in the preview', (
       tester,
     ) async {
@@ -627,21 +689,38 @@ void main() {
   });
 
   group('shareVote, image share', () {
+    // An iPad can turn while Branch is slow. A position from before the turn
+    // can be outside the screen, and the share then fails.
+    testWidgets('measures the position when the share starts', (tester) async {
+      mockTemporaryDirectory();
+      addTearDown(tester.view.reset);
+      final gate = Completer<void>();
+      await pumpHost(tester);
+      final run = await startAndPick(
+        tester,
+        _imageOption,
+        client: branch(gate: gate.future),
+      );
+
+      tester.view.physicalSize = const Size(1800, 2400);
+      await tester.pump();
+      gate.complete();
+      await settle(tester, run, realAsync: true);
+
+      expect(
+        tester.getRect(find.byType(_Host)),
+        const Rect.fromLTWH(0, 0, 600, 800),
+      );
+      expect(
+        platform.shares.single.sharePositionOrigin,
+        tester.getRect(find.byType(_Host)),
+      );
+    });
+
     testWidgets('sends the capture with the same text as before', (
       tester,
     ) async {
-      final temp = Directory.systemTemp.createTempSync('vote-share-test-');
-      final messenger =
-          TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
-      messenger.setMockMethodCallHandler(
-        _pathProviderChannel,
-        (call) async =>
-            call.method == 'getTemporaryDirectory' ? temp.path : null,
-      );
-      addTearDown(() {
-        messenger.setMockMethodCallHandler(_pathProviderChannel, null);
-        if (temp.existsSync()) temp.deleteSync(recursive: true);
-      });
+      mockTemporaryDirectory();
       List<int>? fileHead;
       platform.onShare = (params) {
         events.add('share');
