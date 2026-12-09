@@ -108,7 +108,19 @@ class AsyncVoteDetail extends _$AsyncVoteDetail {
 
 @riverpod
 class AsyncVoteItemList extends _$AsyncVoteItemList {
+  /// 전체 조회가 시작할 때마다 오른다. 그보다 먼저 시작한 요청의 응답은 버린다.
   int _fetchGeneration = 0;
+
+  /// 응답을 기다리는 전체 조회 수.
+  int _pendingFetches = 0;
+
+  /// 득표수 요청의 시작 순번과, 목록에 반영한 응답 중 가장 늦게 시작한 요청의 순번.
+  /// 먼저 시작한 요청의 응답이 늦게 와도 더 새 득표수를 덮지 못하게 한다.
+  int _totalsStarted = 0;
+  int _totalsApplied = 0;
+
+  /// [_totalsApplied] 요청의 응답이 목록의 후보 구성과 같았는지.
+  bool _totalsAppliedInSync = false;
 
   @override
   FutureOr<List<VoteItemModel?>> build({
@@ -123,6 +135,7 @@ class AsyncVoteItemList extends _$AsyncVoteItemList {
     VotePortal votePortal = VotePortal.vote,
   }) async {
     final generation = ++_fetchGeneration;
+    _pendingFetches++;
     final voteItemTable = votePortal == VotePortal.vote
         ? 'vote_item'
         : 'pic_vote_item';
@@ -141,7 +154,11 @@ class AsyncVoteItemList extends _$AsyncVoteItemList {
       );
 
       // async 작업 후 provider가 dispose되었는지 확인
-      if (!ref.mounted || generation != _fetchGeneration) return voteItemList;
+      if (!ref.mounted) return voteItemList;
+      // 더 새 전체 조회가 목록을 맡았다. build 가 돌려준 값은 Riverpod 이 그대로 상태로
+      // 쓰므로, 이 조회가 build 의 것이어도 늦게 온 옛 행이 목록을 덮지 않게 지금 목록을
+      // 돌려준다.
+      if (generation != _fetchGeneration) return state.value ?? voteItemList;
 
       state = AsyncValue.data(voteItemList);
       final elapsedMs = DateTime.now().difference(startedAt).inMilliseconds;
@@ -157,23 +174,38 @@ class AsyncVoteItemList extends _$AsyncVoteItemList {
       );
       Sentry.captureException(e, stackTrace: s);
 
+      // 더 새 전체 조회가 맡은 목록을, 늦게 실패한 옛 build 가 비우지 않게 한다.
+      if (ref.mounted && generation != _fetchGeneration) {
+        return state.value ?? [];
+      }
       return [];
+    } finally {
+      _pendingFetches--;
     }
   }
 
   /// 폴링용 경량 쿼리: id, vote_total만 가져와서 기존 state를 업데이트
   ///
-  /// 목록의 후보와 득표수가 서버와 같아졌으면 true 를 돌려준다. 목록이 아직 없거나,
-  /// 요청이 실패했거나, 그 사이 전체 조회가 시작됐거나, 후보 구성이 서버와 다르면
-  /// false 다. 득표수만으로는 후보를 더하거나 뺄 수 없으므로, 최종 값이 필요한
-  /// 호출자는 false 일 때 [fetch] 로 전체 목록을 다시 받는다
-  /// ([refreshVoteTotalsOrFetch]).
+  /// 목록의 후보와 득표수가 이 요청을 시작한 뒤의 서버와 같으면 true 를 돌려준다.
+  /// 목록이 아직 없거나, 요청이 실패했거나, 그 사이 전체 조회가 시작됐거나, 후보
+  /// 구성이 서버와 다르면 false 다. 득표수만으로는 후보를 더하거나 뺄 수 없으므로,
+  /// 최종 값이 필요한 호출자는 [refreshVoteTotalsOrFetch] 를 쓴다.
   Future<bool> refreshVoteTotals({
     required int voteId,
     VotePortal votePortal = VotePortal.vote,
   }) async {
-    if (!ref.mounted || state.value == null) return false;
+    final outcome = await _loadTotals(voteId: voteId, votePortal: votePortal);
+    return outcome == _TotalsOutcome.inSync;
+  }
+
+  Future<_TotalsOutcome> _loadTotals({
+    required int voteId,
+    required VotePortal votePortal,
+  }) async {
+    if (!ref.mounted) return _TotalsOutcome.superseded;
+    if (state.value == null) return _TotalsOutcome.outOfSync;
     final generation = _fetchGeneration;
+    final order = ++_totalsStarted;
     final voteItemTable = votePortal == VotePortal.vote
         ? 'vote_item'
         : 'pic_vote_item';
@@ -184,9 +216,16 @@ class AsyncVoteItemList extends _$AsyncVoteItemList {
           .eq('vote_id', voteId)
           .filter('deleted_at', 'is', null);
 
-      if (!ref.mounted || generation != _fetchGeneration || state.value == null) {
-        return false;
+      if (!ref.mounted || generation != _fetchGeneration) {
+        return _TotalsOutcome.superseded;
       }
+      // 더 늦게 시작한 요청의 응답을 이미 반영했다. 이 응답은 그보다 옛 값이다.
+      if (order < _totalsApplied) {
+        return _totalsAppliedInSync
+            ? _TotalsOutcome.inSync
+            : _TotalsOutcome.outOfSync;
+      }
+      if (state.value == null) return _TotalsOutcome.outOfSync;
 
       final totalsMap = <int, int>{};
       for (final row in response) {
@@ -205,12 +244,17 @@ class AsyncVoteItemList extends _$AsyncVoteItemList {
         currentList,
         totalsMap,
       );
+      _totalsApplied = order;
+      _totalsAppliedInSync = sameCandidates;
+      final outcome = sameCandidates
+          ? _TotalsOutcome.inSync
+          : _TotalsOutcome.outOfSync;
 
       // Nothing actually changed since last poll: do NOT reassign state.
       // Keeping the same list identity prevents the 1Hz rebuild storm —
       // ref.watch consumers see an identical AsyncValue and skip rebuilding.
       if (changedIds.isEmpty) {
-        return sameCandidates;
+        return outcome;
       }
 
       // Reuse unchanged item object identities; only copyWith the changed
@@ -229,10 +273,17 @@ class AsyncVoteItemList extends _$AsyncVoteItemList {
           });
 
       state = AsyncValue.data(updatedList);
-      return sameCandidates;
+      return outcome;
     } catch (e, s) {
       logger.e('[VoteItems] refreshVoteTotals error', error: e, stackTrace: s);
-      return false;
+      if (!ref.mounted || generation != _fetchGeneration) {
+        return _TotalsOutcome.superseded;
+      }
+      // 더 늦게 시작한 요청이 이미 목록을 서버와 맞췄다.
+      if (order < _totalsApplied && _totalsAppliedInSync) {
+        return _TotalsOutcome.inSync;
+      }
+      return _TotalsOutcome.outOfSync;
     }
   }
 
@@ -241,13 +292,21 @@ class AsyncVoteItemList extends _$AsyncVoteItemList {
   ///
   /// 후보 구성은 그대로이고 득표수만 바뀌는 시점(투표 마감, 투표 실패 뒤 되돌리기)에
   /// 쓴다. 후보 전체 조회는 후보 수만큼 무겁다 (PICNIC-3392).
+  ///
+  /// 득표수 요청이 답하기 전에 더 새 전체 조회가 시작되면 그 조회가 목록을 맞춘다.
+  /// 이때는 전체 조회를 또 보내지 않는다.
   Future<void> refreshVoteTotalsOrFetch({
     required int voteId,
     VotePortal votePortal = VotePortal.vote,
   }) async {
-    if (await refreshVoteTotals(voteId: voteId, votePortal: votePortal)) return;
-    // 듣는 화면이 없으면 전체 조회의 결과도 버려진다.
+    // 듣는 화면이 없으면 결과도 버려진다.
     if (!ref.mounted) return;
+    // 진행 중인 전체 조회는 이 호출보다 먼저 시작했으므로 그 응답은 옛 값일 수 있다.
+    // 득표수만 받으면 그 조회가 받으려던 후보 변경을 잃는다. 새 전체 조회로 바꾼다.
+    if (_pendingFetches == 0) {
+      final outcome = await _loadTotals(voteId: voteId, votePortal: votePortal);
+      if (outcome != _TotalsOutcome.outOfSync || !ref.mounted) return;
+    }
     await fetch(voteId: voteId, votePortal: votePortal);
   }
 
@@ -293,4 +352,16 @@ Future<List<VoteAchieve>?> fetchVoteAchieve(ref, {required int voteId}) async {
 
     return null;
   }
+}
+
+/// 득표수 요청 한 번의 결과.
+enum _TotalsOutcome {
+  /// 목록의 후보와 득표수가 서버와 같다.
+  inSync,
+
+  /// 득표수만으로는 목록을 서버와 맞추지 못했다. 전체 목록이 필요하다.
+  outOfSync,
+
+  /// 응답 전에 더 새 전체 조회가 목록을 맡았거나, 프로바이더가 사라졌다.
+  superseded,
 }

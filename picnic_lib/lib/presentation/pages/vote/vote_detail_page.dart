@@ -88,6 +88,7 @@ class VoteDetailPageState extends ConsumerState<VoteDetailPage>
   DateTime? _refreshedDeadline;
   Future<void>? _fullRefresh;
   DateTime? _fullRefreshStartedAt;
+  bool _fullRefreshReloadsCandidates = false;
   int _refreshGeneration = 0;
 
   bool get _isBoundaryRefreshPending =>
@@ -389,20 +390,23 @@ class VoteDetailPageState extends ConsumerState<VoteDetailPage>
 
   /// Refreshes the vote and its items. [reloadCandidates] false reloads only
   /// the totals, falling back to the candidates when the totals cannot bring
-  /// the list in line with the server (PICNIC-3392). A refresh that is already
-  /// running stands in for this one whichever kind it is, as before.
+  /// the list in line with the server (PICNIC-3392).
   Future<void> _refreshDetailsAndItems({
     DateTime? notBefore,
     bool reloadCandidates = true,
   }) {
     if (!mounted) return Future.value();
     // A pre-deadline request may contain pre-deadline totals. Only a request
-    // started after the deadline can stand in for the final refresh.
+    // started after the deadline can stand in for the final refresh. And a
+    // refresh that reloads only the totals cannot stand in for one that must
+    // reload the candidates.
     if (_fullRefresh != null &&
-        (notBefore == null || !_fullRefreshStartedAt!.isBefore(notBefore))) {
+        (notBefore == null || !_fullRefreshStartedAt!.isBefore(notBefore)) &&
+        (!reloadCandidates || _fullRefreshReloadsCandidates)) {
       return _fullRefresh!;
     }
     _fullRefreshStartedAt = ref.read(voteDeadlineClockProvider).now();
+    _fullRefreshReloadsCandidates = reloadCandidates;
     return _fullRefresh = _performFullRefresh(
       ++_refreshGeneration,
       reloadCandidates: reloadCandidates,

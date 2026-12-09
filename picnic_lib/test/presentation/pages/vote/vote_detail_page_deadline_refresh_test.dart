@@ -1,9 +1,12 @@
 import 'dart:async';
+import 'dart:convert';
 
 import 'package:clock/clock.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:picnic_lib/presentation/pages/vote/vote_deadline_refresh.dart';
 import 'package:picnic_lib/presentation/widgets/vote/list/countdown_timer.dart';
+import 'package:picnic_lib/presentation/providers/vote_detail_provider.dart';
 import 'package:picnic_lib/presentation/providers/vote_list_provider.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:picnic_lib/presentation/pages/vote/vote_detail_page.dart';
@@ -79,6 +82,7 @@ void main() {
     int delaySeconds = 3,
     Map<String, int>? statusCodes,
     ValueNotifier<int>? voteId,
+    VoidCallback? beforeMount,
   }) async {
     setupMockSupabase({
       'vote': [
@@ -89,6 +93,7 @@ void main() {
       ],
       'vote_item': [_voteItemRow(id: 1, voteTotal: 5000)],
     }, tableStatusCodes: statusCodes);
+    beforeMount?.call();
     await pumpWidgetAndIgnoreErrors(
       tester,
       buildTestAppPage(
@@ -129,6 +134,17 @@ void main() {
       getRequests('vote_item').where(isTotalsOnly).toList();
   List<Uri> candidateRequests() =>
       getRequests('vote_item').where((u) => !isTotalsOnly(u)).toList();
+
+  /// 지금부터 닿는 후보 요청에 답할 득표수. 붙잡힌 요청은 닿았을 때의 값으로 답한다.
+  void serveTotal(int voteTotal) => rawTableBodies['vote_item'] = jsonEncode([
+    _voteItemRow(id: 1, voteTotal: voteTotal),
+  ]);
+
+  /// 화면의 목록이 보여 주는 득표수.
+  int? shownTotal(WidgetTester tester) => ProviderScope.containerOf(
+    tester.element(find.byType(VoteDetailPage)),
+  ).read(asyncVoteItemListProvider(voteId: 1)).value?.single?.voteTotal;
+
   Future<void> pumpSeconds(WidgetTester tester, int seconds) async {
     for (var i = 0; i < seconds; i++) {
       await pump(tester, const Duration(seconds: 1));
@@ -265,20 +281,51 @@ void main() {
     });
   }
   testWidgets(
-    'manual refresh joins a slow final refresh without duplicate requests',
+    'manual refresh during a slow final refresh still reloads the candidates',
     (tester) async {
       await pumpPage(tester);
       tableResponseDelays['vote'] = const Duration(seconds: 2);
       tableResponseDelays['vote_item'] = const Duration(seconds: 2);
       expire(tester);
       await pump(tester, const Duration(seconds: 3));
+      expect(totalsRequests(), hasLength(1));
+      expect(candidateRequests(), isEmpty);
       final refresh = tester
           .widget<RefreshIndicator>(find.byType(RefreshIndicator))
           .onRefresh();
+      await pump(tester, Duration.zero);
+      expect(
+        candidateRequests(),
+        hasLength(1),
+        reason: 'the final refresh asked for totals only',
+      );
       await pump(tester, const Duration(seconds: 2));
       await refresh;
+      expect(
+        candidateRequests(),
+        hasLength(1),
+        reason: 'the totals request it replaced must not add a fallback',
+      );
+      await dispose(tester);
+    },
+  );
+  testWidgets(
+    'a second manual refresh joins the first without duplicate requests',
+    (tester) async {
+      await pumpPage(tester);
+      tableResponseDelays['vote'] = const Duration(seconds: 2);
+      tableResponseDelays['vote_item'] = const Duration(seconds: 2);
+      final first = tester
+          .widget<RefreshIndicator>(find.byType(RefreshIndicator))
+          .onRefresh();
+      await pump(tester, Duration.zero);
+      final second = tester
+          .widget<RefreshIndicator>(find.byType(RefreshIndicator))
+          .onRefresh();
+      await pump(tester, const Duration(seconds: 2));
+      await Future.wait([first, second]);
       expect(getRequests('vote'), hasLength(1));
-      expect(getRequests('vote_item'), hasLength(1));
+      expect(candidateRequests(), hasLength(1));
       await dispose(tester);
     },
   );
@@ -496,6 +543,125 @@ void main() {
       expect(candidateRequests(), isEmpty);
       held.complete(null);
       await pump(tester, Duration.zero);
+      await dispose(tester);
+    },
+  );
+
+  // 화면은 8초 뒤 기다리기를 멈춘다. 요청은 HTTP 클라이언트가 끝낸다. 실패로 끝나면
+  // 그때 후보 목록을 다시 받는다. 유예가 지나 폴링이 없어도 마찬가지다.
+  testWidgets(
+    'a final totals request that fails late still reloads the candidates',
+    (tester) async {
+      await pumpPage(tester);
+      final held = Completer<int?>();
+      tableGates['vote_item'] = (index) =>
+          index == 0 ? held.future : Future.value();
+      now = now
+          .add(const Duration(seconds: 20))
+          .add(voteEndedPollGrace)
+          .add(const Duration(seconds: 1));
+      await pump(tester, const Duration(seconds: 1));
+      await pump(tester, const Duration(seconds: 3));
+      await pumpSeconds(tester, 10);
+      expect(totalsRequests(), hasLength(1));
+      expect(candidateRequests(), isEmpty);
+
+      serveTotal(6000);
+      held.complete(500);
+      await pump(tester, Duration.zero);
+      expect(candidateRequests(), hasLength(1));
+      expect(shownTotal(tester), 6000);
+      await dispose(tester);
+    },
+  );
+
+  // 마감 전에 보낸 요청의 응답은 마감 전 득표수다. 마감 뒤 응답보다 늦게 와도 그 값을
+  // 덮으면 안 된다. 유예가 끝나면 폴링이 멈춰 바로잡을 요청도 없다.
+  testWidgets('late pre-deadline poll cannot replace final totals', (
+    tester,
+  ) async {
+    await pumpPage(tester);
+    final held = Completer<int?>();
+    tableGates['vote_item'] = (index) =>
+        index == 0 ? held.future : Future.value();
+    serveTotal(5000);
+    await pump(tester, const Duration(seconds: 1));
+    expect(totalsRequests(), hasLength(1), reason: 'the poll is in flight');
+
+    expire(tester);
+    serveTotal(6000);
+    await pump(tester, const Duration(seconds: 3));
+    expect(totalsRequests(), hasLength(2));
+    expect(shownTotal(tester), 6000);
+
+    now = now.add(voteEndedPollGrace);
+    held.complete(null);
+    await pump(tester, Duration.zero);
+    expect(shownTotal(tester), 6000);
+    expect(candidateRequests(), isEmpty);
+    await dispose(tester);
+  });
+
+  testWidgets('late pre-deadline manual refresh cannot replace final totals', (
+    tester,
+  ) async {
+    await pumpPage(tester);
+    final held = Completer<int?>();
+    tableGates['vote_item'] = (index) =>
+        index == 0 ? held.future : Future.value();
+    serveTotal(5000);
+    final manual = tester
+        .widget<RefreshIndicator>(find.byType(RefreshIndicator))
+        .onRefresh();
+    await pump(tester, Duration.zero);
+    expect(candidateRequests(), hasLength(1));
+
+    expire(tester);
+    serveTotal(6000);
+    await pump(tester, const Duration(seconds: 3));
+    expect(shownTotal(tester), 6000);
+    expect(
+      candidateRequests(),
+      hasLength(2),
+      reason: 'the manual refresh wanted the candidates',
+    );
+
+    now = now.add(voteEndedPollGrace);
+    held.complete(null);
+    await pump(tester, Duration.zero);
+    await manual;
+    expect(shownTotal(tester), 6000);
+    await dispose(tester);
+  });
+
+  testWidgets(
+    'pending initial candidate build cannot replace deadline fallback',
+    (tester) async {
+      final held = Completer<int?>();
+      await pumpPage(
+        tester,
+        beforeMount: () {
+          tableGates['vote_item'] = (index) =>
+              index == 0 ? held.future : Future.value();
+          serveTotal(5000);
+        },
+      );
+      serveTotal(6000);
+      // 마감도 유예도 지났다. 이 뒤로는 폴링이 없다.
+      now = now
+          .add(const Duration(seconds: 20))
+          .add(voteEndedPollGrace)
+          .add(const Duration(seconds: 1));
+      await pump(tester, const Duration(seconds: 1));
+      await pump(tester, const Duration(seconds: 3));
+      expect(shownTotal(tester), 6000);
+      expect(totalsRequests(), isEmpty);
+      expect(candidateRequests(), hasLength(1));
+
+      held.complete(null);
+      await pump(tester, Duration.zero);
+      expect(shownTotal(tester), 6000);
+      expect(candidateRequests(), hasLength(1));
       await dispose(tester);
     },
   );

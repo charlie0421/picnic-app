@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:convert';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -599,10 +600,26 @@ void main() {
       return container.read(asyncVoteItemListProvider(voteId: 1).notifier);
     }
 
+    /// 후보 요청 [count] 개가 서버에 닿을 때까지 기다린다. 가짜 서버는 요청이 닿은 때의
+    /// 본문([serve])으로 답한다.
+    Future<void> arrived(int count) async {
+      for (var i = 0; i < 100 && itemRequests().length < count; i++) {
+        await Future<void>.delayed(Duration.zero);
+      }
+      expect(itemRequests(), hasLength(count));
+    }
+
+    /// 지금부터 닿는 요청에 답할 행. 붙잡힌 요청은 닿았을 때의 행으로 답한다.
+    void serve(List<Map<String, dynamic>> served) =>
+        rawTableBodies['vote_item'] = jsonEncode(served);
+
     setUp(() {
       rows = [row(10, 500), row(11, 300)];
       statusCodes = {};
-      setupMockSupabase({'vote_item': rows}, tableStatusCodes: statusCodes);
+      setupMockSupabase({
+        'vote_item': rows,
+        'pic_vote_item': rows,
+      }, tableStatusCodes: statusCodes);
       container = ProviderContainer();
     });
 
@@ -694,7 +711,189 @@ void main() {
       },
     );
 
+    test('asks for the totals of the live rows of this vote only', () async {
+      final notifier = await loaded();
+
+      await notifier.refreshVoteTotals(voteId: 1);
+
+      final query = itemRequests().single.queryParameters;
+      expect(query['select'], 'id,vote_total');
+      expect(query['vote_id'], 'eq.1');
+      expect(query['deleted_at'], 'is.null');
+    });
+
+    test('drops a response from a request that started before the one '
+        'already applied', () async {
+      final notifier = await loaded();
+      final held = Completer<int?>();
+      tableGates['vote_item'] = (index) =>
+          index == 0 ? held.future : Future.value();
+      serve([row(10, 500), row(11, 300)]);
+      final earlier = notifier.refreshVoteTotals(voteId: 1);
+      await arrived(1);
+      serve([row(10, 900), row(11, 300)]);
+
+      expect(await notifier.refreshVoteTotals(voteId: 1), isTrue);
+      expect(listed(), [(10, 900), (11, 300)]);
+
+      held.complete(null);
+      await earlier;
+      expect(listed(), [(10, 900), (11, 300)]);
+    });
+
     group('refreshVoteTotalsOrFetch', () {
+      test('reads the pic table for a pic vote', () async {
+        final pic = asyncVoteItemListProvider(
+          voteId: 1,
+          votePortal: VotePortal.pic,
+        );
+        container.listen(pic, (_, _) {});
+        await container.read(pic.future);
+        capturedMockRequests.clear();
+        rows[1]['vote_total'] = 999;
+
+        await container
+            .read(pic.notifier)
+            .refreshVoteTotalsOrFetch(voteId: 1, votePortal: VotePortal.pic);
+
+        expect(itemRequests(), isEmpty);
+        final request = capturedMockRequests.single;
+        expect(request.path, endsWith('/rest/v1/pic_vote_item'));
+        expect(request.queryParameters['select'], 'id,vote_total');
+        expect(request.queryParameters['vote_id'], 'eq.1');
+        expect(request.queryParameters['deleted_at'], 'is.null');
+        expect(container.read(pic).value!.first!.voteTotal, 999);
+      });
+
+      // 진행 중인 전체 조회는 이 호출보다 먼저 시작했다. 그 응답이 늦게 와도 이 호출이
+      // 받은 값을 덮지 못한다.
+      test(
+        'replaces a full fetch in flight, whose late rows are dropped',
+        () async {
+          final notifier = await loaded();
+          final held = Completer<int?>();
+          tableGates['vote_item'] = (index) =>
+              index == 0 ? held.future : Future.value();
+          serve([row(10, 500), row(11, 300)]);
+          final earlier = Future.value(notifier.fetch(voteId: 1));
+          await arrived(1);
+          serve([row(10, 900), row(11, 300)]);
+
+          await notifier.refreshVoteTotalsOrFetch(voteId: 1);
+          expect(listed(), [(10, 900), (11, 300)]);
+
+          held.complete(null);
+          await earlier;
+          expect(listed(), [(10, 900), (11, 300)]);
+          expect(totalsRequests(), 0);
+          expect(fullRequests(), 2);
+        },
+      );
+
+      test(
+        'a provider refresh in flight cannot publish its rows afterwards',
+        () async {
+          final notifier = await loaded();
+          final held = Completer<int?>();
+          tableGates['vote_item'] = (index) =>
+              index == 0 ? held.future : Future.value();
+          serve([row(10, 500), row(11, 300)]);
+          final refreshed = container.refresh(
+            asyncVoteItemListProvider(voteId: 1).future,
+          );
+          await arrived(1);
+          serve([row(10, 900), row(11, 300)]);
+
+          await notifier.refreshVoteTotalsOrFetch(voteId: 1);
+          expect(listed(), [(10, 900), (11, 300)]);
+
+          held.complete(null);
+          await refreshed;
+          await pumpEventQueue();
+          expect(listed(), [(10, 900), (11, 300)]);
+          expect(totalsRequests(), 0);
+          expect(fullRequests(), 2);
+        },
+      );
+
+      test(
+        'an initial load in flight cannot publish its rows afterwards',
+        () async {
+          final held = Completer<int?>();
+          tableGates['vote_item'] = (index) =>
+              index == 0 ? held.future : Future.value();
+          serve([row(10, 500), row(11, 300)]);
+          container.listen(asyncVoteItemListProvider(voteId: 1), (_, _) {});
+          final notifier = container.read(
+            asyncVoteItemListProvider(voteId: 1).notifier,
+          );
+          await arrived(1);
+          serve([row(10, 900), row(11, 300)]);
+
+          await notifier.refreshVoteTotalsOrFetch(voteId: 1);
+          expect(listed(), [(10, 900), (11, 300)]);
+
+          held.complete(null);
+          await pumpEventQueue();
+          expect(listed(), [(10, 900), (11, 300)]);
+        },
+      );
+
+      test('a failed initial load cannot empty the list afterwards', () async {
+        final held = Completer<int?>();
+        tableGates['vote_item'] = (index) =>
+            index == 0 ? held.future : Future.value();
+        container.listen(asyncVoteItemListProvider(voteId: 1), (_, _) {});
+        final notifier = container.read(
+          asyncVoteItemListProvider(voteId: 1).notifier,
+        );
+        await arrived(1);
+
+        await notifier.refreshVoteTotalsOrFetch(voteId: 1);
+        expect(listed(), [(10, 500), (11, 300)]);
+
+        held.complete(500);
+        await pumpEventQueue();
+        expect(listed(), [(10, 500), (11, 300)]);
+      });
+
+      // 득표수 요청이 답하기 전에 더 새 전체 조회가 목록을 맡았다. 그 조회가 목록을
+      // 맞추므로 전체 조회를 또 보내지 않는다.
+      test('a newer full fetch stands in for the totals request it '
+          'superseded', () async {
+        final notifier = await loaded();
+        final held = Completer<int?>();
+        tableGates['vote_item'] = (index) =>
+            index == 0 ? held.future : Future.value();
+        final rollback = notifier.refreshVoteTotalsOrFetch(voteId: 1);
+        await arrived(1);
+
+        await notifier.fetch(voteId: 1);
+        held.complete(null);
+        await rollback;
+
+        expect(totalsRequests(), 1);
+        expect(fullRequests(), 1);
+      });
+
+      test('a late failure sends no full fetch when a later request already '
+          'confirmed the list', () async {
+        final notifier = await loaded();
+        final held = Completer<int?>();
+        tableGates['vote_item'] = (index) =>
+            index == 0 ? held.future : Future.value();
+        final first = notifier.refreshVoteTotalsOrFetch(voteId: 1);
+        await arrived(1);
+        rows[1]['vote_total'] = 999;
+        expect(await notifier.refreshVoteTotals(voteId: 1), isTrue);
+
+        held.complete(500);
+        await first;
+
+        expect(fullRequests(), 0);
+        expect(listed(), [(11, 999), (10, 500)]);
+      });
+
       test('confirms the list with the totals request alone', () async {
         final notifier = await loaded();
         rows[1]['vote_total'] = 999;
@@ -716,6 +915,20 @@ void main() {
         expect(totalsRequests(), 1);
         expect(fullRequests(), 1);
         expect(listed(), [(10, 999), (11, 300)]);
+      });
+
+      // 전체 조회로 넘어갈 때 프로바이더를 새로 만들지 않는다. 그 조회가 실패해도
+      // 목록은 남는다.
+      test('keeps the list when the totals request and the full fetch '
+          'both fail', () async {
+        final notifier = await loaded();
+        statusCodes['vote_item'] = 500;
+
+        await notifier.refreshVoteTotalsOrFetch(voteId: 1);
+
+        expect(totalsRequests(), 1);
+        expect(fullRequests(), 1);
+        expect(listed(), [(10, 500), (11, 300)]);
       });
 
       test('fetches the full list when the candidates differ', () async {
