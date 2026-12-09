@@ -2595,5 +2595,9 @@
   "error_ad_device_account_restricted_message": "ဤစက်တွင် ယခုအကောင့်ဖြင့် ကြော်ငြာကြည့်ရှုခြင်းကို ယာယီကန့်သတ်ထားပါသည်။",
   "profile_photo_change": "ပရိုဖိုင်ဓာတ်ပုံ ပြောင်းရန်",
   "purchase_reward_blue_estimate": "ခန့်မှန်း Blue Check {amount}",
-  "wallet_blue_purchase_bonus": "Blue Check ဝယ်ယူမှု ဘောနပ်စ်"
+  "wallet_blue_purchase_bonus": "Blue Check ဝယ်ယူမှု ဘောနပ်စ်",
+  "share_mode_image_title": "ပုံအဖြစ် မျှဝေရန်",
+  "share_mode_image_description": "ပုံနှင့် စာသားကို အတူတကွ ပို့ပါသည်",
+  "share_mode_link_title": "လင့်အဖြစ် မျှဝေရန်",
+  "share_mode_link_description": "မဲပေးမှုကို တိုက်ရိုက်ဖွင့်မည့် လင့်ကို ပို့ပါသည်"
 }

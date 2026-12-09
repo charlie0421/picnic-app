@@ -96,35 +96,118 @@ void main() {
     );
   });
 
-  // A share handler that builds the address itself sends desktop browsers to
-  // the Branch host again. Comments do not count as a use.
+  // A messenger builds its preview card from the link's Open Graph title.
+  // Without `$og_title`, Branch takes the title of the web page, and that
+  // title does not name the vote.
+  group('preview title', () {
+    Future<Map<String, dynamic>> branchData(
+      Future<String?> Function() request,
+    ) async {
+      Environment.initTestConfig({
+        'api_keys': {'branch': 'key'},
+      });
+      final bodies = <Map<String, dynamic>>[];
+      await http.runWithClient(
+        request,
+        () => MockClient((request) async {
+          bodies.add(jsonDecode(request.body) as Map<String, dynamic>);
+          return http.Response('{"url":"https://applink.picnic.fan/x"}', 200);
+        }),
+      );
+      return bodies.single['data'] as Map<String, dynamic>;
+    }
+
+    test('the Branch request carries the trimmed preview title', () async {
+      final data = await branchData(
+        () => createShareLink('title', 'https://a/b', ogTitle: ' 제목 '),
+      );
+      expect(data[r'$og_title'], '제목');
+    });
+
+    test('a request without a preview title has no og title key', () async {
+      final data = await branchData(
+        () => createShareLink('title', 'https://a/b'),
+      );
+      expect(data.containsKey(r'$og_title'), isFalse);
+    });
+
+    test('a blank preview title is not sent', () async {
+      for (final blank in ['', '   ', '\n\t']) {
+        final data = await branchData(
+          () => createShareLink('title', 'https://a/b', ogTitle: blank),
+        );
+        expect(data.containsKey(r'$og_title'), isFalse, reason: '"$blank"');
+      }
+    });
+  });
+
+  // A share handler that builds the address or the link itself can send
+  // desktop browsers to the Branch host again. Each handler gives its vote to
+  // shareVote, and shareVote builds the link in one place. Comments do not
+  // count as a use.
   for (final entry in {
     'pages/vote/vote_detail_page.dart': 'widget.voteId',
     'widgets/vote/home_featured_vote_card.dart': 'widget.vote.id',
     'widgets/vote/list/vote_info_card.dart': 'widget.vote.id',
     'widgets/vote/voting/voting_complete.dart': 'widget.voteModel.id',
   }.entries) {
-    test('${entry.key} shares voteShareUrl(${entry.value})', () {
+    test('${entry.key} shares through shareVote(voteId: ${entry.value})', () {
       final source = _code(File('lib/presentation/${entry.key}'));
-      final calls = 'createShareLink('.allMatches(source).toList();
+      final calls = 'shareVote('.allMatches(source).toList();
       expect(calls, hasLength(1));
-      final arguments = _arguments(source, calls.single.end);
       expect(
-        arguments.last.replaceAll(RegExp(r'\s+'), ''),
-        'voteShareUrl(${entry.value})',
+        _arguments(
+          source,
+          calls.single.end,
+        ).map((argument) => argument.replaceAll(RegExp(r'\s+'), '')),
+        contains('voteId:${entry.value}'),
       );
+      for (final direct in [
+        'createShareLink(',
+        'voteShareUrl(',
+        'ShareUtils.shareToSocial(',
+        'ShareUtils.shareLink(',
+      ]) {
+        expect(source.contains(direct), isFalse, reason: direct);
+      }
     });
   }
+
+  test('shareVote builds its one link from voteShareUrl(voteId)', () {
+    final source = _code(File('lib/presentation/common/vote_share.dart'));
+    final calls = 'createShareLink('.allMatches(source).toList();
+    expect(calls, hasLength(1));
+    final arguments = _arguments(source, calls.single.end);
+    expect(arguments[1].replaceAll(RegExp(r'\s+'), ''), 'voteShareUrl(voteId)');
+  });
+
+  test('only shareVote uses voteShareUrl', () {
+    // Any use of the name: a call (also with space before the parenthesis)
+    // or a tear-off.
+    final use = RegExp(r'(?<![\w$])voteShareUrl(?![\w$])');
+    final users = <String>[
+      for (final entity in Directory('lib').listSync(recursive: true))
+        if (entity is File &&
+            entity.path.endsWith('.dart') &&
+            use.hasMatch(_code(entity)))
+          entity.uri.pathSegments.join('/'),
+    ]..sort();
+    expect(users, [
+      'lib/core/utils/deeplink.dart',
+      'lib/presentation/common/vote_share.dart',
+    ]);
+  });
 
   test('no other file builds a vote share address', () {
     final offenders = <String>[
       for (final entity in Directory('lib').listSync(recursive: true))
         if (entity is File &&
             entity.path.endsWith('.dart') &&
-            !entity.path.endsWith('core/utils/deeplink.dart') &&
+            entity.uri.pathSegments.join('/') !=
+                'lib/core/utils/deeplink.dart' &&
             _code(entity).contains('appLinkPrefix') &&
             _code(entity).contains('/vote/detail'))
-          entity.path,
+          entity.uri.pathSegments.join('/'),
     ];
     expect(offenders, isEmpty);
   });

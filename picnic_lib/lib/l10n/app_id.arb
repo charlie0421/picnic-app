@@ -2652,5 +2652,9 @@
   "error_ad_device_account_restricted_message": "Akses iklan untuk akun ini di perangkat ini dibatasi sementara.",
   "profile_photo_change": "Ubah foto profil",
   "purchase_reward_blue_estimate": "Perkiraan Blue Check {amount}",
-  "wallet_blue_purchase_bonus": "Bonus pembelian Blue Check"
+  "wallet_blue_purchase_bonus": "Bonus pembelian Blue Check",
+  "share_mode_image_title": "Bagikan sebagai gambar",
+  "share_mode_image_description": "Mengirim gambar beserta teks",
+  "share_mode_link_title": "Bagikan sebagai tautan",
+  "share_mode_link_description": "Mengirim tautan yang membuka vote"
 }

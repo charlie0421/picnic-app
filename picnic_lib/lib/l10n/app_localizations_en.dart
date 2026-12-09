@@ -2238,4 +2238,16 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get wallet_blue_purchase_bonus => 'Blue Check purchase bonus';
+
+  @override
+  String get share_mode_image_title => 'Share as image';
+
+  @override
+  String get share_mode_image_description => 'Sends the image with the text';
+
+  @override
+  String get share_mode_link_title => 'Share as link';
+
+  @override
+  String get share_mode_link_description => 'Sends a link that opens the vote';
 }

@@ -2211,4 +2211,16 @@ class AppLocalizationsTh extends AppLocalizations {
 
   @override
   String get wallet_blue_purchase_bonus => 'โบนัสการซื้อ Blue Check';
+
+  @override
+  String get share_mode_image_title => 'แบ่งปันเป็นรูปภาพ';
+
+  @override
+  String get share_mode_image_description => 'ส่งรูปภาพพร้อมข้อความ';
+
+  @override
+  String get share_mode_link_title => 'แบ่งปันเป็นลิงค์';
+
+  @override
+  String get share_mode_link_description => 'ส่งลิงค์ที่เปิดโหวตได้ทันที';
 }

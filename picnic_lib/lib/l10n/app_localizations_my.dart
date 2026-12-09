@@ -2256,4 +2256,18 @@ class AppLocalizationsMy extends AppLocalizations {
 
   @override
   String get wallet_blue_purchase_bonus => 'Blue Check ဝယ်ယူမှု ဘောနပ်စ်';
+
+  @override
+  String get share_mode_image_title => 'ပုံအဖြစ် မျှဝေရန်';
+
+  @override
+  String get share_mode_image_description =>
+      'ပုံနှင့် စာသားကို အတူတကွ ပို့ပါသည်';
+
+  @override
+  String get share_mode_link_title => 'လင့်အဖြစ် မျှဝေရန်';
+
+  @override
+  String get share_mode_link_description =>
+      'မဲပေးမှုကို တိုက်ရိုက်ဖွင့်မည့် လင့်ကို ပို့ပါသည်';
 }

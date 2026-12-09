@@ -4100,6 +4100,30 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Blue Check purchase bonus'**
   String get wallet_blue_purchase_bonus;
+
+  /// No description provided for @share_mode_image_title.
+  ///
+  /// In en, this message translates to:
+  /// **'Share as image'**
+  String get share_mode_image_title;
+
+  /// No description provided for @share_mode_image_description.
+  ///
+  /// In en, this message translates to:
+  /// **'Sends the image with the text'**
+  String get share_mode_image_description;
+
+  /// No description provided for @share_mode_link_title.
+  ///
+  /// In en, this message translates to:
+  /// **'Share as link'**
+  String get share_mode_link_title;
+
+  /// No description provided for @share_mode_link_description.
+  ///
+  /// In en, this message translates to:
+  /// **'Sends a link that opens the vote'**
+  String get share_mode_link_description;
 }
 
 class _AppLocalizationsDelegate

@@ -65,11 +65,15 @@ class ShareUtils {
     }
   }
 
+  /// [sharePositionOriginOf] gives the iPad share sheet position. It is
+  /// called after the capture, just before the share: the screen can turn
+  /// while the capture runs.
   static Future<bool> shareToSocial(
     GlobalKey key, {
     required String message,
     required String hashtag,
     String? downloadLink,
+    Rect Function()? sharePositionOriginOf,
     VoidCallback? onStart,
     VoidCallback? onComplete,
   }) async {
@@ -107,6 +111,7 @@ class ShareUtils {
           text: shareText,
           subject: message,
           files: [capturedFile],
+          sharePositionOrigin: sharePositionOriginOf?.call(),
         ),
       );
 
@@ -134,6 +139,47 @@ class ShareUtils {
           logger.e('Temp file cleanup failed', error: e, stackTrace: s);
         }
       }
+    }
+  }
+
+  /// The text of a link share: [message] as it is, then [link] on its own
+  /// line. A blank [message] leaves only the link.
+  static String linkShareText(String message, String link) =>
+      message.trim().isEmpty ? link : '$message\n$link';
+
+  /// Shares [message] and [link] as text, without an image.
+  ///
+  /// Some messengers drop the text of a share that has an image (KakaoTalk
+  /// on Android keeps only the image), so the link of [shareToSocial] does
+  /// not arrive there. A share that has only text keeps the link.
+  ///
+  /// With a null [link], the text has the configured download link. On an
+  /// iPad, the share sheet points at [sharePositionOrigin]. Returns true when
+  /// the user picked a share target.
+  static Future<bool> shareLink({
+    required String message,
+    String? link,
+    Rect? sharePositionOrigin,
+  }) async {
+    try {
+      final result = await SharePlus.instance.share(
+        ShareParams(
+          text: linkShareText(message, link ?? Environment.downloadLink),
+          subject: message.trim().isEmpty ? null : message,
+          sharePositionOrigin: sharePositionOrigin,
+        ),
+      );
+      return result.status == ShareResultStatus.success;
+    } catch (e, s) {
+      logger.e('Link share failed', error: e, stackTrace: s);
+      final context = navigatorKey.currentContext;
+      if (context != null && context.mounted) {
+        showSimpleDialog(
+          type: DialogType.error,
+          content: AppLocalizations.of(context).error_action_failed,
+        );
+      }
+      return false;
     }
   }
 
