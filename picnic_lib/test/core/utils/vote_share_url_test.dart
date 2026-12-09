@@ -141,25 +141,45 @@ void main() {
     });
   });
 
-  // A share handler that builds the address itself sends desktop browsers to
-  // the Branch host again. Comments do not count as a use.
+  // A share handler that builds the address or the link itself can send
+  // desktop browsers to the Branch host again. Each handler gives its vote to
+  // shareVote, and shareVote builds the link in one place. Comments do not
+  // count as a use.
   for (final entry in {
     'pages/vote/vote_detail_page.dart': 'widget.voteId',
     'widgets/vote/home_featured_vote_card.dart': 'widget.vote.id',
     'widgets/vote/list/vote_info_card.dart': 'widget.vote.id',
     'widgets/vote/voting/voting_complete.dart': 'widget.voteModel.id',
   }.entries) {
-    test('${entry.key} shares voteShareUrl(${entry.value})', () {
+    test('${entry.key} shares through shareVote(voteId: ${entry.value})', () {
       final source = _code(File('lib/presentation/${entry.key}'));
-      final calls = 'createShareLink('.allMatches(source).toList();
+      final calls = 'shareVote('.allMatches(source).toList();
       expect(calls, hasLength(1));
-      final arguments = _arguments(source, calls.single.end);
       expect(
-        arguments.last.replaceAll(RegExp(r'\s+'), ''),
-        'voteShareUrl(${entry.value})',
+        _arguments(
+          source,
+          calls.single.end,
+        ).map((argument) => argument.replaceAll(RegExp(r'\s+'), '')),
+        contains('voteId:${entry.value}'),
       );
+      for (final direct in [
+        'createShareLink(',
+        'voteShareUrl(',
+        'ShareUtils.shareToSocial(',
+        'ShareUtils.shareLink(',
+      ]) {
+        expect(source.contains(direct), isFalse, reason: direct);
+      }
     });
   }
+
+  test('shareVote builds its one link from voteShareUrl(voteId)', () {
+    final source = _code(File('lib/presentation/common/vote_share.dart'));
+    final calls = 'createShareLink('.allMatches(source).toList();
+    expect(calls, hasLength(1));
+    final arguments = _arguments(source, calls.single.end);
+    expect(arguments[1].replaceAll(RegExp(r'\s+'), ''), 'voteShareUrl(voteId)');
+  });
 
   test('no other file builds a vote share address', () {
     final offenders = <String>[

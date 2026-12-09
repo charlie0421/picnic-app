@@ -11,7 +11,6 @@ import 'package:picnic_lib/core/navigation/route_aware_mixin.dart';
 import 'package:intl/intl.dart';
 import 'package:picnic_lib/core/config/environment.dart';
 import 'package:picnic_lib/core/utils/date.dart';
-import 'package:picnic_lib/core/utils/deeplink.dart';
 import 'package:picnic_lib/core/utils/logger.dart';
 import 'package:picnic_lib/core/utils/ui.dart';
 import 'package:picnic_lib/core/utils/vote_share_util.dart';
@@ -21,6 +20,7 @@ import 'package:picnic_lib/l10n/app_localizations.dart';
 import 'package:picnic_lib/presentation/common/enhanced_search_box.dart';
 import 'package:picnic_lib/presentation/common/picnic_cached_network_image.dart';
 import 'package:picnic_lib/presentation/common/share_section.dart';
+import 'package:picnic_lib/presentation/common/vote_share.dart';
 import 'package:picnic_lib/presentation/dialogs/require_login_dialog.dart';
 import 'package:picnic_lib/presentation/dialogs/reward_dialog.dart';
 import 'package:picnic_lib/presentation/dialogs/simple_dialog.dart';
@@ -550,35 +550,24 @@ class VoteDetailPageState extends ConsumerState<VoteDetailPage>
 
   void _handleShare() async {
     if (_isSaving) return;
-    ShareUtils.shareToSocial(
-      _captureKey,
-      message: getLocaleTextFromJson(
-        ref
-            .read(
-              asyncVoteDetailProvider(
-                voteId: widget.voteId,
-                votePortal: widget.votePortal,
-              ),
-            )
-            .value!
-            .title,
-      ),
-      hashtag:
-          '#Picnic #Vote #PicnicApp #${getLocaleTextFromJson(ref.read(asyncVoteDetailProvider(voteId: widget.voteId, votePortal: widget.votePortal)).value!.title).replaceAll(' ', '')}',
-      downloadLink: await createShareLink(
-        getLocaleTextFromJson(
-          ref
-              .read(
-                asyncVoteDetailProvider(
-                  voteId: widget.voteId,
-                  votePortal: widget.votePortal,
-                ),
-              )
-              .value!
-              .title,
-        ),
-        voteShareUrl(widget.voteId),
-      ),
+    final title = getLocaleTextFromJson(
+      ref
+          .read(
+            asyncVoteDetailProvider(
+              voteId: widget.voteId,
+              votePortal: widget.votePortal,
+            ),
+          )
+          .value!
+          .title,
+    );
+    await shareVote(
+      context,
+      voteId: widget.voteId,
+      captureKey: _captureKey,
+      title: title,
+      message: title,
+      hashtag: '#Picnic #Vote #PicnicApp #${title.replaceAll(' ', '')}',
       onStart: () {
         _loadingKey.currentState?.show();
         if (mounted) {

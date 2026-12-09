@@ -5,7 +5,6 @@ import 'package:intl/intl.dart';
 import 'package:overlay_loading_progress/overlay_loading_progress.dart';
 import 'package:picnic_lib/core/config/environment.dart';
 import 'package:picnic_lib/core/utils/date.dart';
-import 'package:picnic_lib/core/utils/deeplink.dart';
 import 'package:picnic_lib/core/utils/logger.dart';
 import 'package:picnic_lib/core/utils/vote_share_util.dart';
 import 'package:picnic_lib/data/models/vote/artist.dart';
@@ -17,6 +16,7 @@ import 'package:picnic_lib/presentation/common/avatar_container.dart';
 import 'package:picnic_lib/presentation/common/navigator_key.dart';
 import 'package:picnic_lib/presentation/common/picnic_cached_network_image.dart';
 import 'package:picnic_lib/presentation/common/share_section.dart';
+import 'package:picnic_lib/presentation/common/vote_share.dart';
 import 'package:picnic_lib/presentation/providers/user_info_provider.dart';
 import 'package:picnic_lib/presentation/widgets/ui/large_popup.dart';
 import 'package:picnic_lib/presentation/widgets/vote/voting/voting_complete_helper.dart';
@@ -402,16 +402,15 @@ class _VotingCompleteDialogState extends ConsumerState<VotingCompleteDialog> {
                           'Environment.appLinkPrefix: ${Environment.appLinkPrefix}',
                         );
                         if (navigatorKey.currentContext != null) {
-                          ShareUtils.shareToSocial(
-                            _globalKey,
+                          await shareVote(
+                            context,
+                            voteId: widget.voteModel.id,
+                            captureKey: _globalKey,
+                            title: voteTitle,
                             message:
                                 '$artist - $voteTitle ${AppLocalizations.of(navigatorKey.currentContext!).vote_share_message} 🎉',
                             hashtag:
                                 '#Picnic #Vote #PicnicApp #${voteTitle.replaceAll(' ', '')}',
-                            downloadLink: await createShareLink(
-                              getLocaleTextFromJson(widget.voteModel.title),
-                              voteShareUrl(widget.voteModel.id),
-                            ),
                             onStart: () {
                               OverlayLoadingProgress.start(
                                 context,
