@@ -1,0 +1,267 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>투표 공유 링크 옵션 설계</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<meta name="claude:search" content="Picnic 앱의 투표 공유에 '링크로 공유' 선택지를 더하는 설계 문서다. 카카오톡이 이미지와 글을 함께 받으면 링크를 버리는 문제, 검토한 세 가지 방식, 채택한 선택 창 설계, 확인 방법을 담는다. 읽기 전용 문서이며 표와 화면 스케치가 있다.">
+<style>
+/* Layout: one reading column; the share sheet sketch is the only drawn object. */
+:root {
+  --bg: #faf9fd;
+  --surface: #ffffff;
+  --fg: #1d1a27;
+  --muted: #625d73;
+  --line: #e3dff0;
+  --accent: #6a4be0;
+  --accent-soft: #efeaff;
+  --picked: #17775a;
+  --picked-soft: #e2f6ee;
+  --code-bg: #f1eef8;
+  --font-body: Pretendard, -apple-system, BlinkMacSystemFont, "Apple SD Gothic Neo", "Noto Sans KR", "Malgun Gothic", sans-serif;
+  --font-mono: ui-monospace, SFMono-Regular, Menlo, Consolas, "D2Coding", monospace;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --bg: #14121b;
+    --surface: #1c1926;
+    --fg: #ece9f5;
+    --muted: #a59fb9;
+    --line: #2f2a40;
+    --accent: #ab96ff;
+    --accent-soft: #2a2343;
+    --picked: #63d3a8;
+    --picked-soft: #173328;
+    --code-bg: #231f31;
+    color-scheme: dark;
+  }
+}
+:root[data-theme="dark"] {
+  --bg: #14121b;
+  --surface: #1c1926;
+  --fg: #ece9f5;
+  --muted: #a59fb9;
+  --line: #2f2a40;
+  --accent: #ab96ff;
+  --accent-soft: #2a2343;
+  --picked: #63d3a8;
+  --picked-soft: #173328;
+  --code-bg: #231f31;
+  color-scheme: dark;
+}
+body {
+  margin: 0;
+  background: var(--bg);
+  color: var(--fg);
+  font-family: var(--font-body);
+  font-size: 16px;
+  line-height: 1.7;
+  padding-block: 2.5rem 4rem;
+  padding-left: max(16px, env(safe-area-inset-left, 0px));
+  padding-right: max(16px, env(safe-area-inset-right, 0px));
+}
+.doc { max-width: 44rem; margin: 0 auto; display: flex; flex-direction: column; gap: 2.25rem; }
+.doc > header { display: flex; flex-direction: column; gap: 0.6rem; }
+.eyebrow { font-size: 0.8rem; letter-spacing: 0.04em; color: var(--muted); display: flex; flex-wrap: wrap; gap: 0.5rem; align-items: center; }
+.state { background: var(--picked-soft); color: var(--picked); border-radius: 999px; padding: 0.05rem 0.6rem; font-weight: 600; }
+h1 { font-size: 1.75rem; line-height: 1.3; margin: 0; text-wrap: balance; letter-spacing: -0.01em; }
+.lede { font-size: 1.05rem; color: var(--muted); margin: 0; }
+section { display: flex; flex-direction: column; gap: 0.75rem; }
+h2 { font-size: 1.2rem; line-height: 1.35; margin: 0; padding-top: 1.5rem; border-top: 1px solid var(--line); text-wrap: balance; }
+h3 { font-size: 1rem; margin: 0.5rem 0 0; }
+p, ul, ol { margin: 0; }
+ul, ol { padding-left: 1.25rem; display: flex; flex-direction: column; gap: 0.3rem; }
+code { font-family: var(--font-mono); font-size: 0.88em; background: var(--code-bg); border-radius: 4px; padding: 0.1em 0.35em; overflow-wrap: anywhere; }
+.note { color: var(--muted); font-size: 0.93rem; }
+.scroll { overflow-x: auto; }
+table { border-collapse: collapse; width: 100%; min-width: 34rem; font-size: 0.93rem; }
+th, td { text-align: left; vertical-align: top; padding: 0.6rem 0.75rem; border-bottom: 1px solid var(--line); }
+th { font-size: 0.8rem; letter-spacing: 0.03em; color: var(--muted); font-weight: 600; }
+tr.picked td { background: var(--accent-soft); }
+tr.picked td:first-child { font-weight: 700; color: var(--accent); }
+.tag { display: inline-block; font-size: 0.75rem; font-weight: 700; color: var(--picked); background: var(--picked-soft); border-radius: 999px; padding: 0 0.5rem; margin-left: 0.35rem; }
+.three { display: grid; grid-template-columns: repeat(auto-fit, minmax(13rem, 1fr)); gap: 1.25rem; }
+.three > div { min-width: 0; display: flex; flex-direction: column; gap: 0.4rem; }
+.three h3 { margin: 0; color: var(--accent); font-size: 0.9rem; letter-spacing: 0.02em; }
+/* Share sheet sketch */
+.sketch { display: flex; flex-wrap: wrap; gap: 1.5rem; align-items: flex-end; }
+.phone { flex: 0 1 17rem; min-width: 0; max-width: 100%; border: 1px solid var(--line); border-radius: 22px; background: var(--surface); padding: 0.9rem 0.9rem 0; display: flex; flex-direction: column; gap: 0.6rem; }
+.phone .page { display: flex; flex-direction: column; gap: 0.45rem; opacity: 0.45; }
+.phone .bar { height: 0.7rem; border-radius: 999px; background: var(--line); }
+.phone .bar.w60 { width: 60%; } .phone .bar.w40 { width: 40%; }
+.phone .buttons { display: flex; gap: 0.5rem; }
+.phone .btn { flex: 1; text-align: center; font-size: 0.75rem; font-weight: 700; padding: 0.3rem 0; border-radius: 999px; background: var(--accent); color: var(--surface); }
+.sheet { border: 1px solid var(--line); border-bottom: 0; border-radius: 18px 18px 0 0; background: var(--bg); margin: 0.4rem -0.3rem 0; }
+.sheet .grip { width: 2.2rem; height: 0.25rem; border-radius: 999px; background: var(--line); margin: 0.5rem auto 0.2rem; }
+.sheet .opt { padding: 0.7rem 1rem; display: flex; flex-direction: column; }
+.sheet .opt + .opt { border-top: 1px solid var(--line); }
+.sheet .opt b { font-size: 0.95rem; }
+.sheet .opt span { font-size: 0.8rem; color: var(--muted); }
+.sketch .legend { flex: 1 1 14rem; min-width: 0; font-size: 0.93rem; }
+</style>
+</head>
+<body>
+<main class="doc">
+  <header>
+    <div class="eyebrow"><span>설계 문서</span><span>2026-12-09</span><span class="state">승인됨</span></div>
+    <h1>투표 공유에 “링크로 공유” 추가</h1>
+    <p class="lede">투표를 카카오톡으로 공유하면 사진만 도착하고 링크가 빠진다. 공유할 때 이미지와 링크 중 하나를 고르게 해서, 링크가 어느 앱으로든 도착하게 한다.</p>
+  </header>
+
+  <section>
+    <h2>배경과 이유</h2>
+    <ul>
+      <li>앱은 캡처 이미지와 글(제목, 해시태그, 링크)을 한 번에 공유 창으로 넘긴다. 코드는 <code>picnic_lib/lib/core/utils/vote_share_util.dart</code>의 <code>ShareUtils.shareToSocial</code>이다.</li>
+      <li>카카오톡은 이미지와 글을 함께 받으면 이미지만 보낸다. 2026-12-08에 실기기(Galaxy S25, Android 17, 1.3.10+131002)에서 확인했다. 기록은 PICNIC-3378이다.</li>
+      <li>같은 확인에서 Gmail로 보낸 링크는 휴대폰에서 앱의 같은 투표를 열었고, PC에서 웹의 같은 투표를 열었다. 링크 자체는 정상이다.</li>
+      <li>앱은 사용자가 공유 창에서 어느 앱을 고를지 미리 알 수 없다. 그래서 받는 앱에 따라 내용을 바꿀 수 없다.</li>
+      <li>투표 링크는 받는 사람을 그 투표로 데려오는 유일한 경로다.</li>
+    </ul>
+  </section>
+
+  <section>
+    <h2>목표와 범위</h2>
+    <div class="three">
+      <div>
+        <h3>목표</h3>
+        <ul>
+          <li>카카오톡으로 공유한 투표 링크가 받는 사람에게 도착한다.</li>
+          <li>지금의 이미지 공유는 그대로 동작한다.</li>
+          <li>앱 코드만 바꾼다. 새 스토어 빌드 없이 패치로 배포할 수 있다.</li>
+        </ul>
+      </div>
+      <div>
+        <h3>하지 않는 것</h3>
+        <ul>
+          <li>카카오톡 전용 카드(카카오 SDK).</li>
+          <li>운세 공유와 궁합 공유의 변경.</li>
+          <li>웹(<code>www.picnic.fan</code>)의 대표 이미지 파일 수정.</li>
+        </ul>
+      </div>
+      <div>
+        <h3>피할 결과</h3>
+        <ul>
+          <li>이미지 공유에서 지금 가던 이미지나 글이 빠진다.</li>
+          <li>링크 생성이 실패했을 때 공유가 멈춘다.</li>
+        </ul>
+      </div>
+    </div>
+  </section>
+
+  <section>
+    <h2>검토한 방식</h2>
+    <div class="scroll">
+      <table>
+        <thead>
+          <tr><th>방식</th><th>카카오톡 결과</th><th>비용</th></tr>
+        </thead>
+        <tbody>
+          <tr>
+            <td>A. 공유를 글만 보내도록 변경</td>
+            <td>링크와 미리보기 카드</td>
+            <td>가장 작다. X, WhatsApp, Telegram에 지금 가던 캡처 이미지가 빠진다.</td>
+          </tr>
+          <tr class="picked">
+            <td>B. 이미지와 링크 중 선택<span class="tag">채택</span></td>
+            <td>“링크로 공유”를 고르면 링크와 미리보기 카드</td>
+            <td>작다. 문구를 14개 언어에 추가한다. “이미지로 공유”를 고르면 지금처럼 링크가 빠진다.</td>
+          </tr>
+          <tr>
+            <td>C. 카카오톡 전용 공유 버튼(카카오 SDK)</td>
+            <td>이미지, 제목, 버튼이 있는 카드</td>
+            <td>크다. 새 스토어 빌드가 필요하다. 카카오 개발자 콘솔에 도메인을 등록해야 한다.</td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
+    <p>B를 채택했다. 지금 동작을 깨지 않고, 앱 코드만 바뀌며, 글을 버리는 다른 앱에서도 링크를 보낼 수 있다. C는 필요해지면 B 위에 버튼으로 더할 수 있다.</p>
+  </section>
+
+  <section>
+    <h2>설계</h2>
+
+    <h3>선택 창</h3>
+    <p>투표 공유 4곳에서 <code>공유</code>를 누르면 선택 창이 아래에서 올라온다. 대상은 투표 상세, 투표 목록 카드, 홈 대표 투표 카드, 투표 완료 창이다.</p>
+    <div class="sketch">
+      <div class="phone" role="img" aria-label="공유를 누른 뒤의 화면 스케치. 아래에서 올라온 창에 이미지로 공유와 링크로 공유 두 항목이 있다.">
+        <div class="page">
+          <div class="bar w60"></div>
+          <div class="bar w40"></div>
+          <div class="buttons"><div class="btn">저장</div><div class="btn">공유</div></div>
+          <div class="bar"></div>
+        </div>
+        <div class="sheet">
+          <div class="grip"></div>
+          <div class="opt"><b>이미지로 공유</b><span>이미지와 글을 함께 보냅니다</span></div>
+          <div class="opt"><b>링크로 공유</b><span>투표로 바로 가는 링크를 보냅니다</span></div>
+        </div>
+      </div>
+      <ul class="legend">
+        <li>항목을 누르면 창이 닫히고 그 방식으로 공유를 시작한다.</li>
+        <li>창 밖을 누르거나 창을 아래로 내리면 창이 닫힌다. 이때는 아무것도 공유하지 않는다.</li>
+      </ul>
+    </div>
+
+    <h3>이미지로 공유</h3>
+    <p>지금과 같다. 캡처 이미지와 글(공유 문구, 해시태그, 링크)을 보낸다.</p>
+
+    <h3>링크로 공유</h3>
+    <ul>
+      <li>글만 보낸다. 화면을 캡처하지 않는다.</li>
+      <li>글은 두 줄이다. 첫 줄은 그 화면이 지금 쓰는 공유 문구이고, 둘째 줄은 링크다.</li>
+      <li>해시태그는 넣지 않는다.</li>
+      <li>링크 생성이 실패하면 지금처럼 다운로드 링크를 넣고 공유를 계속한다.</li>
+    </ul>
+
+    <h3>링크 미리보기</h3>
+    <ul>
+      <li>앱이 링크를 만들 때 미리보기 제목(<code>$og_title</code>)과 미리보기 이미지(<code>$og_image_url</code>)를 Branch에 함께 보낸다.</li>
+      <li>제목은 사용자 언어의 투표 제목이다. 이미지는 투표 대표 이미지다.</li>
+      <li>대표 이미지가 없는 투표는 이미지 값을 보내지 않는다.</li>
+      <li>지금은 Branch가 웹 페이지에서 값을 읽어 온다. 그래서 제목이 영어로 나오고, 이미지 주소는 이미지가 아닌 파일을 가리킨다.</li>
+    </ul>
+    <p class="note">확인이 필요하다. Branch가 앱이 보낸 값을 웹에서 읽은 값보다 우선하는지 아직 확인하지 않았다. 구현 중에 실제 링크를 만들고 미리보기 데이터를 읽어서 확인한다.</p>
+
+    <h3>문구</h3>
+    <p>4개를 14개 언어에 추가한다.</p>
+    <ul>
+      <li>이미지로 공유</li>
+      <li>이미지와 글을 함께 보냅니다</li>
+      <li>링크로 공유</li>
+      <li>투표로 바로 가는 링크를 보냅니다</li>
+    </ul>
+  </section>
+
+  <section>
+    <h2>작성자가 정한 것</h2>
+    <p>아래는 대화에서 직접 정하지 않고 작성자가 정한 결정이다.</p>
+    <ul>
+      <li>링크로 공유하는 글에 해시태그를 넣지 않는다. 메신저에서는 해시태그가 동작하지 않는다.</li>
+      <li>선택 창의 순서는 “이미지로 공유”, “링크로 공유”다. 지금 동작을 먼저 둔다.</li>
+      <li>미리보기 이미지는 앱이 투표 화면에서 이미 쓰는 CDN 주소를 쓴다. 이 주소는 이미 캐시에 있을 가능성이 높다.</li>
+      <li>Branch가 앱이 보낸 값을 우선하지 않으면 “링크 미리보기” 항목을 빼고 나머지를 진행한다. 이 경우 결과를 보고한다.</li>
+    </ul>
+  </section>
+
+  <section>
+    <h2>구현자에게 남긴 것</h2>
+    <ul>
+      <li>선택 창의 여백, 글꼴, 모서리는 앱의 기존 하단 창을 따른다.</li>
+      <li>함수 구조와 테스트 구성.</li>
+      <li>14개 언어의 번역문.</li>
+    </ul>
+  </section>
+
+  <section>
+    <h2>확인 방법</h2>
+    <ul>
+      <li>자동 테스트로 확인한다: 선택에 따른 공유 내용, 링크 생성 실패 때의 대체 링크, Branch 요청의 본문.</li>
+      <li>실기기에서 QA가 확인한다: 카카오톡으로 “링크로 공유”를 보내면 링크와 미리보기 카드가 도착하고, 링크를 누르면 같은 투표가 열린다.</li>
+      <li>실기기에서 QA가 확인한다: “이미지로 공유”는 지금처럼 이미지와 글을 보낸다.</li>
+    </ul>
+    <p class="note">iOS 카카오톡이 이미지와 글을 함께 받았을 때의 동작은 확인된 적이 없다.</p>
+  </section>
+</main>
+</body>
+</html>
