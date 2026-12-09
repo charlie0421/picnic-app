@@ -237,6 +237,17 @@ void main() {
       expect(picked.mode, isNull);
     });
 
+    testWidgets('a drag down on the sheet answers null', (tester) async {
+      await pumpHost(tester);
+      final picked = await open(tester);
+
+      await tester.drag(find.byKey(_imageOption), const Offset(0, 400));
+      await tester.pumpAndSettle();
+
+      expect(picked.closed, isTrue);
+      expect(picked.mode, isNull);
+    });
+
     testWidgets('each option is at least as high as a tap target', (
       tester,
     ) async {
