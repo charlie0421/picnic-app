@@ -4,6 +4,7 @@ import 'dart:io';
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:flutter_svg/flutter_svg.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
@@ -217,6 +218,43 @@ void main() {
         tester.getTopLeft(find.byKey(_imageOption)).dy,
         lessThan(tester.getTopLeft(find.byKey(_linkOption)).dy),
       );
+    });
+
+    // A Shorebird patch carries Dart code only. The store build keeps only
+    // the icon font glyphs that its own code used, so an icon that is new in
+    // a patch shows as an empty box. Asset files are in the store build.
+    testWidgets('draws its icons from asset files, not from the icon font', (
+      tester,
+    ) async {
+      await pumpHost(tester);
+      await open(tester);
+
+      expect(
+        find.descendant(
+          of: find.byType(BottomSheet),
+          matching: find.byType(Icon),
+        ),
+        findsNothing,
+      );
+      final assets = <String>{};
+      for (final option in [_imageOption, _linkOption]) {
+        final svg = tester.widget<SvgPicture>(
+          find.descendant(
+            of: find.byKey(option),
+            matching: find.byType(SvgPicture),
+          ),
+        );
+        final loader = svg.bytesLoader as SvgAssetLoader;
+        expect(loader.packageName, 'picnic_lib');
+        expect(loader.assetName, startsWith('assets/icons/'));
+        expect(
+          File(loader.assetName).existsSync(),
+          isTrue,
+          reason: loader.assetName,
+        );
+        assets.add(loader.assetName);
+      }
+      expect(assets, hasLength(2));
     });
 
     testWidgets('the image option answers image', (tester) async {

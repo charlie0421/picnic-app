@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter_svg/flutter_svg.dart';
 import 'package:picnic_lib/core/utils/deeplink.dart';
 import 'package:picnic_lib/core/utils/vote_share_util.dart';
 import 'package:picnic_lib/l10n/app_localizations.dart';
@@ -61,7 +62,7 @@ Future<VoteShareMode?> showVoteShareModeSheet(BuildContext context) {
                   children: [
                     _VoteShareModeOption(
                       key: const ValueKey('vote-share-mode-image'),
-                      icon: Icons.image_outlined,
+                      icon: 'assets/icons/post_media_style=line.svg',
                       title: l10n.share_mode_image_title,
                       description: l10n.share_mode_image_description,
                       onTap: () =>
@@ -70,7 +71,7 @@ Future<VoteShareMode?> showVoteShareModeSheet(BuildContext context) {
                     Divider(height: 1, color: PicnicUi.border),
                     _VoteShareModeOption(
                       key: const ValueKey('vote-share-mode-link'),
-                      icon: Icons.link,
+                      icon: 'assets/icons/post_link_style=line.svg',
                       title: l10n.share_mode_link_title,
                       description: l10n.share_mode_link_description,
                       onTap: () =>
@@ -97,7 +98,10 @@ class _VoteShareModeOption extends StatelessWidget {
     required this.onTap,
   });
 
-  final IconData icon;
+  /// An SVG file in picnic_lib. Not an [Icons] glyph: a Shorebird patch
+  /// cannot add glyphs to the icon font of the store build, but this file is
+  /// in the store build.
+  final String icon;
   final String title;
   final String description;
   final VoidCallback onTap;
@@ -116,7 +120,13 @@ class _VoteShareModeOption extends StatelessWidget {
             padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 14),
             child: Row(
               children: [
-                Icon(icon, size: 24, color: PicnicUi.ink),
+                SvgPicture.asset(
+                  package: 'picnic_lib',
+                  icon,
+                  width: 24,
+                  height: 24,
+                  colorFilter: ColorFilter.mode(PicnicUi.ink, BlendMode.srcIn),
+                ),
                 const SizedBox(width: 14),
                 Expanded(
                   child: Column(
