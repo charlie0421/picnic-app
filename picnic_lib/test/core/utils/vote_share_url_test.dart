@@ -181,6 +181,20 @@ void main() {
     expect(arguments[1].replaceAll(RegExp(r'\s+'), ''), 'voteShareUrl(voteId)');
   });
 
+  test('only shareVote calls voteShareUrl', () {
+    final callers = <String>[
+      for (final entity in Directory('lib').listSync(recursive: true))
+        if (entity is File &&
+            entity.path.endsWith('.dart') &&
+            _code(entity).contains('voteShareUrl('))
+          entity.path.replaceAll(r'\\', '/'),
+    ]..sort();
+    expect(callers, [
+      'lib/core/utils/deeplink.dart',
+      'lib/presentation/common/vote_share.dart',
+    ]);
+  });
+
   test('no other file builds a vote share address', () {
     final offenders = <String>[
       for (final entity in Directory('lib').listSync(recursive: true))

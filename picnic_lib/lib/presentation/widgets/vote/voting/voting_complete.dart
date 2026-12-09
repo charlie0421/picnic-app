@@ -412,15 +412,20 @@ class _VotingCompleteDialogState extends ConsumerState<VotingCompleteDialog> {
                             hashtag:
                                 '#Picnic #Vote #PicnicApp #${voteTitle.replaceAll(' ', '')}',
                             onStart: () {
+                              if (!mounted) return;
                               OverlayLoadingProgress.start(
                                 context,
                                 color: AppColors.primary500,
                               );
                               setState(() => _isSaving = true);
                             },
+                            // The dialog can close (system back) while the
+                            // link share waits for Branch.
                             onComplete: () {
                               OverlayLoadingProgress.stop();
-                              setState(() => _isSaving = false);
+                              if (mounted) {
+                                setState(() => _isSaving = false);
+                              }
                             },
                           );
                         }

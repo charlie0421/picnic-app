@@ -36,10 +36,11 @@ void main() {
       }
     });
 
-    test('white space around the message does not reach the text', () {
+    // The first line is the same message as in the image share.
+    test('keeps the message as it is', () {
       expect(
-        ShareUtils.linkShareText('  제목 \n', 'https://a/b'),
-        '제목\nhttps://a/b',
+        ShareUtils.linkShareText(' 제목 ', 'https://a/b'),
+        ' 제목 \nhttps://a/b',
       );
     });
   });
@@ -53,6 +54,25 @@ void main() {
       expect(params.subject, '제목');
       expect(params.files, isNull);
       expect(params.uri, isNull);
+    });
+
+    test('sends the message as the subject as it is', () async {
+      await ShareUtils.shareLink(message: ' 제목 ', link: 'https://a/b');
+
+      expect(platform.shares.single.subject, ' 제목 ');
+    });
+
+    // On an iPad, the share sheet is a popover. Without a position, the share
+    // fails.
+    test('gives the share sheet its position', () async {
+      const origin = Rect.fromLTWH(10, 20, 30, 40);
+      await ShareUtils.shareLink(
+        message: '제목',
+        link: 'https://a/b',
+        sharePositionOrigin: origin,
+      );
+
+      expect(platform.shares.single.sharePositionOrigin, origin);
     });
 
     test('uses the download link when there is no link', () async {

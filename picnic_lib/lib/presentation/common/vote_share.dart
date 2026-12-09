@@ -37,40 +37,51 @@ Future<VoteShareMode?> showVoteShareModeSheet(BuildContext context) {
       // sheet goes to the bottom edge, below the system bar.
       return SafeArea(
         top: false,
-        // Large text on a short screen is higher than the sheet.
-        child: SingleChildScrollView(
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              const SizedBox(height: 8),
-              Container(
-                width: 36,
-                height: 4,
-                decoration: BoxDecoration(
-                  color: PicnicUi.border,
-                  borderRadius: BorderRadius.circular(2),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            // The grip is out of the scroll, so a drag on it always moves the
+            // sheet.
+            const SizedBox(height: 8),
+            Container(
+              key: const ValueKey('vote-share-sheet-grip'),
+              width: 36,
+              height: 4,
+              decoration: BoxDecoration(
+                color: PicnicUi.border,
+                borderRadius: BorderRadius.circular(2),
+              ),
+            ),
+            const SizedBox(height: 8),
+            // Large text on a short screen is higher than the sheet.
+            Flexible(
+              child: SingleChildScrollView(
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    _VoteShareModeOption(
+                      key: const ValueKey('vote-share-mode-image'),
+                      icon: Icons.image_outlined,
+                      title: l10n.share_mode_image_title,
+                      description: l10n.share_mode_image_description,
+                      onTap: () =>
+                          Navigator.of(sheetContext).pop(VoteShareMode.image),
+                    ),
+                    Divider(height: 1, color: PicnicUi.border),
+                    _VoteShareModeOption(
+                      key: const ValueKey('vote-share-mode-link'),
+                      icon: Icons.link,
+                      title: l10n.share_mode_link_title,
+                      description: l10n.share_mode_link_description,
+                      onTap: () =>
+                          Navigator.of(sheetContext).pop(VoteShareMode.link),
+                    ),
+                    const SizedBox(height: 8),
+                  ],
                 ),
               ),
-              const SizedBox(height: 8),
-              _VoteShareModeOption(
-                key: const ValueKey('vote-share-mode-image'),
-                icon: Icons.image_outlined,
-                title: l10n.share_mode_image_title,
-                description: l10n.share_mode_image_description,
-                onTap: () =>
-                    Navigator.of(sheetContext).pop(VoteShareMode.image),
-              ),
-              Divider(height: 1, color: PicnicUi.border),
-              _VoteShareModeOption(
-                key: const ValueKey('vote-share-mode-link'),
-                icon: Icons.link,
-                title: l10n.share_mode_link_title,
-                description: l10n.share_mode_link_description,
-                onTap: () => Navigator.of(sheetContext).pop(VoteShareMode.link),
-              ),
-              const SizedBox(height: 8),
-            ],
-          ),
+            ),
+          ],
         ),
       );
     },
@@ -136,6 +147,29 @@ class _VoteShareModeOption extends StatelessWidget {
   }
 }
 
+/// Where the share sheet points on an iPad: the part of the box of [context]
+/// that is on the screen. When none of the box is on the screen, a point at
+/// the screen center.
+///
+/// On an iPad the share sheet is a popover, and the share fails without this
+/// position. Other devices do not use it.
+Rect voteShareOrigin(BuildContext context) {
+  final screen = Offset.zero & MediaQuery.sizeOf(context);
+  final box = context.findRenderObject();
+  if (box is RenderBox && box.attached && box.hasSize) {
+    final visible = (box.localToGlobal(Offset.zero) & box.size).intersect(
+      screen,
+    );
+    if (visible.width > 0 && visible.height > 0) return visible;
+  }
+  return Rect.fromCenter(center: screen.center, width: 1, height: 1);
+}
+
+/// The capture keys of the shares in progress. An image share asks for the
+/// link before [shareVote]'s `onStart`, so its share button stays active
+/// while Branch is slow.
+final Set<GlobalKey> _sharesInProgress = <GlobalKey>{};
+
 /// Shares the vote [voteId] in the way that the user selects.
 ///
 /// [title] is the title of the Branch link and of its preview card.
@@ -147,7 +181,8 @@ class _VoteShareModeOption extends StatelessWidget {
 /// share calls them around the link request and the share.
 ///
 /// Nothing is shared when the user closes the sheet or when the screen of
-/// [context] leaves while the sheet is open.
+/// [context] leaves while the sheet is open. A call while a share of the
+/// same [captureKey] is in progress does nothing.
 Future<void> shareVote(
   BuildContext context, {
   required int voteId,
@@ -158,32 +193,43 @@ Future<void> shareVote(
   VoidCallback? onStart,
   VoidCallback? onComplete,
 }) async {
-  final mode = await showVoteShareModeSheet(context);
-  if (mode == null || !context.mounted) return;
+  if (!_sharesInProgress.add(captureKey)) return;
+  try {
+    final mode = await showVoteShareModeSheet(context);
+    if (mode == null || !context.mounted) return;
+    final origin = voteShareOrigin(context);
 
-  // A null link makes each share use the download link.
-  Future<String?> createLink() =>
-      createShareLink(title, voteShareUrl(voteId), ogTitle: title);
+    // A null link makes each share use the download link.
+    Future<String?> createLink() =>
+        createShareLink(title, voteShareUrl(voteId), ogTitle: title);
 
-  switch (mode) {
-    case VoteShareMode.image:
-      final link = await createLink();
-      // The capture needs the screen.
-      if (!context.mounted) return;
-      await ShareUtils.shareToSocial(
-        captureKey,
-        message: message,
-        hashtag: hashtag,
-        downloadLink: link,
-        onStart: onStart,
-        onComplete: onComplete,
-      );
-    case VoteShareMode.link:
-      onStart?.call();
-      try {
-        await ShareUtils.shareLink(message: message, link: await createLink());
-      } finally {
-        onComplete?.call();
-      }
+    switch (mode) {
+      case VoteShareMode.image:
+        final link = await createLink();
+        // The capture needs the screen.
+        if (!context.mounted) return;
+        await ShareUtils.shareToSocial(
+          captureKey,
+          message: message,
+          hashtag: hashtag,
+          downloadLink: link,
+          sharePositionOrigin: origin,
+          onStart: onStart,
+          onComplete: onComplete,
+        );
+      case VoteShareMode.link:
+        onStart?.call();
+        try {
+          await ShareUtils.shareLink(
+            message: message,
+            link: await createLink(),
+            sharePositionOrigin: origin,
+          );
+        } finally {
+          onComplete?.call();
+        }
+    }
+  } finally {
+    _sharesInProgress.remove(captureKey);
   }
 }

@@ -70,6 +70,7 @@ class ShareUtils {
     required String message,
     required String hashtag,
     String? downloadLink,
+    Rect? sharePositionOrigin,
     VoidCallback? onStart,
     VoidCallback? onComplete,
   }) async {
@@ -107,6 +108,7 @@ class ShareUtils {
           text: shareText,
           subject: message,
           files: [capturedFile],
+          sharePositionOrigin: sharePositionOrigin,
         ),
       );
 
@@ -137,12 +139,10 @@ class ShareUtils {
     }
   }
 
-  /// The text of a link share: [message], then [link] on its own line. A
-  /// blank [message] leaves only the link.
-  static String linkShareText(String message, String link) {
-    final firstLine = message.trim();
-    return firstLine.isEmpty ? link : '$firstLine\n$link';
-  }
+  /// The text of a link share: [message] as it is, then [link] on its own
+  /// line. A blank [message] leaves only the link.
+  static String linkShareText(String message, String link) =>
+      message.trim().isEmpty ? link : '$message\n$link';
 
   /// Shares [message] and [link] as text, without an image.
   ///
@@ -150,15 +150,20 @@ class ShareUtils {
   /// on Android keeps only the image), so the link of [shareToSocial] does
   /// not arrive there. A share that has only text keeps the link.
   ///
-  /// With a null [link], the text has the configured download link. Returns
-  /// true when the user picked a share target.
-  static Future<bool> shareLink({required String message, String? link}) async {
+  /// With a null [link], the text has the configured download link. On an
+  /// iPad, the share sheet points at [sharePositionOrigin]. Returns true when
+  /// the user picked a share target.
+  static Future<bool> shareLink({
+    required String message,
+    String? link,
+    Rect? sharePositionOrigin,
+  }) async {
     try {
-      final subject = message.trim();
       final result = await SharePlus.instance.share(
         ShareParams(
           text: linkShareText(message, link ?? Environment.downloadLink),
-          subject: subject.isEmpty ? null : subject,
+          subject: message.trim().isEmpty ? null : message,
+          sharePositionOrigin: sharePositionOrigin,
         ),
       );
       return result.status == ShareResultStatus.success;

@@ -17,6 +17,7 @@ import '../../helpers/test_app.dart';
 const _pathProviderChannel = MethodChannel('plugins.flutter.io/path_provider');
 const _imageOption = ValueKey('vote-share-mode-image');
 const _linkOption = ValueKey('vote-share-mode-link');
+const _grip = ValueKey('vote-share-sheet-grip');
 const _branchLink = 'https://applink.picnic.fan/abc';
 const _downloadLink = 'https://download.example/app';
 
@@ -248,6 +249,36 @@ void main() {
       expect(picked.mode, isNull);
     });
 
+    // Large text on a short screen makes the options scroll. A drag on the
+    // options then scrolls them, so the grip must stay out of the scroll.
+    testWidgets('a drag down on the grip closes a sheet that must scroll', (
+      tester,
+    ) async {
+      tester.view.devicePixelRatio = 1;
+      tester.view.physicalSize = const Size(320, 568);
+      addTearDown(tester.view.reset);
+      await pumpHost(
+        tester,
+        locale: const Locale('vi'),
+        longestStrings: true,
+        textScaler: const TextScaler.linear(2.6),
+      );
+      final picked = await open(tester);
+      final scrollable = tester.state<ScrollableState>(
+        find.descendant(
+          of: find.byType(BottomSheet),
+          matching: find.byType(Scrollable),
+        ),
+      );
+      expect(scrollable.position.maxScrollExtent, greaterThan(0));
+
+      await tester.drag(find.byKey(_grip), const Offset(0, 500));
+      await tester.pumpAndSettle();
+
+      expect(picked.closed, isTrue);
+      expect(picked.mode, isNull);
+    });
+
     testWidgets('each option is at least as high as a tap target', (
       tester,
     ) async {
@@ -326,6 +357,21 @@ void main() {
       expect(params.text, '문구\n$_branchLink');
       expect(params.subject, '문구');
       expect(params.files, isNull);
+    });
+
+    // On an iPad, the share sheet is a popover. Without a position, the share
+    // fails with an error.
+    testWidgets('gives the share sheet the position of the screen', (
+      tester,
+    ) async {
+      await pumpHost(tester);
+      final run = await startAndPick(tester, _linkOption);
+      await settle(tester, run);
+
+      expect(
+        platform.shares.single.sharePositionOrigin,
+        tester.getRect(find.byType(_Host)),
+      );
     });
 
     testWidgets('the link opens the vote and names it in the preview', (
@@ -479,6 +525,107 @@ void main() {
     });
   });
 
+  group('shareVote, repeated taps', () {
+    // An image share asks for the link before the loading state starts, so
+    // the share button can be tapped again while Branch is slow.
+    testWidgets('a second tap while the link is slow starts nothing', (
+      tester,
+    ) async {
+      final gate = Completer<void>();
+      await pumpHost(tester);
+      final first = await startAndPick(
+        tester,
+        _imageOption,
+        client: branch(gate: gate.future),
+      );
+      expect(events, ['branch']);
+
+      final second = startShare(tester);
+      await tester.pumpAndSettle();
+
+      expect(find.byKey(_imageOption), findsNothing);
+      expect(second.finished, isTrue);
+      expect(second.error, isNull);
+      expect(events, ['branch']);
+
+      // End the first share without a capture.
+      hostVisible.value = false;
+      await tester.pump();
+      gate.complete();
+      await settle(tester, first, realAsync: true);
+      expect(events, ['branch']);
+    });
+
+    testWidgets('the sheet opens again after a share ended', (tester) async {
+      await pumpHost(tester);
+      final closed = startShare(tester);
+      await tester.pumpAndSettle();
+      await tester.tapAt(const Offset(20, 20));
+      await tester.pumpAndSettle();
+      await settle(tester, closed);
+
+      final failed = await startAndPick(
+        tester,
+        _linkOption,
+        client: () => MockClient((request) async => throw StateError('defect')),
+      );
+      await settle(tester, failed);
+      expect(failed.error, isStateError);
+
+      final next = await startAndPick(tester, _linkOption);
+      await settle(tester, next);
+      expect(platform.shares, hasLength(1));
+    });
+  });
+
+  group('voteShareOrigin', () {
+    Future<BuildContext> pumpBox(WidgetTester tester, double left) async {
+      late BuildContext boxContext;
+      await tester.pumpWidget(
+        Directionality(
+          textDirection: TextDirection.ltr,
+          child: MediaQuery(
+            data: const MediaQueryData(size: Size(800, 600)),
+            child: Stack(
+              children: [
+                Positioned(
+                  left: left,
+                  top: 100,
+                  width: 200,
+                  height: 100,
+                  child: Builder(
+                    builder: (context) {
+                      boxContext = context;
+                      return const SizedBox.expand();
+                    },
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      );
+      return boxContext;
+    }
+
+    testWidgets('is the part of the box that is on the screen', (tester) async {
+      final context = await pumpBox(tester, -50);
+
+      expect(voteShareOrigin(context), const Rect.fromLTWH(0, 100, 150, 100));
+    });
+
+    testWidgets('is the screen center when the box is off the screen', (
+      tester,
+    ) async {
+      final context = await pumpBox(tester, -500);
+
+      expect(
+        voteShareOrigin(context),
+        Rect.fromCenter(center: const Offset(400, 300), width: 1, height: 1),
+      );
+    });
+  });
+
   group('shareVote, image share', () {
     testWidgets('sends the capture with the same text as before', (
       tester,
@@ -512,6 +659,7 @@ void main() {
       expect(params.files, hasLength(1));
       expect(params.text, '문구\n #태그 $_branchLink     ');
       expect(params.subject, '문구');
+      expect(params.sharePositionOrigin, tester.getRect(find.byType(_Host)));
       // PNG signature: the file is the capture.
       expect(fileHead, [0x89, 0x50, 0x4E, 0x47]);
       // As before: the link first, then the loading state and the capture.
