@@ -65,12 +65,15 @@ class ShareUtils {
     }
   }
 
+  /// [sharePositionOriginOf] gives the iPad share sheet position. It is
+  /// called after the capture, just before the share: the screen can turn
+  /// while the capture runs.
   static Future<bool> shareToSocial(
     GlobalKey key, {
     required String message,
     required String hashtag,
     String? downloadLink,
-    Rect? sharePositionOrigin,
+    Rect Function()? sharePositionOriginOf,
     VoidCallback? onStart,
     VoidCallback? onComplete,
   }) async {
@@ -108,7 +111,7 @@ class ShareUtils {
           text: shareText,
           subject: message,
           files: [capturedFile],
-          sharePositionOrigin: sharePositionOrigin,
+          sharePositionOrigin: sharePositionOriginOf?.call(),
         ),
       );
 

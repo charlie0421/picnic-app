@@ -203,10 +203,11 @@ void main() {
       for (final entity in Directory('lib').listSync(recursive: true))
         if (entity is File &&
             entity.path.endsWith('.dart') &&
-            !entity.path.endsWith('core/utils/deeplink.dart') &&
+            entity.uri.pathSegments.join('/') !=
+                'lib/core/utils/deeplink.dart' &&
             _code(entity).contains('appLinkPrefix') &&
             _code(entity).contains('/vote/detail'))
-          entity.path,
+          entity.uri.pathSegments.join('/'),
     ];
     expect(offenders, isEmpty);
   });

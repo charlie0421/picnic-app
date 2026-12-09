@@ -127,7 +127,12 @@ void main() {
     });
   }
 
-  _Run startShare(WidgetTester tester, {http.Client Function()? client}) {
+  /// [onStart] runs after the `onStart` event is recorded.
+  _Run startShare(
+    WidgetTester tester, {
+    http.Client Function()? client,
+    VoidCallback? onStart,
+  }) {
     final context = tester.element(find.byType(_Host));
     final run = _Run();
     http
@@ -139,7 +144,10 @@ void main() {
             title: '제목',
             message: '문구',
             hashtag: '#태그',
-            onStart: () => events.add('start'),
+            onStart: () {
+              events.add('start');
+              onStart?.call();
+            },
             onComplete: () => events.add('complete'),
           ),
           client ?? branch(),
@@ -179,8 +187,9 @@ void main() {
     WidgetTester tester,
     ValueKey<String> option, {
     http.Client Function()? client,
+    VoidCallback? onStart,
   }) async {
-    final run = startShare(tester, client: client);
+    final run = startShare(tester, client: client, onStart: onStart);
     await tester.pumpAndSettle();
     await tester.tap(find.byKey(option));
     await tester.pumpAndSettle();
@@ -255,6 +264,28 @@ void main() {
         assets.add(loader.assetName);
       }
       expect(assets, hasLength(2));
+    });
+
+    // The icons only decorate. A screen reader reads each option as a button
+    // with its title and description, as with the icon font before.
+    testWidgets('a screen reader gets each option as a button, not an image', (
+      tester,
+    ) async {
+      final semantics = tester.ensureSemantics();
+      try {
+        await pumpHost(tester);
+        await open(tester);
+
+        for (final option in [_imageOption, _linkOption]) {
+          final data = tester
+              .getSemantics(find.byKey(option))
+              .getSemanticsData();
+          expect(data.flagsCollection.isButton, isTrue);
+          expect(data.flagsCollection.isImage, isFalse);
+        }
+      } finally {
+        semantics.dispose();
+      }
     });
 
     testWidgets('the image option answers image', (tester) async {
@@ -679,13 +710,19 @@ void main() {
   });
 
   group('voteShareOrigin', () {
-    Future<BuildContext> pumpBox(WidgetTester tester, double left) async {
+    /// The test view is 800x600. [mediaWidth] is the width that MediaQuery
+    /// tells the box.
+    Future<BuildContext> pumpBox(
+      WidgetTester tester,
+      double left, {
+      double mediaWidth = 800,
+    }) async {
       late BuildContext boxContext;
       await tester.pumpWidget(
         Directionality(
           textDirection: TextDirection.ltr,
           child: MediaQuery(
-            data: const MediaQueryData(size: Size(800, 600)),
+            data: MediaQueryData(size: Size(mediaWidth, 600)),
             child: Stack(
               children: [
                 Positioned(
@@ -712,6 +749,15 @@ void main() {
       final context = await pumpBox(tester, -50);
 
       expect(voteShareOrigin(context), const Rect.fromLTWH(0, 100, 150, 100));
+    });
+
+    // On an iPad, FixedWidthLayout tells its 600pt column a narrower
+    // MediaQuery. The box position is in view coordinates, so the screen is
+    // the whole view.
+    testWidgets('uses the view, not a narrower MediaQuery', (tester) async {
+      final context = await pumpBox(tester, 450, mediaWidth: 400);
+
+      expect(voteShareOrigin(context), const Rect.fromLTWH(450, 100, 200, 100));
     });
 
     testWidgets('is the screen center when the box is off the screen', (
@@ -745,6 +791,30 @@ void main() {
       gate.complete();
       await settle(tester, run, realAsync: true);
 
+      expect(
+        tester.getRect(find.byType(_Host)),
+        const Rect.fromLTWH(0, 0, 600, 800),
+      );
+      expect(
+        platform.shares.single.sharePositionOrigin,
+        tester.getRect(find.byType(_Host)),
+      );
+    });
+
+    // The capture takes a moment after the loading starts. An iPad can also
+    // turn in that moment.
+    testWidgets('measures the position after the capture', (tester) async {
+      mockTemporaryDirectory();
+      addTearDown(tester.view.reset);
+      await pumpHost(tester);
+      final run = await startAndPick(
+        tester,
+        _imageOption,
+        onStart: () => tester.view.physicalSize = const Size(1800, 2400),
+      );
+      await settle(tester, run, realAsync: true);
+
+      expect(run.error, isNull);
       expect(
         tester.getRect(find.byType(_Host)),
         const Rect.fromLTWH(0, 0, 600, 800),

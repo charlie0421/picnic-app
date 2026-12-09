@@ -126,6 +126,8 @@ class _VoteShareModeOption extends StatelessWidget {
                   width: 24,
                   height: 24,
                   colorFilter: ColorFilter.mode(PicnicUi.ink, BlendMode.srcIn),
+                  // The icon only decorates: the option is a button.
+                  excludeFromSemantics: true,
                 ),
                 const SizedBox(width: 14),
                 Expanded(
@@ -161,10 +163,19 @@ class _VoteShareModeOption extends StatelessWidget {
 /// that is on the screen. When none of the box is on the screen, a point at
 /// the screen center.
 ///
+/// The screen is the app's view, not the MediaQuery size: on an iPad,
+/// FixedWidthLayout tells its 600pt column a narrower size, but the box
+/// position is in view coordinates.
+///
 /// On an iPad the share sheet is a popover, and the share fails without this
 /// position. Other devices do not use it.
 Rect voteShareOrigin(BuildContext context) {
-  final screen = Offset.zero & MediaQuery.sizeOf(context);
+  final view = View.maybeOf(context);
+  final screen =
+      Offset.zero &
+      (view == null
+          ? MediaQuery.sizeOf(context)
+          : view.physicalSize / view.devicePixelRatio);
   final box = context.findRenderObject();
   if (box is RenderBox && box.attached && box.hasSize) {
     final visible = (box.localToGlobal(Offset.zero) & box.size).intersect(
@@ -219,8 +230,8 @@ Future<void> shareVote(
     if (mode == null || !context.mounted) return;
 
     // A null link makes each share use the download link. The share sheet
-    // position is measured just before each share: an iPad can turn while
-    // Branch is slow.
+    // position is measured just before each native share: an iPad can turn
+    // while Branch is slow or while the capture runs.
     Future<String?> createLink() =>
         createShareLink(title, voteShareUrl(voteId), ogTitle: title);
 
@@ -234,7 +245,8 @@ Future<void> shareVote(
           message: message,
           hashtag: hashtag,
           downloadLink: link,
-          sharePositionOrigin: voteShareOrigin(context),
+          sharePositionOriginOf: () =>
+              context.mounted ? voteShareOrigin(context) : _viewCenter(),
           onStart: onStart,
           onComplete: onComplete,
         );
