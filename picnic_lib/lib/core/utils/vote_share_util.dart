@@ -165,7 +165,7 @@ class ShareUtils {
     } catch (e, s) {
       logger.e('Link share failed', error: e, stackTrace: s);
       final context = navigatorKey.currentContext;
-      if (context != null) {
+      if (context != null && context.mounted) {
         showSimpleDialog(
           type: DialogType.error,
           content: AppLocalizations.of(context).error_action_failed,

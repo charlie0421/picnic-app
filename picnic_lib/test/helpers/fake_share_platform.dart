@@ -15,9 +15,14 @@ class FakeSharePlatform extends SharePlatform {
   /// When not null, the share sheet throws this.
   Object? error;
 
+  /// Runs when a share arrives, before the answer. A share with a file
+  /// deletes the file after the answer, so a test reads the file here.
+  void Function(ShareParams params)? onShare;
+
   @override
   Future<ShareResult> share(ShareParams params) async {
     shares.add(params);
+    onShare?.call(params);
     final failure = error;
     if (failure != null) throw failure;
     return result;
@@ -27,6 +32,7 @@ class FakeSharePlatform extends SharePlatform {
     shares.clear();
     result = const ShareResult('', ShareResultStatus.success);
     error = null;
+    onShare = null;
   }
 }
 

@@ -1,0 +1,189 @@
+import 'package:flutter/material.dart';
+import 'package:picnic_lib/core/utils/deeplink.dart';
+import 'package:picnic_lib/core/utils/vote_share_util.dart';
+import 'package:picnic_lib/l10n/app_localizations.dart';
+import 'package:picnic_lib/ui/presentation_tokens.dart';
+
+/// How a vote is shared.
+enum VoteShareMode {
+  /// The captured image with the message, the hashtags and the link as text.
+  image,
+
+  /// The message and the link as text, without an image.
+  link,
+}
+
+/// Asks how to share a vote. Answers null when the user closes the sheet.
+///
+/// Some messengers drop the text of a share that has an image (KakaoTalk on
+/// Android keeps only the image). The vote link is in that text, so an image
+/// share does not bring the link there. The app cannot know the target app
+/// before the share, so the user selects.
+Future<VoteShareMode?> showVoteShareModeSheet(BuildContext context) {
+  return showModalBottomSheet<VoteShareMode>(
+    context: context,
+    backgroundColor: PicnicUi.surface,
+    shape: const RoundedRectangleBorder(
+      borderRadius: BorderRadius.vertical(top: Radius.circular(16)),
+    ),
+    clipBehavior: Clip.antiAlias,
+    useSafeArea: true,
+    // Without this, the sheet stops at 9/16 of the screen height, and large
+    // text does not fit.
+    isScrollControlled: true,
+    builder: (sheetContext) {
+      final l10n = AppLocalizations.of(sheetContext);
+      // `useSafeArea` keeps the sheet off the top and the sides only. The
+      // sheet goes to the bottom edge, below the system bar.
+      return SafeArea(
+        top: false,
+        // Large text on a short screen is higher than the sheet.
+        child: SingleChildScrollView(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              const SizedBox(height: 8),
+              Container(
+                width: 36,
+                height: 4,
+                decoration: BoxDecoration(
+                  color: PicnicUi.border,
+                  borderRadius: BorderRadius.circular(2),
+                ),
+              ),
+              const SizedBox(height: 8),
+              _VoteShareModeOption(
+                key: const ValueKey('vote-share-mode-image'),
+                icon: Icons.image_outlined,
+                title: l10n.share_mode_image_title,
+                description: l10n.share_mode_image_description,
+                onTap: () =>
+                    Navigator.of(sheetContext).pop(VoteShareMode.image),
+              ),
+              Divider(height: 1, color: PicnicUi.border),
+              _VoteShareModeOption(
+                key: const ValueKey('vote-share-mode-link'),
+                icon: Icons.link,
+                title: l10n.share_mode_link_title,
+                description: l10n.share_mode_link_description,
+                onTap: () => Navigator.of(sheetContext).pop(VoteShareMode.link),
+              ),
+              const SizedBox(height: 8),
+            ],
+          ),
+        ),
+      );
+    },
+  );
+}
+
+class _VoteShareModeOption extends StatelessWidget {
+  const _VoteShareModeOption({
+    super.key,
+    required this.icon,
+    required this.title,
+    required this.description,
+    required this.onTap,
+  });
+
+  final IconData icon;
+  final String title;
+  final String description;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    return Semantics(
+      button: true,
+      child: InkWell(
+        onTap: onTap,
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(
+            minHeight: PicnicUi.minimumTapTarget,
+          ),
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 14),
+            child: Row(
+              children: [
+                Icon(icon, size: 24, color: PicnicUi.ink),
+                const SizedBox(width: 14),
+                Expanded(
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        title,
+                        style: PicnicUi.text(size: 16, weight: FontWeight.w700),
+                      ),
+                      const SizedBox(height: 2),
+                      Text(
+                        description,
+                        style: PicnicUi.text(
+                          size: 13,
+                          color: PicnicUi.secondaryText,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// Shares the vote [voteId] in the way that the user selects.
+///
+/// [title] is the title of the Branch link and of its preview card.
+/// [message] is the first line of the shared text. [hashtag] and
+/// [captureKey] are for the image share only.
+///
+/// An image share calls [onStart] and [onComplete] around the capture, after
+/// the link is ready: the same order as before the user could select. A link
+/// share calls them around the link request and the share.
+///
+/// Nothing is shared when the user closes the sheet or when the screen of
+/// [context] leaves while the sheet is open.
+Future<void> shareVote(
+  BuildContext context, {
+  required int voteId,
+  required GlobalKey captureKey,
+  required String title,
+  required String message,
+  required String hashtag,
+  VoidCallback? onStart,
+  VoidCallback? onComplete,
+}) async {
+  final mode = await showVoteShareModeSheet(context);
+  if (mode == null || !context.mounted) return;
+
+  // A null link makes each share use the download link.
+  Future<String?> createLink() =>
+      createShareLink(title, voteShareUrl(voteId), ogTitle: title);
+
+  switch (mode) {
+    case VoteShareMode.image:
+      final link = await createLink();
+      // The capture needs the screen.
+      if (!context.mounted) return;
+      await ShareUtils.shareToSocial(
+        captureKey,
+        message: message,
+        hashtag: hashtag,
+        downloadLink: link,
+        onStart: onStart,
+        onComplete: onComplete,
+      );
+    case VoteShareMode.link:
+      onStart?.call();
+      try {
+        await ShareUtils.shareLink(message: message, link: await createLink());
+      } finally {
+        onComplete?.call();
+      }
+  }
+}
