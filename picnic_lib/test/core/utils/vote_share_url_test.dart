@@ -96,6 +96,51 @@ void main() {
     );
   });
 
+  // A messenger builds its preview card from the link's Open Graph title.
+  // Without `$og_title`, Branch takes the title of the web page, and that
+  // title does not name the vote.
+  group('preview title', () {
+    Future<Map<String, dynamic>> branchData(
+      Future<String?> Function() request,
+    ) async {
+      Environment.initTestConfig({
+        'api_keys': {'branch': 'key'},
+      });
+      final bodies = <Map<String, dynamic>>[];
+      await http.runWithClient(
+        request,
+        () => MockClient((request) async {
+          bodies.add(jsonDecode(request.body) as Map<String, dynamic>);
+          return http.Response('{"url":"https://applink.picnic.fan/x"}', 200);
+        }),
+      );
+      return bodies.single['data'] as Map<String, dynamic>;
+    }
+
+    test('the Branch request carries the trimmed preview title', () async {
+      final data = await branchData(
+        () => createShareLink('title', 'https://a/b', ogTitle: ' 제목 '),
+      );
+      expect(data[r'$og_title'], '제목');
+    });
+
+    test('a request without a preview title has no og title key', () async {
+      final data = await branchData(
+        () => createShareLink('title', 'https://a/b'),
+      );
+      expect(data.containsKey(r'$og_title'), isFalse);
+    });
+
+    test('a blank preview title is not sent', () async {
+      for (final blank in ['', '   ', '\n\t']) {
+        final data = await branchData(
+          () => createShareLink('title', 'https://a/b', ogTitle: blank),
+        );
+        expect(data.containsKey(r'$og_title'), isFalse, reason: '"$blank"');
+      }
+    });
+  });
+
   // A share handler that builds the address itself sends desktop browsers to
   // the Branch host again. Comments do not count as a use.
   for (final entry in {
