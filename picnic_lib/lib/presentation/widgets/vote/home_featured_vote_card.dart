@@ -2,7 +2,6 @@ import 'package:flutter/material.dart';
 import 'package:flutter_svg/flutter_svg.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_screenutil/flutter_screenutil.dart';
-import 'package:picnic_lib/core/utils/deeplink.dart';
 import 'package:picnic_lib/core/utils/vote_share_util.dart';
 import 'package:picnic_lib/data/models/vote/vote.dart';
 import 'package:picnic_lib/l10n.dart';
@@ -11,6 +10,7 @@ import 'package:picnic_lib/presentation/common/navigator_key.dart';
 import 'package:picnic_lib/presentation/common/picnic_cached_network_image.dart';
 import 'package:picnic_lib/presentation/common/picnic_image_request.dart';
 import 'package:picnic_lib/presentation/common/share_section.dart';
+import 'package:picnic_lib/presentation/common/vote_share.dart';
 import 'package:picnic_lib/presentation/pages/vote/vote_detail_achieve_page.dart';
 import 'package:picnic_lib/presentation/pages/vote/vote_detail_page.dart';
 import 'package:picnic_lib/presentation/providers/navigation_provider.dart';
@@ -120,8 +120,11 @@ class _HomeFeaturedVoteCardState extends ConsumerState<HomeFeaturedVoteCard> {
   }
 
   void _handleShareToTwitter() async {
-    await ShareUtils.shareToSocial(
-      _shareKey,
+    await shareVote(
+      context,
+      voteId: widget.vote.id,
+      captureKey: _shareKey,
+      title: getLocaleTextFromJson(widget.vote.title, context),
       message: getLocaleTextFromJson(
         widget.vote.title,
         navigatorKey.currentContext!,
@@ -129,10 +132,6 @@ class _HomeFeaturedVoteCardState extends ConsumerState<HomeFeaturedVoteCard> {
       hashtag:
           '#Picnic #Vote #PicnicApp #${getLocaleTextFromJson(widget.vote.title, navigatorKey.currentContext!).replaceAll(' ', '')}',
       onStart: _showOverlay,
-      downloadLink: await createShareLink(
-        getLocaleTextFromJson(widget.vote.title, context),
-        voteShareUrl(widget.vote.id),
-      ),
       onComplete: _hideOverlay,
     );
   }

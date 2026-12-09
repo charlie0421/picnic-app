@@ -2220,4 +2220,18 @@ class AppLocalizationsEs extends AppLocalizations {
 
   @override
   String get wallet_blue_purchase_bonus => 'Bono de Blue Check por compra';
+
+  @override
+  String get share_mode_image_title => 'Compartir como imagen';
+
+  @override
+  String get share_mode_image_description =>
+      'Envía la imagen junto con el texto';
+
+  @override
+  String get share_mode_link_title => 'Compartir como enlace';
+
+  @override
+  String get share_mode_link_description =>
+      'Envía un enlace que abre la votación';
 }

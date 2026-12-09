@@ -19,7 +19,7 @@ import 'package:picnic_lib/l10n/app_localizations_ko.dart';
 import 'package:picnic_lib/l10n/app_localizations_vi.dart';
 
 /// FNV-1a 32 of the arb files this was generated from.
-const int longestArbChecksum = 0x5C75AF12;
+const int longestArbChecksum = 0x7A3DDC4B;
 
 class LongestAppLocalizations extends AppLocalizationsEn {
   LongestAppLocalizations() : super('en');
@@ -1722,6 +1722,18 @@ class LongestAppLocalizations extends AppLocalizationsEn {
 
   @override
   String get wallet_blue_purchase_bonus => _fil.wallet_blue_purchase_bonus;
+
+  @override
+  String get share_mode_image_title => _fil.share_mode_image_title;
+
+  @override
+  String get share_mode_image_description => _fil.share_mode_image_description;
+
+  @override
+  String get share_mode_link_title => _id.share_mode_link_title;
+
+  @override
+  String get share_mode_link_description => _fil.share_mode_link_description;
 
   @override
   String blue_check_expires(int seconds) =>

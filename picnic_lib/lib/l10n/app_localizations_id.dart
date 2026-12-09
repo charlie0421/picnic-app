@@ -2203,4 +2203,16 @@ class AppLocalizationsId extends AppLocalizations {
 
   @override
   String get wallet_blue_purchase_bonus => 'Bonus pembelian Blue Check';
+
+  @override
+  String get share_mode_image_title => 'Bagikan sebagai gambar';
+
+  @override
+  String get share_mode_image_description => 'Mengirim gambar beserta teks';
+
+  @override
+  String get share_mode_link_title => 'Bagikan sebagai tautan';
+
+  @override
+  String get share_mode_link_description => 'Mengirim tautan yang membuka vote';
 }

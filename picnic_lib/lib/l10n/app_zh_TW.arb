@@ -2543,5 +2543,9 @@
   "error_ad_device_account_restricted_message": "此帳號在此裝置上的廣告使用權限暫時受到限制。",
   "profile_photo_change": "更換頭像",
   "purchase_reward_blue_estimate": "藍色認證預計 {amount}",
-  "wallet_blue_purchase_bonus": "藍色認證購買獎勵"
+  "wallet_blue_purchase_bonus": "藍色認證購買獎勵",
+  "share_mode_image_title": "以圖片分享",
+  "share_mode_image_description": "同時傳送圖片和文字",
+  "share_mode_link_title": "以連結分享",
+  "share_mode_link_description": "傳送可直接開啟投票的連結"
 }

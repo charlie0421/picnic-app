@@ -2685,5 +2685,9 @@
   "error_ad_device_account_restricted_message": "이 기기에서 현재 계정의 광고 이용이 일시적으로 제한되었습니다.",
   "profile_photo_change": "프로필 사진 변경",
   "purchase_reward_blue_estimate": "블루체크 {amount} 예정",
-  "wallet_blue_purchase_bonus": "블루체크 구매 보너스"
+  "wallet_blue_purchase_bonus": "블루체크 구매 보너스",
+  "share_mode_image_title": "이미지로 공유",
+  "share_mode_image_description": "이미지와 글을 함께 보냅니다",
+  "share_mode_link_title": "링크로 공유",
+  "share_mode_link_description": "투표로 바로 가는 링크를 보냅니다"
 }

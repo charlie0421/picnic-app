@@ -1,0 +1,435 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>투표 공유 링크 옵션 구현 계획</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<meta name="claude:search" content="Picnic 앱의 투표 공유에 '링크로 공유' 선택지를 더하는 작업의 구현 계획이다. 여섯 개 작업의 파일, 함수 서명, 테스트 항목, 14개 언어 번역문 표를 담는다. 읽기 전용 문서다.">
+<style>
+/* Layout: one reading column; the share sheet sketch is the only drawn object. */
+:root {
+  --bg: #faf9fd;
+  --surface: #ffffff;
+  --fg: #1d1a27;
+  --muted: #625d73;
+  --line: #e3dff0;
+  --accent: #6a4be0;
+  --accent-soft: #efeaff;
+  --picked: #17775a;
+  --picked-soft: #e2f6ee;
+  --code-bg: #f1eef8;
+  --font-body: Pretendard, -apple-system, BlinkMacSystemFont, "Apple SD Gothic Neo", "Noto Sans KR", "Malgun Gothic", sans-serif;
+  --font-mono: ui-monospace, SFMono-Regular, Menlo, Consolas, "D2Coding", monospace;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --bg: #14121b;
+    --surface: #1c1926;
+    --fg: #ece9f5;
+    --muted: #a59fb9;
+    --line: #2f2a40;
+    --accent: #ab96ff;
+    --accent-soft: #2a2343;
+    --picked: #63d3a8;
+    --picked-soft: #173328;
+    --code-bg: #231f31;
+    color-scheme: dark;
+  }
+}
+:root[data-theme="dark"] {
+  --bg: #14121b;
+  --surface: #1c1926;
+  --fg: #ece9f5;
+  --muted: #a59fb9;
+  --line: #2f2a40;
+  --accent: #ab96ff;
+  --accent-soft: #2a2343;
+  --picked: #63d3a8;
+  --picked-soft: #173328;
+  --code-bg: #231f31;
+  color-scheme: dark;
+}
+body {
+  margin: 0;
+  background: var(--bg);
+  color: var(--fg);
+  font-family: var(--font-body);
+  font-size: 16px;
+  line-height: 1.7;
+  padding-block: 2.5rem 4rem;
+  padding-left: max(16px, env(safe-area-inset-left, 0px));
+  padding-right: max(16px, env(safe-area-inset-right, 0px));
+}
+.doc { max-width: 44rem; margin: 0 auto; display: flex; flex-direction: column; gap: 2.25rem; }
+.doc > header { display: flex; flex-direction: column; gap: 0.6rem; }
+.eyebrow { font-size: 0.8rem; letter-spacing: 0.04em; color: var(--muted); display: flex; flex-wrap: wrap; gap: 0.5rem; align-items: center; }
+.state { background: var(--picked-soft); color: var(--picked); border-radius: 999px; padding: 0.05rem 0.6rem; font-weight: 600; }
+h1 { font-size: 1.75rem; line-height: 1.3; margin: 0; text-wrap: balance; letter-spacing: -0.01em; }
+.lede { font-size: 1.05rem; color: var(--muted); margin: 0; }
+section { display: flex; flex-direction: column; gap: 0.75rem; }
+h2 { font-size: 1.2rem; line-height: 1.35; margin: 0; padding-top: 1.5rem; border-top: 1px solid var(--line); text-wrap: balance; }
+h3 { font-size: 1rem; margin: 0.5rem 0 0; }
+h4 { font-size: 0.93rem; margin: 0.75rem 0 0; color: var(--muted); }
+p, ul, ol { margin: 0; }
+ul, ol { padding-left: 1.25rem; display: flex; flex-direction: column; gap: 0.3rem; }
+code { font-family: var(--font-mono); font-size: 0.88em; background: var(--code-bg); border-radius: 4px; padding: 0.1em 0.35em; overflow-wrap: anywhere; }
+.note { color: var(--muted); font-size: 0.93rem; }
+.scroll { overflow-x: auto; }
+table { border-collapse: collapse; width: 100%; min-width: 34rem; font-size: 0.93rem; }
+th, td { text-align: left; vertical-align: top; padding: 0.6rem 0.75rem; border-bottom: 1px solid var(--line); }
+th { font-size: 0.8rem; letter-spacing: 0.03em; color: var(--muted); font-weight: 600; }
+tr.picked td { background: var(--accent-soft); }
+tr.picked td:first-child { font-weight: 700; color: var(--accent); }
+.tag { display: inline-block; font-size: 0.75rem; font-weight: 700; color: var(--picked); background: var(--picked-soft); border-radius: 999px; padding: 0 0.5rem; margin-left: 0.35rem; }
+.three { display: grid; grid-template-columns: repeat(auto-fit, minmax(13rem, 1fr)); gap: 1.25rem; }
+.three > div { min-width: 0; display: flex; flex-direction: column; gap: 0.4rem; }
+.three h3 { margin: 0; color: var(--accent); font-size: 0.9rem; letter-spacing: 0.02em; }
+/* Share sheet sketch */
+.sketch { display: flex; flex-wrap: wrap; gap: 1.5rem; align-items: flex-end; }
+.phone { flex: 0 1 17rem; min-width: 0; max-width: 100%; border: 1px solid var(--line); border-radius: 22px; background: var(--surface); padding: 0.9rem 0.9rem 0; display: flex; flex-direction: column; gap: 0.6rem; }
+.phone .page { display: flex; flex-direction: column; gap: 0.45rem; opacity: 0.45; }
+.phone .bar { height: 0.7rem; border-radius: 999px; background: var(--line); }
+.phone .bar.w60 { width: 60%; } .phone .bar.w40 { width: 40%; }
+.phone .buttons { display: flex; gap: 0.5rem; }
+.phone .btn { flex: 1; text-align: center; font-size: 0.75rem; font-weight: 700; padding: 0.3rem 0; border-radius: 999px; background: var(--accent); color: var(--surface); }
+.sheet { border: 1px solid var(--line); border-bottom: 0; border-radius: 18px 18px 0 0; background: var(--bg); margin: 0.4rem -0.3rem 0; }
+.sheet .grip { width: 2.2rem; height: 0.25rem; border-radius: 999px; background: var(--line); margin: 0.5rem auto 0.2rem; }
+.sheet .opt { padding: 0.7rem 1rem; display: flex; flex-direction: column; }
+.sheet .opt + .opt { border-top: 1px solid var(--line); }
+.sheet .opt b { font-size: 0.95rem; }
+.sheet .opt span { font-size: 0.8rem; color: var(--muted); }
+.sketch .legend { flex: 1 1 14rem; min-width: 0; font-size: 0.93rem; }
+pre { margin: 0; padding: 0.75rem 1rem; background: var(--code-bg); border-radius: 8px; font-size: 0.85rem; line-height: 1.55; }
+pre code { background: none; padding: 0; font-size: inherit; overflow-wrap: normal; }
+section > ul { list-style: none; padding-left: 0; }
+section > ul > li { padding-left: 0.1rem; }
+</style>
+</head>
+<body>
+<main class="doc">
+  <header>
+    <div class="eyebrow"><span>구현 계획</span><span>2026-12-09</span></div>
+    <h1>투표 공유 링크 옵션 구현 계획</h1>
+    <p class="lede">실행 방식: 이 세션이 작업 1부터 차례로 직접 구현한다(superpowers:executing-plans). 각 작업은 실패하는 테스트를 먼저 쓴다.</p>
+  </header>
+
+  <section>
+    <h2>개요</h2>
+    <ul>
+      <li><b>목표</b>: 투표 공유에서 이미지와 링크 중 하나를 고르게 하고, 링크 공유는 글만 보낸다.</li>
+      <li><b>구조</b>: 투표 공유 4곳이 새 함수 <code>shareVote</code> 하나를 부른다. <code>shareVote</code>가 선택 창을 띄우고, 링크를 만들고, 고른 방식으로 공유한다. 링크 주소는 이 함수 한 곳에서만 만든다.</li>
+      <li><b>기술</b>: Flutter, share_plus 12, Branch 링크 API, flutter gen-l10n.</li>
+      <li><b>설계 문서</b>: <code>docs/superpowers/specs/2026-12-09-vote-share-link-option-design.html</code></li>
+    </ul>
+  </section>
+
+  <section>
+    <h2>전체 제약</h2>
+    <ul>
+      <li>“이미지로 공유”의 공유 내용은 지금과 같아야 한다: 파일 1개, 글 <code>'$message\n $hashtag $link     '</code>, 제목 <code>message</code>.</li>
+      <li>링크 생성이 실패하면 <code>Environment.downloadLink</code>로 공유를 계속한다.</li>
+      <li>앱 코드와 번역만 바꾼다. 네이티브 의존성을 추가하지 않는다.</li>
+      <li>운세 공유와 궁합 공유는 바꾸지 않는다. 이 두 곳은 <code>ogTitle</code>을 넘기지 않는다.</li>
+      <li>번역 키는 14개 arb 파일 모두에 넣는다. 생성 파일은 <code>flutter gen-l10n</code>으로 만든다.</li>
+      <li><code>dart format</code>은 손댄 파일에만 실행한다.</li>
+      <li>명령은 <code>picnic_lib</code> 폴더에서 실행한다.</li>
+    </ul>
+  </section>
+
+  <section>
+    <h2>검토 초점</h2>
+    <p>설계 문서가 직접 말하지 않지만 사용자가 만날 수 있는 조건이다. 각 항목의 테스트는 담당 작업에 넣었다.</p>
+    <ol>
+      <li>공유 문구가 비어 있다. 기대: 빈 줄 없이 링크만 보낸다. (작업 2)</li>
+      <li>선택 창이 떠 있는 동안 화면이 사라진다. 기대: 아무것도 공유하지 않고 예외가 없다. (작업 4)</li>
+      <li>링크 생성이 느리다. 기대: 링크 공유는 링크 요청보다 먼저 로딩 표시를 시작한다. (작업 4)</li>
+      <li>번역문이 길고 글자 크기가 크다. 기대: 선택 창에 넘침이 없다. (작업 4)</li>
+      <li>iPad의 공유 창 위치. 링크 공유는 이미지 공유와 같은 방식으로 호출한다. 자동 테스트가 없으므로 실기기 확인 항목이다.</li>
+    </ol>
+  </section>
+
+  <section>
+    <h2>작업 1. Branch 링크에 미리보기 제목 넣기</h2>
+    <p><b>파일</b>: 수정 <code>lib/core/utils/deeplink.dart</code>, 테스트 <code>test/core/utils/vote_share_url_test.dart</code></p>
+    <p><b>만드는 것</b></p>
+    <div class="scroll"><pre><code>Future&lt;String&gt; createBranchLink(String? title, String? longUrl, {String? ogTitle})
+Future&lt;String?&gt; createShareLink(String? title, String? longUrl,
+    {String? ogTitle, Duration timeout = branchLinkTimeout, BranchLinkFailureReporter? onFailure})</code></pre></div>
+    <ul>
+      <li>☑ 테스트 추가: <code>ogTitle: ' 제목 '</code>이면 요청 본문 <code>data[r'$og_title'] == '제목'</code>.</li>
+      <li>☑ 테스트 추가: <code>ogTitle</code>이 없거나 공백뿐이면 <code>data</code>에 <code>$og_title</code> 키가 없다.</li>
+      <li>☑ 실행해서 실패 확인: <code>flutter test test/core/utils/vote_share_url_test.dart</code></li>
+      <li>☑ 구현. 공백을 잘라 낸 값이 비어 있지 않을 때만 키를 넣는다.</li>
+      <li>☑ 통과 확인: 위 명령과 <code>flutter test test/core/utils/share_link_test.dart</code></li>
+      <li>☑ 커밋: <code>feat(share): Branch 링크에 미리보기 제목 전달</code></li>
+    </ul>
+  </section>
+
+  <section>
+    <h2>작업 2. 글만 보내는 링크 공유</h2>
+    <p><b>파일</b>: 수정 <code>lib/core/utils/vote_share_util.dart</code>, 생성 <code>test/core/utils/link_share_test.dart</code></p>
+    <p><b>만드는 것</b></p>
+    <div class="scroll"><pre><code>static String ShareUtils.linkShareText(String message, String link)
+static Future&lt;bool&gt; ShareUtils.shareLink({required String message, String? link})</code></pre></div>
+    <ul>
+      <li>☑ 테스트: <code>linkShareText('제목', 'https://a/b') == '제목\nhttps://a/b'</code>.</li>
+      <li>☑ 테스트: 문구가 <code>''</code> 또는 공백이면 결과는 <code>'https://a/b'</code>.</li>
+      <li>☑ 테스트(가짜 <code>SharePlatform</code>): <code>shareLink</code>가 넘긴 <code>ShareParams</code>는 <code>text == '제목\nhttps://a/b'</code>, <code>subject == '제목'</code>, <code>files</code>는 없음.</li>
+      <li>☑ 테스트: <code>link</code>가 <code>null</code>이면 글의 링크는 <code>Environment.downloadLink</code>.</li>
+      <li>☑ 테스트: 플랫폼이 예외를 던지면 <code>false</code>를 돌려주고 예외를 밖으로 내지 않는다. 성공 상태면 <code>true</code>.</li>
+      <li>☑ 실행해서 실패 확인: <code>flutter test test/core/utils/link_share_test.dart</code></li>
+      <li>☑ 구현. 오류 처리는 <code>shareToSocial</code>과 같다: 로그를 남기고, <code>navigatorKey</code> 컨텍스트가 있으면 <code>error_action_failed</code> 창을 띄운다.</li>
+      <li>☑ 통과 확인 후 커밋: <code>feat(share): 글만 보내는 링크 공유 추가</code></li>
+    </ul>
+  </section>
+
+  <section>
+    <h2>작업 3. 선택 창 문구 4개</h2>
+    <p><b>파일</b>: 수정 <code>lib/l10n/app_*.arb</code> 14개, 생성 파일 <code>lib/l10n/app_localizations*.dart</code>, 생성 <code>test/l10n/share_mode_localizations_test.dart</code></p>
+    <p><b>키</b>: <code>share_mode_image_title</code>, <code>share_mode_image_description</code>, <code>share_mode_link_title</code>, <code>share_mode_link_description</code>. 각 arb 파일의 마지막 항목 뒤에 넣는다.</p>
+    <div class="scroll">
+      <table>
+        <thead><tr><th>언어</th><th>image_title</th><th>image_description</th><th>link_title</th><th>link_description</th></tr></thead>
+        <tbody>
+          <tr><td>ko</td><td>이미지로 공유</td><td>이미지와 글을 함께 보냅니다</td><td>링크로 공유</td><td>투표로 바로 가는 링크를 보냅니다</td></tr>
+          <tr><td>en</td><td>Share as image</td><td>Sends the image with the text</td><td>Share as link</td><td>Sends a link that opens the vote</td></tr>
+          <tr><td>ja</td><td>画像で共有</td><td>画像とテキストを一緒に送ります</td><td>リンクで共有</td><td>投票を直接開くリンクを送ります</td></tr>
+          <tr><td>zh, zh_CN</td><td>以图片分享</td><td>同时发送图片和文字</td><td>以链接分享</td><td>发送可直接打开投票的链接</td></tr>
+          <tr><td>zh_TW</td><td>以圖片分享</td><td>同時傳送圖片和文字</td><td>以連結分享</td><td>傳送可直接開啟投票的連結</td></tr>
+          <tr><td>es</td><td>Compartir como imagen</td><td>Envía la imagen junto con el texto</td><td>Compartir como enlace</td><td>Envía un enlace que abre la votación</td></tr>
+          <tr><td>id</td><td>Bagikan sebagai gambar</td><td>Mengirim gambar beserta teks</td><td>Bagikan sebagai tautan</td><td>Mengirim tautan yang membuka vote</td></tr>
+          <tr><td>vi</td><td>Chia sẻ bằng hình ảnh</td><td>Gửi hình ảnh kèm nội dung</td><td>Chia sẻ bằng liên kết</td><td>Gửi liên kết mở thẳng cuộc bình chọn</td></tr>
+          <tr><td>th</td><td>แชร์เป็นรูปภาพ</td><td>ส่งรูปภาพพร้อมข้อความ</td><td>แชร์เป็นลิงก์</td><td>ส่งลิงก์ที่เปิดโหวตได้ทันที</td></tr>
+          <tr><td>fil</td><td>Ibahagi bilang larawan</td><td>Ipinapadala ang larawan kasama ang teksto</td><td>Ibahagi bilang link</td><td>Nagpapadala ng link na magbubukas sa boto</td></tr>
+          <tr><td>bn, bn_BD</td><td>ছবি হিসেবে শেয়ার করুন</td><td>ছবি ও লেখা একসাথে পাঠায়</td><td>লিংক হিসেবে শেয়ার করুন</td><td>ভোট খোলার লিংক পাঠায়</td></tr>
+          <tr><td>my</td><td>ပုံအဖြစ် မျှဝေရန်</td><td>ပုံနှင့် စာသားကို အတူတကွ ပို့ပါသည်</td><td>လင့်ခ်အဖြစ် မျှဝေရန်</td><td>မဲကို တိုက်ရိုက်ဖွင့်မည့် လင့်ခ်ကို ပို့ပါသည်</td></tr>
+        </tbody>
+      </table>
+    </div>
+    <ul>
+      <li>☑ 각 언어의 기존 arb에서 “투표”, “공유”, “링크”의 표기를 찾아 위 표와 대조한다. 다르면 기존 표기를 따른다.</li>
+      <li>☑ 테스트: 14개 로케일 각각에서 4개 문구가 위 표와 같다. <code>test/l10n/purchase_reward_localizations_test.dart</code>와 같은 형식이다.</li>
+      <li>☑ 실행해서 실패 확인: <code>flutter test test/l10n/share_mode_localizations_test.dart</code></li>
+      <li>☑ arb 14개에 키를 넣고 <code>flutter gen-l10n</code>을 실행한다.</li>
+      <li>☑ 통과 확인. <code>flutter test test/l10n</code>도 실행한다.</li>
+      <li>☑ 커밋: <code>feat(l10n): 공유 방식 선택 문구 추가</code></li>
+    </ul>
+  </section>
+
+  <section>
+    <h2>작업 4. 선택 창과 <code>shareVote</code></h2>
+    <p><b>파일</b>: 생성 <code>lib/presentation/common/vote_share.dart</code>, 생성 <code>test/presentation/common/vote_share_test.dart</code></p>
+    <p><b>쓰는 것</b>: 작업 1의 <code>createShareLink(..., ogTitle:)</code>, 작업 2의 <code>ShareUtils.shareLink</code>, 작업 3의 문구, 기존 <code>voteShareUrl</code>과 <code>ShareUtils.shareToSocial</code>.</p>
+    <p><b>만드는 것</b></p>
+    <div class="scroll"><pre><code>enum VoteShareMode { image, link }
+
+Future&lt;VoteShareMode?&gt; showVoteShareModeSheet(BuildContext context)
+
+Future&lt;void&gt; shareVote(
+  BuildContext context, {
+  required int voteId,
+  required GlobalKey captureKey,
+  required String title,     // Branch 링크 제목과 미리보기 제목
+  required String message,   // 공유 글의 첫 줄
+  required String hashtag,   // 이미지 공유에만 쓴다
+  VoidCallback? onStart,
+  VoidCallback? onComplete,
+})</code></pre></div>
+    <p><b>동작</b></p>
+    <ol>
+      <li>선택 창을 띄운다. 결과가 <code>null</code>이면 끝낸다.</li>
+      <li>선택 뒤 <code>context.mounted</code>가 거짓이면 끝낸다.</li>
+      <li>이미지: 링크를 만든 뒤 <code>ShareUtils.shareToSocial(captureKey, message:, hashtag:, downloadLink:, onStart:, onComplete:)</code>을 부른다. 순서는 지금과 같다.</li>
+      <li>링크: <code>onStart</code> → 링크 생성 → <code>ShareUtils.shareLink</code> → <code>onComplete</code>. <code>onComplete</code>는 <code>finally</code>에서 부른다.</li>
+      <li>링크 생성은 파일 안의 한 곳에서만 한다: <code>createShareLink(title, voteShareUrl(voteId), ogTitle: title)</code>.</li>
+    </ol>
+    <p><b>선택 창 모양</b>: <code>showModalBottomSheet</code>, 배경 <code>PicnicUi.surface</code>, 위쪽 모서리 16, <code>useSafeArea: true</code>. 항목은 제목 한 줄과 설명 한 줄이다. 항목 키는 <code>ValueKey('vote-share-mode-image')</code>, <code>ValueKey('vote-share-mode-link')</code>.</p>
+    <ul>
+      <li>☑ 테스트: 창에 문구 4개가 보인다. 링크 항목을 누르면 <code>VoteShareMode.link</code>, 이미지 항목을 누르면 <code>VoteShareMode.image</code>, 창 밖을 누르면 <code>null</code>.</li>
+      <li>☑ 테스트: 폭 320, 글자 배율 2.0, 가장 긴 번역문에서 넘침 예외가 없다.</li>
+      <li>☑ 테스트(링크): 가짜 플랫폼이 받은 글은 <code>'문구\n&lt;Branch 링크&gt;'</code>이고 파일이 없다. Branch 요청 본문은 <code>$desktop_url == voteShareUrl(348)</code>, <code>$og_title == 제목</code>. <code>onStart</code>와 <code>onComplete</code>는 한 번씩이고, <code>onStart</code>가 Branch 요청보다 먼저다.</li>
+      <li>☑ 테스트(링크, Branch 500): 글의 링크는 <code>Environment.downloadLink</code>. <code>onComplete</code>가 불린다.</li>
+      <li>☑ 테스트(닫기): 요청도 공유도 <code>onStart</code>도 없다.</li>
+      <li>☑ 테스트(화면 사라짐): 창이 떠 있는 동안 화면을 없애면 요청도 공유도 없고 예외가 없다.</li>
+      <li>☑ 테스트(이미지): 가짜 플랫폼이 파일 1개와 글 <code>'문구\n #태그 &lt;Branch 링크&gt;     '</code>을 받는다. 실제 <code>RepaintBoundary</code>를 캡처한다(<code>tester.runAsync</code>, 가짜 <code>PathProviderPlatform</code>).</li>
+      <li>☑ 실행해서 실패 확인: <code>flutter test test/presentation/common/vote_share_test.dart</code></li>
+      <li>☑ 구현 후 통과 확인.</li>
+      <li>☑ 커밋: <code>feat(share): 투표 공유 방식 선택 창 추가</code></li>
+    </ul>
+  </section>
+
+  <section>
+    <h2>작업 5. 투표 공유 4곳 연결</h2>
+    <p><b>파일</b>: 수정 <code>lib/presentation/pages/vote/vote_detail_page.dart</code>, <code>lib/presentation/widgets/vote/home_featured_vote_card.dart</code>, <code>lib/presentation/widgets/vote/list/vote_info_card.dart</code>, <code>lib/presentation/widgets/vote/voting/voting_complete.dart</code>, 테스트 <code>test/core/utils/vote_share_url_test.dart</code></p>
+    <ul>
+      <li>☑ 기존 소스 검사 테스트를 바꾼다. 4개 파일 각각: <code>shareVote(</code> 호출이 1개이고, 그 인자에 <code>voteId: &lt;기존 식&gt;</code>이 있다. <code>createShareLink(</code>, <code>voteShareUrl(</code>, <code>ShareUtils.shareToSocial(</code>은 없다.</li>
+      <li>☑ 테스트 추가: <code>lib/presentation/common/vote_share.dart</code>에 <code>createShareLink(</code> 호출이 1개이고, 둘째 인자가 <code>voteShareUrl(voteId)</code>다.</li>
+      <li>☑ 실행해서 실패 확인: <code>flutter test test/core/utils/vote_share_url_test.dart</code></li>
+      <li>☑ 4곳의 공유 처리 함수를 <code>shareVote</code> 호출로 바꾼다. <code>message</code>, <code>hashtag</code>, <code>title</code>, <code>onStart</code>, <code>onComplete</code>는 각 파일의 지금 식을 그대로 쓴다.</li>
+      <li>☑ 통과 확인. 이 4개 화면의 기존 위젯 테스트도 실행한다: <code>flutter test test/presentation/pages/vote test/presentation/widgets/vote test/presentation/common</code></li>
+      <li>☑ 커밋: <code>feat(share): 투표 공유에서 이미지와 링크 중 선택</code></li>
+    </ul>
+  </section>
+
+  <section>
+    <h2>작업 6. 전체 확인</h2>
+    <ul>
+      <li>☑ <code>flutter analyze</code>를 실행한다. 손댄 파일에 새 경고가 없어야 한다.</li>
+      <li>☑ <code>flutter test</code> 전체를 실행한다. 실패가 있으면 <code>main</code>의 같은 테스트와 대조해서 이 변경이 만든 실패인지 가린다.</li>
+      <li>☑ 설계 문서의 각 항목을 구현과 대조한다.</li>
+      <li>☑ 구현과 다른 공급자의 모델(Codex)에게 코드 리뷰를 받는다. <span class="tag">마지막 수정 3건은 Codex 재검증 전</span></li>
+      <li>☑ QA 실기기 확인 항목을 정리한다: 카카오톡 링크 수신, 미리보기 카드 제목, 이미지 공유 유지, iPad 공유 창.</li>
+    </ul>
+  </section>
+  <section id="result">
+    <h2>구현 결과 (2026-12-09)</h2>
+    <p class="note">작업 1~6을 끝냈다. Codex 코드 리뷰와 재검증을 받고 지적을 고쳤다. 재검증 뒤의 수정 3건(<code>e5863f5a9</code>, <code>1a5277a94</code>, <code>445aca771</code>)은 Codex가 다시 보지 않았다. 같은 공급자(Claude)의 보조 리뷰만 받았다. 브랜치 <code>feat/vote-share-link-option</code>은 원격 저장소에 올리지 않았다. 실기기 확인은 하지 않았다.</p>
+
+    <h3>커밋</h3>
+    <div class="scroll">
+      <table>
+        <thead><tr><th>커밋</th><th>작업</th><th>내용</th></tr></thead>
+        <tbody>
+          <tr><td><code>8f389316d</code></td><td>1</td><td>Branch 링크에 미리보기 제목(<code>$og_title</code>)을 보낸다</td></tr>
+          <tr><td><code>266e9af68</code></td><td>2</td><td>글만 보내는 링크 공유 <code>ShareUtils.shareLink</code></td></tr>
+          <tr><td><code>410752a60</code></td><td>3</td><td>선택 창 문구 4개, 14개 언어</td></tr>
+          <tr><td><code>237cf1e2c</code></td><td>4</td><td>선택 창 <code>showVoteShareModeSheet</code>와 <code>shareVote</code></td></tr>
+          <tr><td><code>03a9e67e3</code></td><td>5</td><td>투표 공유 4곳을 <code>shareVote</code>로 연결</td></tr>
+          <tr><td><code>f8e705d80</code></td><td>4</td><td>테스트 추가: 선택 창을 아래로 내리면 닫힌다</td></tr>
+          <tr><td><code>1f38a6210</code></td><td>리뷰</td><td>Codex 리뷰 지적 6건 반영(아래 “코드 리뷰”)</td></tr>
+          <tr><td><code>e5863f5a9</code></td><td>리뷰</td><td>Codex 재검증 지적 반영: iPad 공유 창 위치를 공유 직전에 잰다. 소스 검사를 경로 구분자와 띄어 쓴 호출에 맞춘다</td></tr>
+          <tr><td><code>1a5277a94</code></td><td>리뷰</td><td>보조 리뷰 지적 반영: 선택 창 아이콘을 1.3.10 스토어 빌드에 있는 SVG 파일로 바꾼다</td></tr>
+          <tr><td><code>445aca771</code></td><td>리뷰</td><td>보조 리뷰 2 지적 반영: 이미지 공유도 캡처 뒤에 iPad 위치를 잰다. 화면은 앱 뷰 크기로 잰다. SVG 아이콘을 접근성 트리에서 뺀다. 소스 검사의 Windows 경로를 맞춘다</td></tr>
+        </tbody>
+      </table>
+    </div>
+
+    <h3>검증</h3>
+    <ul>
+      <li><code>flutter test</code> 전체(<code>picnic_lib</code>, 리뷰 수정 뒤 <code>445aca771</code>): 18,349개 통과, 6개 건너뜀, 12개 실패. 이 변경이 만든 실패는 없다. (리뷰 전 <code>ce87593e1</code>: 18,331개 통과, 12개 실패.)</li>
+      <li>실패 12개는 모두 골든·시각 테스트다. 변경 전 <code>main</code>(<code>49c71796e</code>)에서도 같은 12개가 실패한다: <code>candy_boost_banner_golden_test</code> 1개, <code>reward_breakdown_visual_test</code> 2개, <code>usage_policy_dialog_golden_test</code> 8개, <code>wallet_summary_panel_golden_test</code> 1개.</li>
+      <li><code>flutter analyze --no-pub</code>: 브랜치 515건, <code>main</code> 515건. 오류는 0건이다. 손댄 파일에 새 경고가 없다.</li>
+      <li>새 테스트: <code>link_share_test</code> 12개, <code>share_mode_localizations_test</code> 2개, <code>vote_share_test</code> 47개 실행, <code>voting_complete_share_test</code> 1개. <code>vote_share_url_test</code>는 소스 검사를 바꾸고 미리보기 제목 검사를 더했다.</li>
+      <li>리뷰 수정마다 지적을 재현하는 테스트가 먼저 실패하는 것을 확인했다. 가드 제거, 해제 누락, 다른 파일의 <code>voteShareUrl</code> 호출, 띄어 쓴 호출, 함수 참조 전달 같은 일부러 넣은 결함을 테스트가 모두 잡았다.</li>
+      <li>손댄 파일의 <code>flutter analyze</code>: 새 경고 없음. <code>voting_complete.dart</code>의 기존 경고 2건(<code>invalid_use_of_visible_for_testing_member</code>)만 남는다.</li>
+      <li>각 작업에서 테스트가 먼저 실패하는 것을 확인했다. 일부러 넣은 결함 6종을 테스트가 모두 잡았다.</li>
+      <li>설계 문서의 각 항목을 구현과 대조했다. 다른 점이 없다.</li>
+    </ul>
+
+    <h3>계획과 다르게 한 것</h3>
+    <div class="scroll">
+      <table>
+        <thead><tr><th>작업</th><th>결정</th><th>이유</th><th>틀렸을 때 잃는 것</th></tr></thead>
+        <tbody>
+          <tr><td>준비</td><td>진행 기록을 손으로 썼다.</td><td>계획이 HTML이라 작업 시작·완료 스크립트를 쓸 수 없다.</td><td>스크립트가 남기는 테스트 출력 보관.</td></tr>
+          <tr><td>2</td><td><code>vote_share_util.dart</code> 전체에 <code>dart format</code>을 돌리지 않았다.</td><td>이 파일은 변경 전부터 포맷이 맞지 않는다. 무관한 줄이 바뀐다.</td><td>이 파일의 포맷 불일치가 남는다.</td></tr>
+          <tr><td>2</td><td>문구가 비거나 공백뿐이면 제목(subject)을 보내지 않는다. <b>리뷰 뒤 바꿈:</b> 처음에는 문구의 앞뒤 공백을 잘랐으나, 이제 문구를 그대로 보낸다.</td><td>빈 제목을 공유 창에 넘기지 않는다. 문구를 바꾸면 전과 다른 글이 간다(Codex 지적).</td><td>없다.</td></tr>
+          <tr><td>2</td><td>가짜 공유 플랫폼은 전이 의존성 <code>share_plus_platform_interface</code>를 가져온다. <code>pubspec</code>은 바꾸지 않았다.</td><td>기존 테스트의 관례다.</td><td><code>share_plus</code>가 인터페이스 패키지를 바꾸면 테스트 컴파일이 깨진다.</td></tr>
+          <tr><td>3</td><td>th, bn, bn_BD, my의 번역문이 위 표와 다르다. 아래 표가 실제 값이다.</td><td>계획의 “기존 표기를 따른다” 단계를 적용했다.</td><td>해당 언어의 문구가 어색할 수 있다. 기존 번역도 기계 번역 수준이다.</td></tr>
+          <tr><td>3</td><td><code>test/helpers/longest_app_localizations.dart</code>를 다시 생성했다.</td><td>arb를 바꾸면 체크섬 테스트가 재생성을 요구한다.</td><td>없다(생성 파일).</td></tr>
+          <tr><td>4</td><td>선택 창에 <code>isScrollControlled: true</code>, 스크롤, 아래쪽 안전 영역을 더했다.</td><td>기본 높이 제한에서는 vi, 글자 2.6배, 폭 320에서 둘째 항목이 가려졌다.</td><td>창이 화면 전체 높이까지 커질 수 있다.</td></tr>
+          <tr><td>4</td><td>이미지 공유는 링크를 만든 뒤에도 화면이 있는지 확인한다. 화면이 없으면 끝낸다.</td><td>캡처는 화면이 있어야 한다. 전에는 “캡처 실패” 창이 떴다.</td><td>링크를 만드는 동안 화면을 떠난 사용자의 이미지 공유가 알림 없이 취소된다.</td></tr>
+          <tr><td>4</td><td>링크 공유는 링크를 만든 뒤 화면이 없어도 계속한다. 이때 iPad 공유 창은 화면 가운데를 가리킨다.</td><td>글 공유는 화면이 필요 없다. 사용자는 공유를 이미 골랐다. 보조 리뷰가 이 동작을 확인했다(3명 중 3명, 낮음).</td><td>화면을 떠난 뒤에 공유 창이 뜬다(Android에서 링크를 기다리는 최대 10초 동안 뒤로 가기를 누른 경우).</td></tr>
+          <tr><td>리뷰</td><td>iPad 공유 창 위치를 투표 공유 두 방식 모두에 넘긴다. 처음 결정(“이번 변경에서 고치지 않는다”)을 뒤집었다.</td><td>Codex가 높음으로 지적했다. 새 “링크로 공유”가 iPad에서 늘 실패한다.</td><td>위치 계산이 틀리면 iPad 공유 창이 엉뚱한 곳을 가리킨다.</td></tr>
+          <tr><td>리뷰</td><td>선택 창 아이콘을 <code>Icons.image_outlined</code>·<code>Icons.link</code>에서 <code>assets/icons/post_media_style=line.svg</code>·<code>post_link_style=line.svg</code>로 바꿨다.</td><td>Shorebird 패치는 Dart 코드만 싣는다. 1.3.10+131002의 아이콘 폰트에는 두 글리프가 없어 패치 뒤 빈 네모로 보인다. 두 SVG는 그 빌드에 있다.</td><td>아이콘 모양이 설계 시안과 조금 다르다.</td></tr>
+          <tr><td>리뷰</td><td><code>ShareUtils.shareToSocial</code>의 <code>Rect? sharePositionOrigin</code>을 <code>Rect Function()? sharePositionOriginOf</code>로 바꿨다. 캡처가 끝난 뒤에 부른다.</td><td>값으로 받으면 캡처 전에 위치가 정해진다. 캡처 중에 iPad를 돌리면 공유가 실패한다. 다른 호출부(운세, 궁합)는 이 인자를 쓰지 않는다.</td><td>없다.</td></tr>
+          <tr><td>리뷰</td><td><code>voteShareOrigin</code>의 화면은 MediaQuery 크기가 아니라 앱 뷰 크기다.</td><td>iPad에서 <code>FixedWidthLayout</code>은 600pt 열에 더 좁은 MediaQuery를 준다. 상자 위치는 뷰 좌표다.</td><td>뷰를 찾지 못하면 MediaQuery 크기를 쓴다.</td></tr>
+          <tr><td>4</td><td><code>shareLink</code>의 오류 창은 내비게이터 컨텍스트가 살아 있을 때만 띄운다.</td><td>린트 <code>use_build_context_synchronously</code>.</td><td>없다.</td></tr>
+          <tr><td>5</td><td>상세 화면은 제목을 한 번 계산해서 세 인자에 쓴다.</td><td>값이 같다.</td><td>없다.</td></tr>
+          <tr><td>5</td><td>4곳 모두 <code>shareVote</code>를 <code>await</code>한다.</td><td>호출하는 함수가 <code>void async</code>라서 동작이 같다.</td><td>없다.</td></tr>
+        </tbody>
+      </table>
+    </div>
+
+    <h3>표와 다른 번역문 (실제 값)</h3>
+    <div class="scroll">
+      <table>
+        <thead><tr><th>언어</th><th>image_title</th><th>image_description</th><th>link_title</th><th>link_description</th></tr></thead>
+        <tbody>
+          <tr><td>th</td><td>แบ่งปันเป็นรูปภาพ</td><td>ส่งรูปภาพพร้อมข้อความ</td><td>แบ่งปันเป็นลิงค์</td><td>ส่งลิงค์ที่เปิดโหวตได้ทันที</td></tr>
+          <tr><td>bn</td><td>ছবি হিসেবে শেয়ার করুন</td><td>ছবি ও লেখা একসাথে পাঠায়</td><td>লিঙ্ক হিসেবে শেয়ার করুন</td><td>ভোট খোলার লিঙ্ক পাঠায়</td></tr>
+          <tr><td>bn_BD</td><td>ছবি হিসেবে ভাগ করুন</td><td>ছবি ও লেখা একসাথে পাঠায়</td><td>লিঙ্ক হিসেবে ভাগ করুন</td><td>ভোট খোলার লিঙ্ক পাঠায়</td></tr>
+          <tr><td>my</td><td>ပုံအဖြစ် မျှဝေရန်</td><td>ပုံနှင့် စာသားကို အတူတကွ ပို့ပါသည်</td><td>လင့်အဖြစ် မျှဝေရန်</td><td>မဲပေးမှုကို တိုက်ရိုက်ဖွင့်မည့် လင့်ကို ပို့ပါသည်</td></tr>
+        </tbody>
+      </table>
+    </div>
+
+    <h3>코드 리뷰</h3>
+    <p>리뷰어에게는 요구사항, 변경 내용, 관련 파일, 테스트 결과만 주었다. 구현자의 판단 과정은 주지 않았다.</p>
+
+    <h4>1차 리뷰 — Codex (다른 공급자), 지적 6건</h4>
+    <div class="scroll">
+      <table>
+        <thead><tr><th>심각도</th><th>지적</th><th>처리</th></tr></thead>
+        <tbody>
+          <tr><td>높음</td><td>iPad에서 공유 창 위치(<code>sharePositionOrigin</code>)가 없어 “링크로 공유”가 늘 실패한다.</td><td>투표 공유 두 방식에 위치를 넘긴다(<code>1f38a6210</code>).</td></tr>
+          <tr><td>중간</td><td>링크를 기다리는 동안 공유를 다시 누르면 공유가 두 번 진행된다.</td><td>같은 캡처 키의 공유가 진행 중이면 새 공유를 시작하지 않는다.</td></tr>
+          <tr><td>중간</td><td>투표 완료 창이 닫힌 뒤 공유가 끝나면 해제된 화면에서 <code>setState</code>를 부른다.</td><td>공유 콜백에서 <code>mounted</code>를 확인한다.</td></tr>
+          <tr><td>중간</td><td>큰 글자로 선택 창이 스크롤되면 손잡이도 스크롤 영역 안에 있어 아래로 내려 닫을 수 없다.</td><td>손잡이를 스크롤 밖으로 옮겼다.</td></tr>
+          <tr><td>낮음</td><td>링크 공유가 문구의 앞뒤 공백을 잘라 전과 다른 글을 보낸다.</td><td>문구를 그대로 보낸다.</td></tr>
+          <tr><td>낮음</td><td>“링크 주소는 한 곳에서만 만든다” 소스 검사가 4개 파일만 본다.</td><td><code>lib</code> 전체를 검사한다.</td></tr>
+        </tbody>
+      </table>
+    </div>
+
+    <h4>재검증 — 같은 Codex 리뷰어, 1회</h4>
+    <ul>
+      <li>지적 2~5는 해결됨. 지적 1과 6은 일부 해결.</li>
+      <li>새 지적(중간): 공유 창 위치를 선택 창을 열기 전에 재서, 화면이 회전하면 낡은 위치를 쓴다. → 공유 직전에 잰다. 화면이 없으면 화면 가운데를 쓴다(<code>e5863f5a9</code>).</li>
+      <li>새 지적(낮음): 소스 검사가 Windows 경로와 띄어 쓴 호출을 놓친다. → 경로 조각과 정규식으로 검사한다(<code>e5863f5a9</code>).</li>
+      <li>정책상 재검증은 1회다. <code>e5863f5a9</code>는 Codex가 다시 보지 않았다. 각 수정은 먼저 실패하는 테스트로 확인했다.</li>
+    </ul>
+
+    <h4>보조 리뷰 — 같은 공급자(Claude Opus), 2라운드</h4>
+    <p>다른 공급자의 리뷰를 대신하지 않는다. 지적마다 독립 검증자 3명이 확인했다. 2명 이상이 확인한 지적만 남겼다.</p>
+    <ul>
+      <li>1차 지적 10건 중 5건은 Codex 지적과 같고 이미 고쳤다.</li>
+      <li><b>새로 고친 것(중간, 3/3 확인):</b> 선택 창의 <code>Icons.image_outlined</code>와 <code>Icons.link</code>는 1.3.10+131002 스토어 빌드의 아이콘 폰트에 없다. 이 변경을 Shorebird 패치로 내보내면 아이콘이 빈 네모로 보인다. 그 빌드에 이미 있는 SVG 파일로 바꿨다(<code>1a5277a94</code>). 새 스토어 바이너리로 내보내면 원래 문제가 없지만, 바꾼 쪽은 두 경우 모두 안전하다. Codex가 다시 보지 않았다.</li>
+      <li>결정으로 남긴 것: 링크를 기다리는 동안 화면을 떠나도 링크 공유는 계속한다(3/3, 낮음). 위 “계획과 다르게 한 것”을 참고한다.</li>
+      <li>반박된 지적: 호출부 인자 전달 테스트 공백(0/3), fil 문구의 “boto” 용어(0/3), <code>shareVote</code> 수준의 10초 시간 초과 테스트(1/3), 소스 검사 범위(1/3, Codex 지적으로 이미 고침).</li>
+    </ul>
+
+    <h4>보조 리뷰 2 — 같은 공급자(Claude Opus), 재검증 뒤 수정 2건</h4>
+    <p>대상: <code>e5863f5a9</code>, <code>1a5277a94</code>. 커밋마다 찾는 사람 1명, 지적마다 반박을 시도하는 검증자 2명(코드 추적, 사용자 영향)을 두었다. 커밋마다 심각도가 높은 2건만 검증했다.</p>
+    <ul>
+      <li><b>고친 것(2/2 확인):</b> 이미지 공유는 여전히 캡처 전에 iPad 위치를 쟀다. 캡처(약 0.4~1.5초) 중에 iPad를 돌리면 오류 창이 뜨고 공유되지 않는다. <code>e5863f5a9</code>의 수정이 링크 공유에만 맞았다. → 캡처 뒤에 잰다(<code>445aca771</code>).</li>
+      <li><b>고친 것(2/2 확인, 이번 변경이 만듦):</b> SVG 아이콘이 각 선택지의 접근성 노드에 ‘이미지’ 표시를 더했다. → 접근성 트리에서 뺐다.</li>
+      <li><b>고친 것(1/2 확인):</b> iPad의 600pt 고정폭 열 안에서는 화면 크기를 열 폭으로 재서 공유 창 화살표가 어긋났다. 공유는 성공한다. → 앱 뷰 크기로 잰다.</li>
+      <li><b>고친 것(검증 상한으로 빠짐):</b> 옆 소스 검사의 <code>deeplink.dart</code> 제외는 Windows 경로를 맞추지 않았다. 테스트 코드만 바꿨다.</li>
+      <li>반박된 지적: 새 아이콘 테스트가 스토어 빌드에 없는 자산을 통과시킨다(0/2). 두 SVG는 1.3.10+131002 태그와 같은 바이트이고, <code>assets/icons/</code>로 선언되어 있다.</li>
+      <li><b>배포 주의(기존, 검증 상한으로 빠짐):</b> 기준점 <code>49c71796e</code>에는 #333(<code>a37ca0d65</code>)의 video_player 네이티브 패치가 있다. 그래서 이 브랜치를 병합한 <code>main</code>은 1.3.10+131002 대상 Shorebird 패치로 그대로 내보낼 수 없다. 이 브랜치 자체에는 자산·폰트·네이티브·의존성 변경이 없다.</li>
+    </ul>
+
+    <h4>고치지 않은 작은 지적</h4>
+    <ul>
+      <li>iOS 이미지 공유는 투표 제목이 빈 문자열이면 빈 제목(subject)을 넘긴다. 변경 전부터 있던 코드다. 운영 투표 300건 중 빈 제목은 0건이다(2/3 확인, 낮음).</li>
+      <li><code>codemagic.yaml</code>의 프로덕션 패치가 <code>--allow-asset-diffs</code>를 늘 넘겨 Shorebird의 자산 차이 경고가 CI를 멈추지 않는다. 변경 전부터 있던 설정이다(3/3 확인, 낮음).</li>
+    </ul>
+
+    <h3>QA 실기기 확인 항목</h3>
+    <ol>
+      <li>Android 카카오톡: “링크로 공유”를 보낸다. 문구와 링크가 도착한다. 링크를 누르면 같은 투표가 열린다.</li>
+      <li>미리보기 카드: 카드의 제목이 사용자 언어의 투표 제목이다. 카드에 이미지는 없다(웹의 대표 이미지 파일을 고친 뒤에 나온다).</li>
+      <li>“이미지로 공유”: 전과 같이 이미지와 글이 간다. 카카오톡은 전과 같이 이미지만 받는다.</li>
+      <li>공유 4곳에서 선택 창이 뜬다: 투표 상세, 홈의 대표 투표 카드, 투표 목록 카드, 투표 완료 화면.</li>
+      <li>선택 창의 두 아이콘(이미지, 링크)이 보인다. 빈 네모가 아니다. OTA 패치로 받은 기기에서도 확인한다.</li>
+      <li>선택 창 닫기: 창 밖을 누르거나 아래로 내리면 공유 없이 닫힌다.</li>
+      <li>작은 화면과 큰 글자: 두 항목이 모두 보이고 누를 수 있다. 창 위쪽 손잡이를 아래로 내리면 닫힌다.</li>
+      <li>iOS 카카오톡: “링크로 공유”의 수신 결과를 확인한다. iOS의 동작은 확인한 적이 없다.</li>
+      <li>iPad: 두 공유 방식 모두 공유 창이 공유한 화면이나 카드를 가리키며 열린다. 공유 중에 기기를 돌려도 공유 창이 열린다. 변경 전에는 iPad의 투표 이미지 공유가 실패했을 것으로 본다(코드 근거, 실기기 미확인).</li>
+      <li>VoiceOver·TalkBack: 선택 창의 두 항목이 버튼으로 읽히고, 제목과 설명이 읽힌다. ‘이미지’라고 따로 읽히지 않는다.</li>
+      <li>공유를 빠르게 두 번 눌러도 공유는 한 번만 진행된다.</li>
+    </ol>
+
+    <h3>후속 작업</h3>
+    <ul>
+      <li>웹 저장소의 대표 이미지 파일(<code>www.picnic.fan/images/og-image.jpg</code>)을 실제 이미지로 바꾼다. 그러면 앱을 고치지 않아도 미리보기 카드에 이미지가 나온다.</li>
+      <li>투표 밖의 공유 호출도 iPad 공유 창 위치를 넘기지 않는다: <code>fortune_dialog.dart</code>(운세 공유), <code>goonghap_result_page.dart</code>(커뮤니티, 미운영). 별도 작업으로 다룬다.</li>
+      <li><code>codemagic.yaml</code>의 <code>--allow-asset-diffs</code> 재검토. 자산이나 아이콘 폰트가 바뀐 패치를 CI가 멈추게 할지 정한다.</li>
+      <li>배포 방식 결정(배포 담당 세션). <code>main</code>에는 #333의 네이티브 변경이 있어 1.3.10+131002 대상 Shorebird 패치로 그대로 낼 수 없다. 새 스토어 바이너리로 내거나, 릴리스 태그 위에 이 브랜치 커밋만 올린 별도 기준점에서 패치를 만든다.</li>
+    </ul>
+  </section>
+</main>
+</body>
+</html>

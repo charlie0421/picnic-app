@@ -2194,6 +2194,18 @@ class AppLocalizationsBn extends AppLocalizations {
 
   @override
   String get wallet_blue_purchase_bonus => 'ব্লু চেক কেনাকাটার বোনাস';
+
+  @override
+  String get share_mode_image_title => 'ছবি হিসেবে শেয়ার করুন';
+
+  @override
+  String get share_mode_image_description => 'ছবি ও লেখা একসাথে পাঠায়';
+
+  @override
+  String get share_mode_link_title => 'লিঙ্ক হিসেবে শেয়ার করুন';
+
+  @override
+  String get share_mode_link_description => 'ভোট খোলার লিঙ্ক পাঠায়';
 }
 
 /// The translations for Bengali Bangla, as used in Bangladesh (`bn_BD`).
@@ -4387,4 +4399,16 @@ class AppLocalizationsBnBd extends AppLocalizationsBn {
 
   @override
   String get wallet_blue_purchase_bonus => 'ব্লু চেক কেনাকাটার বোনাস';
+
+  @override
+  String get share_mode_image_title => 'ছবি হিসেবে ভাগ করুন';
+
+  @override
+  String get share_mode_image_description => 'ছবি ও লেখা একসাথে পাঠায়';
+
+  @override
+  String get share_mode_link_title => 'লিঙ্ক হিসেবে ভাগ করুন';
+
+  @override
+  String get share_mode_link_description => 'ভোট খোলার লিঙ্ক পাঠায়';
 }

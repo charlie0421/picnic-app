@@ -2599,5 +2599,9 @@
   "error_ad_device_account_restricted_message": "この端末での現在のアカウントによる広告の利用は、一時的に制限されています。",
   "profile_photo_change": "プロフィール写真を変更",
   "purchase_reward_blue_estimate": "ブルーチェック {amount} の見込み",
-  "wallet_blue_purchase_bonus": "ブルーチェック購入ボーナス"
+  "wallet_blue_purchase_bonus": "ブルーチェック購入ボーナス",
+  "share_mode_image_title": "画像で共有",
+  "share_mode_image_description": "画像とテキストを一緒に送ります",
+  "share_mode_link_title": "リンクで共有",
+  "share_mode_link_description": "投票を直接開くリンクを送ります"
 }

@@ -46,18 +46,30 @@ typedef BranchLinkFailureReporter =
 
 /// Creates a Branch short link. Throws [BranchLinkFailure] when Branch does
 /// not answer 200 with an https link.
-Future<String> createBranchLink(String? title, String? longUrl) async {
+///
+/// [ogTitle] is the title of the preview card that a messenger shows for the
+/// link. Without it, Branch takes the title from the page at [longUrl].
+Future<String> createBranchLink(
+  String? title,
+  String? longUrl, {
+  String? ogTitle,
+}) async {
   final url = Uri.parse('https://api2.branch.io/v1/url');
   final branchKey = Environment.branchKey;
 
   logger.i('Creating Branch link: $title, $longUrl');
 
+  final previewTitle = ogTitle?.trim() ?? '';
   final response = await http.post(
     url,
     headers: {'Content-Type': 'application/json'},
     body: jsonEncode({
       'branch_key': branchKey,
-      'data': {'title': title, '\$desktop_url': longUrl},
+      'data': {
+        'title': title,
+        '\$desktop_url': longUrl,
+        if (previewTitle.isNotEmpty) '\$og_title': previewTitle,
+      },
     }),
   );
 
@@ -120,10 +132,11 @@ String voteShareUrl(int voteId) {
 Future<String?> createShareLink(
   String? title,
   String? longUrl, {
+  String? ogTitle,
   Duration timeout = branchLinkTimeout,
   BranchLinkFailureReporter? onFailure,
 }) async {
-  final request = createBranchLink(title, longUrl);
+  final request = createBranchLink(title, longUrl, ogTitle: ogTitle);
   var timedOut = false;
   try {
     return await request.timeout(

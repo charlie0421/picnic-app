@@ -2543,5 +2543,9 @@
   "error_ad_device_account_restricted_message": "Pansamantalang pinaghihigpitan ang paggamit ng mga ad ng account na ito sa device na ito.",
   "profile_photo_change": "Palitan ang larawan sa profile",
   "purchase_reward_blue_estimate": "Tinatayang {amount} sa Blue Check",
-  "wallet_blue_purchase_bonus": "Bonus ng Blue Check sa pagbili"
+  "wallet_blue_purchase_bonus": "Bonus ng Blue Check sa pagbili",
+  "share_mode_image_title": "Ibahagi bilang larawan",
+  "share_mode_image_description": "Ipinapadala ang larawan kasama ang teksto",
+  "share_mode_link_title": "Ibahagi bilang link",
+  "share_mode_link_description": "Nagpapadala ng link na magbubukas sa boto"
 }

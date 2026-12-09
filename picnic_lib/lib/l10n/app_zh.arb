@@ -2539,5 +2539,9 @@
   "error_ad_device_account_restricted_message": "此账号在此设备上的广告使用权限暂时受到限制。",
   "profile_photo_change": "更换头像",
   "purchase_reward_blue_estimate": "蓝色认证预计 {amount}",
-  "wallet_blue_purchase_bonus": "蓝色认证购买奖励"
+  "wallet_blue_purchase_bonus": "蓝色认证购买奖励",
+  "share_mode_image_title": "以图片分享",
+  "share_mode_image_description": "同时发送图片和文字",
+  "share_mode_link_title": "以链接分享",
+  "share_mode_link_description": "发送可直接打开投票的链接"
 }

@@ -2592,5 +2592,9 @@
       }
     }
   },
-  "wallet_blue_purchase_bonus": "Blue Check purchase bonus"
+  "wallet_blue_purchase_bonus": "Blue Check purchase bonus",
+  "share_mode_image_title": "Share as image",
+  "share_mode_image_description": "Sends the image with the text",
+  "share_mode_link_title": "Share as link",
+  "share_mode_link_description": "Sends a link that opens the vote"
 }
