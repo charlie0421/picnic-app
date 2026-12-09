@@ -446,6 +446,50 @@ void main() {
     },
   );
 
+  // 마감 전에 시작한 수동 새로고침의 응답이, 마감 뒤에 시작한 수동 새로고침보다 먼저
+  // 온다. 마감 뒤 새로고침은 자기 응답이 올 때까지 끝나지 않고, 마감 전 값을 보여 주지
+  // 않는다.
+  testWidgets(
+    'a pre-deadline manual refresh that answers late does not finish the post-deadline one',
+    (tester) async {
+      await pumpPage(tester);
+      final heldBefore = Completer<int?>();
+      final heldAfter = Completer<int?>();
+      tableGates['vote_item'] = (index) => switch (index) {
+        0 => heldBefore.future,
+        1 => heldAfter.future,
+        _ => Future.value(),
+      };
+      serveTotal(5500);
+      final before = tester
+          .widget<RefreshIndicator>(find.byType(RefreshIndicator))
+          .onRefresh();
+      await pump(tester, Duration.zero);
+      expire(tester);
+      serveTotal(6000);
+      await pump(tester, Duration.zero);
+      var finished = false;
+      final after = tester
+          .widget<RefreshIndicator>(find.byType(RefreshIndicator))
+          .onRefresh()
+          .then((_) => finished = true);
+      await pump(tester, Duration.zero);
+      expect(candidateRequests(), hasLength(2));
+
+      heldBefore.complete(null);
+      await pump(tester, Duration.zero);
+      expect(finished, isFalse, reason: 'its own response has not arrived');
+      expect(shownTotal(tester), 5000);
+
+      heldAfter.complete(null);
+      await pump(tester, Duration.zero);
+      await Future.wait([before, after]);
+      expect(shownTotal(tester), 6000);
+      expect(candidateRequests(), hasLength(2));
+      await dispose(tester);
+    },
+  );
+
   testWidgets(
     'totals keep polling through the grace window after the final refresh, then stop',
     (tester) async {
