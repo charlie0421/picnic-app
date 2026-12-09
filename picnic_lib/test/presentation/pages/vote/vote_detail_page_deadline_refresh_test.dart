@@ -65,6 +65,10 @@ Map<String, dynamic> _voteItemRow({required int id, required int voteTotal}) =>
 void main() {
   late DateTime now;
   late void Function() restore;
+
+  /// 서버의 후보 행. 붙잡힌 요청은 풀려날 때의 행으로 답한다 ([serveTotal] 을 쓰지
+  /// 않은 테스트에서).
+  late List<Map<String, dynamic>> itemRows;
   setUp(() {
     now = DateTime.now().toUtc();
     initTestColors();
@@ -91,7 +95,7 @@ void main() {
           stopAt: now.add(const Duration(seconds: 20)),
         ),
       ],
-      'vote_item': [_voteItemRow(id: 1, voteTotal: 5000)],
+      'vote_item': itemRows = [_voteItemRow(id: 1, voteTotal: 5000)],
     }, tableStatusCodes: statusCodes);
     beforeMount?.call();
     await pumpWidgetAndIgnoreErrors(
@@ -305,6 +309,11 @@ void main() {
         candidateRequests(),
         hasLength(1),
         reason: 'the totals request it replaced must not add a fallback',
+      );
+      expect(
+        getRequests('vote'),
+        hasLength(1),
+        reason: 'the detail request of the final refresh is recent enough',
       );
       await dispose(tester);
     },
@@ -602,6 +611,8 @@ void main() {
     await dispose(tester);
   });
 
+  // 마감 전에 시작한 수동 새로고침이 아직 응답을 기다린다. 마감 새로고침은 그 조회가
+  // 끝난 뒤에 득표수를 받는다. 무거운 후보 조회를 또 보내지 않는다.
   testWidgets('late pre-deadline manual refresh cannot replace final totals', (
     tester,
   ) async {
@@ -619,11 +630,10 @@ void main() {
     expire(tester);
     serveTotal(6000);
     await pump(tester, const Duration(seconds: 3));
-    expect(shownTotal(tester), 6000);
     expect(
-      candidateRequests(),
-      hasLength(2),
-      reason: 'the manual refresh wanted the candidates',
+      getRequests('vote_item'),
+      hasLength(1),
+      reason: 'the final refresh waits for the manual refresh',
     );
 
     now = now.add(voteEndedPollGrace);
@@ -631,37 +641,74 @@ void main() {
     await pump(tester, Duration.zero);
     await manual;
     expect(shownTotal(tester), 6000);
+    expect(totalsRequests(), hasLength(1));
+    expect(candidateRequests(), hasLength(1));
     await dispose(tester);
   });
 
-  testWidgets(
-    'pending initial candidate build cannot replace deadline fallback',
-    (tester) async {
-      final held = Completer<int?>();
-      await pumpPage(
-        tester,
-        beforeMount: () {
-          tableGates['vote_item'] = (index) =>
-              index == 0 ? held.future : Future.value();
-          serveTotal(5000);
-        },
-      );
-      serveTotal(6000);
-      // 마감도 유예도 지났다. 이 뒤로는 폴링이 없다.
-      now = now
-          .add(const Duration(seconds: 20))
-          .add(voteEndedPollGrace)
-          .add(const Duration(seconds: 1));
-      await pump(tester, const Duration(seconds: 1));
-      await pump(tester, const Duration(seconds: 3));
-      expect(shownTotal(tester), 6000);
-      expect(totalsRequests(), isEmpty);
-      expect(candidateRequests(), hasLength(1));
+  // 첫 후보 조회가 마감을 넘겨 응답을 기다린다. 그 응답은 마감 전 득표수일 수 있다.
+  // 마감 새로고침은 그 조회가 끝난 뒤에 득표수를 받는다.
+  testWidgets('final totals follow an initial candidate load still in flight', (
+    tester,
+  ) async {
+    final held = Completer<int?>();
+    await pumpPage(
+      tester,
+      beforeMount: () {
+        tableGates['vote_item'] = (index) =>
+            index == 0 ? held.future : Future.value();
+        serveTotal(5000);
+      },
+    );
+    serveTotal(6000);
+    // 마감도 유예도 지났다. 이 뒤로는 폴링이 없다.
+    now = now
+        .add(const Duration(seconds: 20))
+        .add(voteEndedPollGrace)
+        .add(const Duration(seconds: 1));
+    await pump(tester, const Duration(seconds: 1));
+    await pump(tester, const Duration(seconds: 3));
+    expect(
+      getRequests('vote_item'),
+      isEmpty,
+      reason: 'the final refresh waits for the initial load',
+    );
 
+    held.complete(null);
+    await pump(tester, Duration.zero);
+    expect(shownTotal(tester), 6000);
+    expect(totalsRequests(), hasLength(1));
+    expect(candidateRequests(), isEmpty);
+    await dispose(tester);
+  });
+
+  // 마감 득표수 요청이 재시도 끝에 늦게 서버에 닿았다. 그 응답은 먼저 답한 마지막
+  // 폴링보다 새 값이다. 유예가 끝나 폴링이 없으므로 가벼운 요청으로 한 번 더 확인한다.
+  testWidgets(
+    'a final totals response that arrives after the last grace poll is confirmed',
+    (tester) async {
+      await pumpPage(tester);
+      final held = Completer<int?>();
+      tableGates['vote_item'] = (index) =>
+          index == 0 ? held.future : Future.value();
+      expire(tester);
+      await pump(tester, const Duration(seconds: 3));
+      expect(totalsRequests(), hasLength(1));
+
+      itemRows[0]['vote_total'] = 6000;
+      await pumpSeconds(tester, 14);
+      expect(shownTotal(tester), 6000, reason: 'a grace poll answered');
+
+      now = now.add(voteEndedPollGrace);
+      itemRows[0]['vote_total'] = 7000;
       held.complete(null);
       await pump(tester, Duration.zero);
-      expect(shownTotal(tester), 6000);
-      expect(candidateRequests(), hasLength(1));
+      expect(shownTotal(tester), 7000);
+      expect(candidateRequests(), isEmpty);
+
+      capturedMockRequests.clear();
+      await pumpSeconds(tester, 10);
+      expect(getRequests('vote_item'), isEmpty, reason: 'polling stays off');
       await dispose(tester);
     },
   );
