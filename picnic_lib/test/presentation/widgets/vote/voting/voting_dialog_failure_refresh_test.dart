@@ -1,10 +1,12 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:picnic_lib/data/models/vote/vote_transaction.dart';
 import 'package:picnic_lib/data/models/wallet/wallet_summary.dart';
 import 'package:picnic_lib/data/repositories/vote_transaction_repository.dart';
+import 'package:picnic_lib/presentation/providers/vote_detail_provider.dart';
 import 'package:picnic_lib/presentation/providers/vote_list_provider.dart';
 import 'package:picnic_lib/presentation/providers/vote_transaction_provider.dart';
 import 'package:picnic_lib/presentation/providers/wallet_provider.dart';
@@ -107,12 +109,29 @@ final Finder _visibleLoadingOverlay = find.byWidgetPredicate(
 
 final Finder _failDialog = find.byIcon(Icons.error_outline);
 
+/// Stands in for the vote detail page behind the dialog: keeps the candidate
+/// list loaded and shows the total the page would show for the first one.
+class _ListedTotal extends ConsumerWidget {
+  const _ListedTotal();
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final items = ref.watch(asyncVoteItemListProvider(voteId: 1)).value;
+    final total = items == null || items.isEmpty
+        ? null
+        : items.first?.voteTotal;
+    return Text('listed-total:$total');
+  }
+}
+
 /// Pumps the dialog, submits a vote, and returns while the vote RPC is still
-/// in flight (blocked on [voteGate]).
+/// in flight (blocked on [voteGate]). [beside] is laid out next to the button
+/// that opens the dialog.
 Future<void> _submitVoteAndHoldInFlight(
   WidgetTester tester, {
   required Completer<void> voteGate,
   required Future<void> Function() onWalletRefresh,
+  List<Widget> beside = const [],
 }) async {
   // Tall viewport so the whole dialog — including the submit button — is laid
   // out on screen and hit-testable.
@@ -123,18 +142,24 @@ Future<void> _submitVoteAndHoldInFlight(
 
   await tester.pumpWidget(
     buildTestApp(
-      Builder(
-        builder: (context) => TextButton(
-          onPressed: () => showDialog<void>(
-            context: context,
-            builder: (_) => VotingDialog(
-              voteModel: MockData.vote(),
-              voteItemModel: MockData.voteItem(),
-              portalType: VotePortal.vote,
+      Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Builder(
+            builder: (context) => TextButton(
+              onPressed: () => showDialog<void>(
+                context: context,
+                builder: (_) => VotingDialog(
+                  voteModel: MockData.vote(),
+                  voteItemModel: MockData.voteItem(),
+                  portalType: VotePortal.vote,
+                ),
+              ),
+              child: const Text('open-voting-dialog'),
             ),
           ),
-          child: const Text('open-voting-dialog'),
-        ),
+          ...beside,
+        ],
       ),
       userProfile: MockData.userProfile(starCandy: 1000, starCandyBonus: 0),
       extraOverrides: [
@@ -342,6 +367,104 @@ void main() {
         await tester.pump(const Duration(seconds: 3));
         _expectFailureHandlingCompleted();
         expect(tester.takeException(), isNull);
+      },
+    );
+  });
+
+  // PICNIC-3392: the rollback after a failed vote reloads the totals, not the
+  // whole candidate list. The candidates did not change; only the optimistic
+  // total has to go back to the server's value.
+  group('VotingDialog general-vote failure rollback', () {
+    // MockData.voteItem() is candidate 1 of vote 1 with 1000 votes.
+    Map<String, dynamic> candidate(int id, int voteTotal) => {
+      'id': id,
+      'vote_id': 1,
+      'vote_total': voteTotal,
+      'artist': MockData.artist().toJson(),
+      'artist_group': null,
+    };
+
+    bool isTotalsOnly(Uri u) => u.queryParameters['select'] == 'id,vote_total';
+    Iterable<Uri> itemRequests() => capturedMockRequests.where(
+      (u) => u.path.endsWith('/rest/v1/vote_item'),
+    );
+    int totalsRequests() => itemRequests().where(isTotalsOnly).length;
+    int candidateRequests() =>
+        itemRequests().where((u) => !isTotalsOnly(u)).length;
+
+    setUp(() {
+      setupMockSupabase({
+        'vote_item': [candidate(1, 1000), candidate(2, 400)],
+      });
+    });
+
+    Future<Completer<void>> submitFiveVotes(WidgetTester tester) async {
+      final voteGate = Completer<void>();
+      await _submitVoteAndHoldInFlight(
+        tester,
+        voteGate: voteGate,
+        onWalletRefresh: () async {},
+        beside: const [_ListedTotal()],
+      );
+      expect(
+        find.text('listed-total:1005'),
+        findsOneWidget,
+        reason: 'the vote is shown optimistically while it is in flight',
+      );
+      capturedMockRequests.clear();
+      return voteGate;
+    }
+
+    testWidgets('restores the server total with the totals request alone', (
+      tester,
+    ) async {
+      final voteGate = await submitFiveVotes(tester);
+
+      voteGate.complete();
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 350));
+
+      expect(find.text('listed-total:1000'), findsOneWidget);
+      expect(totalsRequests(), 1);
+      expect(candidateRequests(), 0);
+      _expectFailureHandlingCompleted();
+      expect(tester.takeException(), isNull);
+    });
+
+    testWidgets('reloads the candidates when the totals request fails', (
+      tester,
+    ) async {
+      final voteGate = await submitFiveVotes(tester);
+      tableGates['vote_item'] = (index) async => index == 0 ? 500 : null;
+
+      voteGate.complete();
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 350));
+
+      expect(totalsRequests(), 1);
+      expect(candidateRequests(), 1);
+      expect(find.text('listed-total:1000'), findsOneWidget);
+      _expectFailureHandlingCompleted();
+      expect(tester.takeException(), isNull);
+    });
+
+    testWidgets(
+      'a rollback that does not answer does not block the failure UI',
+      (tester) async {
+        final voteGate = await submitFiveVotes(tester);
+        final held = Completer<int?>();
+        tableGates['vote_item'] = (index) => held.future;
+
+        voteGate.complete();
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 350));
+
+        expect(totalsRequests(), 1);
+        _expectFailureHandlingCompleted();
+        expect(tester.takeException(), isNull);
+
+        held.complete(null);
+        await tester.pump();
       },
     );
   });

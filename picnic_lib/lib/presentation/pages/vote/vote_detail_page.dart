@@ -357,7 +357,13 @@ class VoteDetailPageState extends ConsumerState<VoteDetailPage>
         () {
           _deadlineRefreshTimer = null;
           if (mounted) {
-            unawaited(_refreshDetailsAndItems(notBefore: vote.stopAt));
+            // The deadline changes the totals, not the candidates.
+            unawaited(
+              _refreshDetailsAndItems(
+                notBefore: vote.stopAt,
+                reloadCandidates: false,
+              ),
+            );
           }
         },
       );
@@ -381,7 +387,14 @@ class VoteDetailPageState extends ConsumerState<VoteDetailPage>
     );
   }
 
-  Future<void> _refreshDetailsAndItems({DateTime? notBefore}) {
+  /// Refreshes the vote and its items. [reloadCandidates] false reloads only
+  /// the totals, falling back to the candidates when the totals cannot bring
+  /// the list in line with the server (PICNIC-3392). A refresh that is already
+  /// running stands in for this one whichever kind it is, as before.
+  Future<void> _refreshDetailsAndItems({
+    DateTime? notBefore,
+    bool reloadCandidates = true,
+  }) {
     if (!mounted) return Future.value();
     // A pre-deadline request may contain pre-deadline totals. Only a request
     // started after the deadline can stand in for the final refresh.
@@ -390,12 +403,19 @@ class VoteDetailPageState extends ConsumerState<VoteDetailPage>
       return _fullRefresh!;
     }
     _fullRefreshStartedAt = ref.read(voteDeadlineClockProvider).now();
-    return _fullRefresh = _performFullRefresh(++_refreshGeneration);
+    return _fullRefresh = _performFullRefresh(
+      ++_refreshGeneration,
+      reloadCandidates: reloadCandidates,
+    );
   }
 
-  Future<void> _performFullRefresh(int generation) async {
+  Future<void> _performFullRefresh(
+    int generation, {
+    required bool reloadCandidates,
+  }) async {
     final voteId = widget.voteId;
     final portal = widget.votePortal;
+    final items = asyncVoteItemListProvider(voteId: voteId, votePortal: portal);
     try {
       await Future.wait([
         ref
@@ -406,14 +426,15 @@ class VoteDetailPageState extends ConsumerState<VoteDetailPage>
               ).future,
             )
             .timeout(const Duration(seconds: 8), onTimeout: () => null),
-        ref
-            .refresh(
-              asyncVoteItemListProvider(
-                voteId: voteId,
-                votePortal: portal,
-              ).future,
-            )
-            .timeout(const Duration(seconds: 8), onTimeout: () => []),
+        if (reloadCandidates)
+          ref
+              .refresh(items.future)
+              .timeout(const Duration(seconds: 8), onTimeout: () => [])
+        else
+          ref
+              .read(items.notifier)
+              .refreshVoteTotalsOrFetch(voteId: voteId, votePortal: portal)
+              .timeout(const Duration(seconds: 8), onTimeout: () {}),
       ]);
     } catch (error, stackTrace) {
       logger.e(

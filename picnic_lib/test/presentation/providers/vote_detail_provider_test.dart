@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:picnic_lib/presentation/providers/vote_detail_provider.dart';
@@ -549,6 +551,211 @@ void main() {
       expect(after[0]!.id, 11);
       expect(after[0]!.voteTotal, 1000);
       expect(after[1]!.id, 10);
+    });
+  });
+
+  // PICNIC-3392: 마감 새로고침과 투표 실패 되돌리기는 후보 전체 목록 대신 득표수만
+  // 다시 받는다. 그러려면 득표수 요청이 목록을 서버와 맞췄는지 호출자가 알아야 한다.
+  group('AsyncVoteItemList - totals refresh result (PICNIC-3392)', () {
+    late ProviderContainer container;
+    late List<Map<String, dynamic>> rows;
+    late Map<String, int> statusCodes;
+
+    Map<String, dynamic> row(int id, int voteTotal) => {
+      'id': id,
+      'vote_id': 1,
+      'vote_total': voteTotal,
+      'artist': {
+        'id': id + 90,
+        'name': {'ko': '후보$id', 'en': 'Candidate$id'},
+        'image': null,
+        'artist_group': null,
+      },
+      'artist_group': null,
+      'deleted_at': null,
+    };
+
+    Iterable<Uri> itemRequests() => capturedMockRequests.where(
+      (u) => u.path.endsWith('/rest/v1/vote_item'),
+    );
+    int totalsRequests() => itemRequests()
+        .where((u) => u.queryParameters['select'] == 'id,vote_total')
+        .length;
+    int fullRequests() => itemRequests()
+        .where((u) => u.queryParameters['select'] != 'id,vote_total')
+        .length;
+
+    List<(int, int?)> listed() => [
+      for (final item
+          in container.read(asyncVoteItemListProvider(voteId: 1)).value!)
+        (item!.id, item.voteTotal),
+    ];
+
+    /// 목록을 받아 둔 notifier. 이후 요청만 세도록 기록을 비운다.
+    Future<AsyncVoteItemList> loaded() async {
+      container.listen(asyncVoteItemListProvider(voteId: 1), (_, _) {});
+      await container.read(asyncVoteItemListProvider(voteId: 1).future);
+      capturedMockRequests.clear();
+      return container.read(asyncVoteItemListProvider(voteId: 1).notifier);
+    }
+
+    setUp(() {
+      rows = [row(10, 500), row(11, 300)];
+      statusCodes = {};
+      setupMockSupabase({'vote_item': rows}, tableStatusCodes: statusCodes);
+      container = ProviderContainer();
+    });
+
+    tearDown(() {
+      container.dispose();
+      tearDownMockSupabase();
+    });
+
+    test('reports true after applying changed totals', () async {
+      final notifier = await loaded();
+      rows[1]['vote_total'] = 999;
+
+      expect(await notifier.refreshVoteTotals(voteId: 1), isTrue);
+      expect(listed(), [(11, 999), (10, 500)]);
+    });
+
+    test('reports true when the totals did not change', () async {
+      final notifier = await loaded();
+
+      expect(await notifier.refreshVoteTotals(voteId: 1), isTrue);
+      expect(listed(), [(10, 500), (11, 300)]);
+    });
+
+    test(
+      'reports false without a request while the list is not loaded',
+      () async {
+        container.listen(asyncVoteItemListProvider(voteId: 1), (_, _) {});
+        final notifier = container.read(
+          asyncVoteItemListProvider(voteId: 1).notifier,
+        );
+
+        expect(await notifier.refreshVoteTotals(voteId: 1), isFalse);
+        expect(totalsRequests(), 0);
+      },
+    );
+
+    test('reports false when the request fails', () async {
+      final notifier = await loaded();
+      rows[1]['vote_total'] = 999;
+      statusCodes['vote_item'] = 500;
+
+      expect(await notifier.refreshVoteTotals(voteId: 1), isFalse);
+      expect(listed(), [(10, 500), (11, 300)]);
+    });
+
+    test('reports false when the server has a candidate the list lacks, '
+        'and still applies the totals it can', () async {
+      final notifier = await loaded();
+      rows[1]['vote_total'] = 999;
+      rows.add(row(12, 50));
+
+      expect(await notifier.refreshVoteTotals(voteId: 1), isFalse);
+      expect(listed(), [(11, 999), (10, 500)]);
+    });
+
+    test(
+      'reports false when the list has a candidate the server lacks',
+      () async {
+        final notifier = await loaded();
+        rows.removeLast();
+
+        expect(await notifier.refreshVoteTotals(voteId: 1), isFalse);
+      },
+    );
+
+    test('reports false when an empty list meets server candidates', () async {
+      // 첫 조회가 실패하면 목록은 빈 데이터가 된다. 득표수만으로는 채울 수 없다.
+      statusCodes['vote_item'] = 500;
+      final notifier = await loaded();
+      expect(listed(), isEmpty);
+      statusCodes.clear();
+
+      expect(await notifier.refreshVoteTotals(voteId: 1), isFalse);
+    });
+
+    test(
+      'reports false when a full fetch started during the request',
+      () async {
+        final notifier = await loaded();
+        final totalsResponse = Completer<int?>();
+        tableGates['vote_item'] = (index) =>
+            index == 0 ? totalsResponse.future : Future.value();
+
+        final result = notifier.refreshVoteTotals(voteId: 1);
+        await notifier.fetch(voteId: 1);
+        totalsResponse.complete(null);
+
+        expect(await result, isFalse);
+      },
+    );
+
+    group('refreshVoteTotalsOrFetch', () {
+      test('confirms the list with the totals request alone', () async {
+        final notifier = await loaded();
+        rows[1]['vote_total'] = 999;
+
+        await notifier.refreshVoteTotalsOrFetch(voteId: 1);
+
+        expect(listed(), [(11, 999), (10, 500)]);
+        expect(totalsRequests(), 1);
+        expect(fullRequests(), 0);
+      });
+
+      test('fetches the full list when the totals request fails', () async {
+        final notifier = await loaded();
+        rows[0]['vote_total'] = 999;
+        tableGates['vote_item'] = (index) async => index == 0 ? 500 : null;
+
+        await notifier.refreshVoteTotalsOrFetch(voteId: 1);
+
+        expect(totalsRequests(), 1);
+        expect(fullRequests(), 1);
+        expect(listed(), [(10, 999), (11, 300)]);
+      });
+
+      test('fetches the full list when the candidates differ', () async {
+        final notifier = await loaded();
+        rows.add(row(12, 100));
+
+        await notifier.refreshVoteTotalsOrFetch(voteId: 1);
+
+        expect(fullRequests(), 1);
+        expect(listed(), [(10, 500), (11, 300), (12, 100)]);
+      });
+
+      test('fetches the full list when the list is not loaded', () async {
+        container.listen(asyncVoteItemListProvider(voteId: 1), (_, _) {});
+        final notifier = container.read(
+          asyncVoteItemListProvider(voteId: 1).notifier,
+        );
+
+        await notifier.refreshVoteTotalsOrFetch(voteId: 1);
+
+        expect(totalsRequests(), 0);
+        // 프로바이더의 첫 조회 1번 + 되돌아간 전체 조회 1번.
+        expect(fullRequests(), 2);
+        expect(listed(), [(10, 500), (11, 300)]);
+      });
+
+      test('does not fetch the full list for a disposed provider', () async {
+        final notifier = await loaded();
+        final totalsResponse = Completer<int?>();
+        tableGates['vote_item'] = (index) =>
+            index == 0 ? totalsResponse.future : Future.value();
+
+        final result = notifier.refreshVoteTotalsOrFetch(voteId: 1);
+        container.dispose();
+        totalsResponse.complete(null);
+        await result;
+
+        expect(totalsRequests(), 1);
+        expect(fullRequests(), 0);
+      });
     });
   });
 

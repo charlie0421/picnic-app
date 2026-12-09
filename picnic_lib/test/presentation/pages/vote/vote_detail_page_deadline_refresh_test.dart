@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:clock/clock.dart';
 import 'package:flutter/material.dart';
 import 'package:picnic_lib/presentation/pages/vote/vote_deadline_refresh.dart';
@@ -120,6 +122,13 @@ void main() {
 
   List<Uri> getRequests(String table) =>
       capturedMockRequests.where((u) => u.path.endsWith('/$table')).toList();
+
+  /// 득표수만 받는 가벼운 요청과, 후보 전체를 받는 무거운 요청 (PICNIC-3392).
+  bool isTotalsOnly(Uri u) => u.queryParameters['select'] == 'id,vote_total';
+  List<Uri> totalsRequests() =>
+      getRequests('vote_item').where(isTotalsOnly).toList();
+  List<Uri> candidateRequests() =>
+      getRequests('vote_item').where((u) => !isTotalsOnly(u)).toList();
   Future<void> pumpSeconds(WidgetTester tester, int seconds) async {
     for (var i = 0; i < seconds; i++) {
       await pump(tester, const Duration(seconds: 1));
@@ -141,7 +150,7 @@ void main() {
   }
 
   testWidgets(
-    'deadline closes locally before staggered detail and candidate requests',
+    'deadline closes locally before staggered detail and totals requests',
     (tester) async {
       await pumpPage(tester);
       final callback = expire(tester);
@@ -162,11 +171,11 @@ void main() {
       );
       await pump(tester, const Duration(milliseconds: 1));
       expect(getRequests('vote'), hasLength(1));
+      expect(totalsRequests(), hasLength(1));
       expect(
-        getRequests(
-          'vote_item',
-        ).where((u) => u.queryParameters['select'] != 'id,vote_total'),
-        hasLength(1),
+        candidateRequests(),
+        isEmpty,
+        reason: 'the deadline changes totals, not candidates',
       );
       callback();
       await pump(tester, const Duration(seconds: 1));
@@ -212,8 +221,14 @@ void main() {
       await pump(tester, Duration.zero);
       await refresh;
       expect(getRequests('vote'), hasLength(1));
+      expect(
+        candidateRequests(),
+        hasLength(1),
+        reason: 'a manual refresh still reloads the candidates',
+      );
       await pump(tester, const Duration(seconds: 4));
       expect(getRequests('vote'), hasLength(1));
+      expect(candidateRequests(), hasLength(1));
       await dispose(tester);
     },
   );
@@ -224,6 +239,11 @@ void main() {
     tester.widget<CountdownTimer>(find.byType(CountdownTimer)).onRefresh!();
     await pump(tester, Duration.zero);
     expect(getRequests('vote'), hasLength(1));
+    expect(
+      candidateRequests(),
+      hasLength(1),
+      reason: 'a vote opening still reloads the candidates',
+    );
     expect(
       tester.widget<CountdownTimer>(find.byType(CountdownTimer)).status,
       VoteStatus.active,
@@ -424,6 +444,58 @@ void main() {
       await pumpSeconds(tester, 10);
       expect(getRequests('vote_item'), isEmpty);
       expect(getRequests('vote'), isEmpty);
+      await dispose(tester);
+    },
+  );
+
+  testWidgets(
+    'final refresh reloads the candidates when the totals request fails',
+    (tester) async {
+      await pumpPage(tester);
+      tableGates['vote_item'] = (index) async => index == 0 ? 500 : null;
+      expire(tester);
+      await pump(tester, const Duration(seconds: 3));
+      expect(totalsRequests(), hasLength(1));
+      expect(candidateRequests(), hasLength(1));
+      await dispose(tester);
+    },
+  );
+
+  testWidgets(
+    'final refresh reloads the candidates when the first load left none',
+    (tester) async {
+      final codes = <String, int>{'vote_item': 500};
+      await pumpPage(tester, statusCodes: codes);
+      codes.clear();
+      expire(tester);
+      await pump(tester, const Duration(seconds: 3));
+      expect(totalsRequests(), hasLength(1));
+      expect(
+        candidateRequests(),
+        hasLength(1),
+        reason: 'totals alone cannot fill an empty list',
+      );
+      await dispose(tester);
+    },
+  );
+
+  testWidgets(
+    'a totals request that does not answer releases the polling gate',
+    (tester) async {
+      await pumpPage(tester);
+      final held = Completer<int?>();
+      tableGates['vote_item'] = (index) =>
+          index == 0 ? held.future : Future.value();
+      expire(tester);
+      await pump(tester, const Duration(seconds: 3));
+      await pumpSeconds(tester, 7);
+      expect(totalsRequests(), hasLength(1), reason: 'polling waits');
+      // 8초에 문이 열린다. 종료된 투표는 5번째 틱마다 받는다.
+      await pumpSeconds(tester, 7);
+      expect(totalsRequests(), hasLength(2), reason: 'polling resumed');
+      expect(candidateRequests(), isEmpty);
+      held.complete(null);
+      await pump(tester, Duration.zero);
       await dispose(tester);
     },
   );

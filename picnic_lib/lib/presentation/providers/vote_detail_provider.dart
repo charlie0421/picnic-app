@@ -162,11 +162,17 @@ class AsyncVoteItemList extends _$AsyncVoteItemList {
   }
 
   /// 폴링용 경량 쿼리: id, vote_total만 가져와서 기존 state를 업데이트
-  Future<void> refreshVoteTotals({
+  ///
+  /// 목록의 후보와 득표수가 서버와 같아졌으면 true 를 돌려준다. 목록이 아직 없거나,
+  /// 요청이 실패했거나, 그 사이 전체 조회가 시작됐거나, 후보 구성이 서버와 다르면
+  /// false 다. 득표수만으로는 후보를 더하거나 뺄 수 없으므로, 최종 값이 필요한
+  /// 호출자는 false 일 때 [fetch] 로 전체 목록을 다시 받는다
+  /// ([refreshVoteTotalsOrFetch]).
+  Future<bool> refreshVoteTotals({
     required int voteId,
     VotePortal votePortal = VotePortal.vote,
   }) async {
-    if (!ref.mounted || state.value == null) return;
+    if (!ref.mounted || state.value == null) return false;
     final generation = _fetchGeneration;
     final voteItemTable = votePortal == VotePortal.vote
         ? 'vote_item'
@@ -179,7 +185,7 @@ class AsyncVoteItemList extends _$AsyncVoteItemList {
           .filter('deleted_at', 'is', null);
 
       if (!ref.mounted || generation != _fetchGeneration || state.value == null) {
-        return;
+        return false;
       }
 
       final totalsMap = <int, int>{};
@@ -188,6 +194,13 @@ class AsyncVoteItemList extends _$AsyncVoteItemList {
       }
 
       final currentList = state.value!;
+      // 후보 id 는 겹치지 않으므로, 개수가 같고 목록의 모든 id 가 응답에 있으면
+      // 두 구성은 같다.
+      final sameCandidates =
+          currentList.length == totalsMap.length &&
+          currentList.every(
+            (item) => item != null && totalsMap.containsKey(item.id),
+          );
       final changedIds = VoteDetailHelper.diffChangedItemIds(
         currentList,
         totalsMap,
@@ -197,7 +210,7 @@ class AsyncVoteItemList extends _$AsyncVoteItemList {
       // Keeping the same list identity prevents the 1Hz rebuild storm —
       // ref.watch consumers see an identical AsyncValue and skip rebuilding.
       if (changedIds.isEmpty) {
-        return;
+        return sameCandidates;
       }
 
       // Reuse unchanged item object identities; only copyWith the changed
@@ -216,9 +229,26 @@ class AsyncVoteItemList extends _$AsyncVoteItemList {
           });
 
       state = AsyncValue.data(updatedList);
+      return sameCandidates;
     } catch (e, s) {
       logger.e('[VoteItems] refreshVoteTotals error', error: e, stackTrace: s);
+      return false;
     }
+  }
+
+  /// 득표수만 다시 받는다. 그것으로 목록을 서버와 맞추지 못하면 전체 목록을 다시
+  /// 받는다.
+  ///
+  /// 후보 구성은 그대로이고 득표수만 바뀌는 시점(투표 마감, 투표 실패 뒤 되돌리기)에
+  /// 쓴다. 후보 전체 조회는 후보 수만큼 무겁다 (PICNIC-3392).
+  Future<void> refreshVoteTotalsOrFetch({
+    required int voteId,
+    VotePortal votePortal = VotePortal.vote,
+  }) async {
+    if (await refreshVoteTotals(voteId: voteId, votePortal: votePortal)) return;
+    // 듣는 화면이 없으면 전체 조회의 결과도 버려진다.
+    if (!ref.mounted) return;
+    await fetch(voteId: voteId, votePortal: votePortal);
   }
 
   setVoteItem({required int id, required int voteTotal}) {
