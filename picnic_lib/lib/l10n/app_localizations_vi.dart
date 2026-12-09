@@ -2243,4 +2243,17 @@ class AppLocalizationsVi extends AppLocalizations {
 
   @override
   String get wallet_blue_purchase_bonus => 'Thưởng mua hàng Blue Check';
+
+  @override
+  String get share_mode_image_title => 'Chia sẻ bằng hình ảnh';
+
+  @override
+  String get share_mode_image_description => 'Gửi hình ảnh kèm nội dung';
+
+  @override
+  String get share_mode_link_title => 'Chia sẻ bằng liên kết';
+
+  @override
+  String get share_mode_link_description =>
+      'Gửi liên kết mở thẳng cuộc bình chọn';
 }

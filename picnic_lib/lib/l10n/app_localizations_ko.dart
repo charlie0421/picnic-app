@@ -2153,4 +2153,16 @@ class AppLocalizationsKo extends AppLocalizations {
 
   @override
   String get wallet_blue_purchase_bonus => '블루체크 구매 보너스';
+
+  @override
+  String get share_mode_image_title => '이미지로 공유';
+
+  @override
+  String get share_mode_image_description => '이미지와 글을 함께 보냅니다';
+
+  @override
+  String get share_mode_link_title => '링크로 공유';
+
+  @override
+  String get share_mode_link_description => '투표로 바로 가는 링크를 보냅니다';
 }

@@ -2276,4 +2276,18 @@ class AppLocalizationsFil extends AppLocalizations {
 
   @override
   String get wallet_blue_purchase_bonus => 'Bonus ng Blue Check sa pagbili';
+
+  @override
+  String get share_mode_image_title => 'Ibahagi bilang larawan';
+
+  @override
+  String get share_mode_image_description =>
+      'Ipinapadala ang larawan kasama ang teksto';
+
+  @override
+  String get share_mode_link_title => 'Ibahagi bilang link';
+
+  @override
+  String get share_mode_link_description =>
+      'Nagpapadala ng link na magbubukas sa boto';
 }

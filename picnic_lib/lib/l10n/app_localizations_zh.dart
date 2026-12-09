@@ -2117,6 +2117,18 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get wallet_blue_purchase_bonus => '蓝色认证购买奖励';
+
+  @override
+  String get share_mode_image_title => '以图片分享';
+
+  @override
+  String get share_mode_image_description => '同时发送图片和文字';
+
+  @override
+  String get share_mode_link_title => '以链接分享';
+
+  @override
+  String get share_mode_link_description => '发送可直接打开投票的链接';
 }
 
 /// The translations for Chinese, as used in China (`zh_CN`).
@@ -4232,6 +4244,18 @@ class AppLocalizationsZhCn extends AppLocalizationsZh {
 
   @override
   String get wallet_blue_purchase_bonus => '蓝色认证购买奖励';
+
+  @override
+  String get share_mode_image_title => '以图片分享';
+
+  @override
+  String get share_mode_image_description => '同时发送图片和文字';
+
+  @override
+  String get share_mode_link_title => '以链接分享';
+
+  @override
+  String get share_mode_link_description => '发送可直接打开投票的链接';
 }
 
 /// The translations for Chinese, as used in Taiwan (`zh_TW`).
@@ -6348,4 +6372,16 @@ class AppLocalizationsZhTw extends AppLocalizationsZh {
 
   @override
   String get wallet_blue_purchase_bonus => '藍色認證購買獎勵';
+
+  @override
+  String get share_mode_image_title => '以圖片分享';
+
+  @override
+  String get share_mode_image_description => '同時傳送圖片和文字';
+
+  @override
+  String get share_mode_link_title => '以連結分享';
+
+  @override
+  String get share_mode_link_description => '傳送可直接開啟投票的連結';
 }
