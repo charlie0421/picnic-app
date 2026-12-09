@@ -1441,12 +1441,17 @@ class _VotingDialogState extends ConsumerState<VotingDialog> {
       logger.e('error', error: e, stackTrace: s);
       _loadingKey.currentState?.hide();
 
-      // 투표 실패 시 롤백: 서버 데이터로 새로고침.
+      // 투표 실패 시 롤백: 서버 데이터로 새로고침. 후보는 그대로이므로 득표수만
+      // 다시 받고, 그것으로 맞추지 못할 때만 후보 전체를 받는다 (PICNIC-3392).
       // dialog 가 unmount 되어 ref 가 disposed 일 수 있으므로 capture 한
       // container 사용 (PICNIC-APP-530).
-      container
-          .read(asyncVoteItemListProvider(voteId: widget.voteModel.id).notifier)
-          .fetch(voteId: widget.voteModel.id);
+      unawaited(
+        container
+            .read(
+              asyncVoteItemListProvider(voteId: widget.voteModel.id).notifier,
+            )
+            .refreshVoteTotalsOrFetch(voteId: widget.voteModel.id),
+      );
 
       // 오류 UI 와 로딩 상태 복원을 wallet refresh 보다 먼저 보장한다.
       if (mounted) {
