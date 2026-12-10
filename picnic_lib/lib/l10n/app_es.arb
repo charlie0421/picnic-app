@@ -2197,22 +2197,6 @@
   "@button_update": {
     "description": "Label for update buttons."
   },
-  "notification_patch_update_ready_title": "Actualización Lista",
-  "@notification_patch_update_ready_title": {
-    "description": "Local push notification title when a patch update is ready to apply."
-  },
-  "notification_patch_update_ready_body": "Por favor cierra y vuelve a abrir la aplicación para aplicar la actualización.",
-  "@notification_patch_update_ready_body": {
-    "description": "Local push notification body when a patch update is ready to apply."
-  },
-  "notification_patch_downloaded_title": "Actualización Descargada",
-  "@notification_patch_downloaded_title": {
-    "description": "Local push notification title when a patch has been downloaded."
-  },
-  "notification_patch_downloaded_body": "Por favor reinicia la aplicación para aplicar la actualización.",
-  "@notification_patch_downloaded_body": {
-    "description": "Local push notification body when a patch has been downloaded."
-  },
   "label_setting_patch_number": " / Patch: {patchNumber}",
   "@label_setting_patch_number": {
     "description": "Suffix appended to build information to show the current patch number.",
@@ -2342,38 +2326,9 @@
   "@patch_update_ready_title": {
     "description": "Title for patch restart dialog"
   },
-  "patch_update_ios_message": "Se ha descargado una nueva actualización. Por favor cierra y vuelve a abrir la aplicación para aplicar la actualización.",
-  "@patch_update_ios_message": {
-    "description": "Message for iOS users to manually restart app"
-  },
-  "patch_update_android_message": "Se ha descargado una nueva actualización. ¿Reiniciar la aplicación ahora para aplicar la actualización?",
-  "@patch_update_android_message": {
-    "description": "Message for Android users asking to restart"
-  },
-  "patch_button_later": "Más tarde",
-  "@patch_button_later": {
-    "description": "Button to dismiss patch restart dialog"
-  },
-  "patch_button_restart": "Reiniciar",
-  "@patch_button_restart": {
-    "description": "Button to restart app for patch"
-  },
-  "patch_button_ok": "OK",
-  "@patch_button_ok": {
-    "description": "OK button for iOS patch dialog"
-  },
   "patch_update_ios_message_detailed": "Se ha descargado una nueva actualización y está lista para aplicar. Por favor cierra la aplicación completamente y vuelve a abrirla.",
   "@patch_update_ios_message_detailed": {
     "description": "Detailed message for iOS users explaining how to apply patch"
-  },
-  "patch_auto_restart_countdown": "Reinicio automático en {seconds} segundos...",
-  "@patch_auto_restart_countdown": {
-    "description": "Countdown message before auto restart on Android",
-    "placeholders": {
-      "seconds": {
-        "type": "int"
-      }
-    }
   },
   "patch_ios_how_to_close_title": "Cómo cerrar la aplicación:",
   "@patch_ios_how_to_close_title": {
@@ -2390,14 +2345,6 @@
   "patch_ios_how_to_close_step3": "3. Desliza hacia arriba sobre la aplicación para cerrarla",
   "@patch_ios_how_to_close_step3": {
     "description": "Step 3 for closing app on iOS"
-  },
-  "patch_button_restart_now": "Reiniciar ahora",
-  "@patch_button_restart_now": {
-    "description": "Button to restart app immediately"
-  },
-  "patch_button_understood": "Entendido",
-  "@patch_button_understood": {
-    "description": "Button to acknowledge iOS restart instructions"
   },
   "notifications_mark_all_read": "Leer todo",
   "@notifications_mark_all_read": {

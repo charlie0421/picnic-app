@@ -1820,20 +1820,6 @@ class AppLocalizationsVi extends AppLocalizations {
   String get button_update => 'Cập nhật';
 
   @override
-  String get notification_patch_update_ready_title => 'Cập nhật đã sẵn sàng';
-
-  @override
-  String get notification_patch_update_ready_body =>
-      'Vui lòng đóng và mở lại ứng dụng để áp dụng cập nhật.';
-
-  @override
-  String get notification_patch_downloaded_title => 'Đã tải xuống cập nhật';
-
-  @override
-  String get notification_patch_downloaded_body =>
-      'Vui lòng khởi động lại ứng dụng để áp dụng cập nhật.';
-
-  @override
   String label_setting_patch_number(int patchNumber) {
     return ' / Bản vá: $patchNumber';
   }
@@ -1934,30 +1920,8 @@ class AppLocalizationsVi extends AppLocalizations {
   String get patch_update_ready_title => 'Cập nhật đã sẵn sàng';
 
   @override
-  String get patch_update_ios_message =>
-      'Bản cập nhật mới đã được tải xuống. Vui lòng đóng và mở lại ứng dụng để áp dụng cập nhật.';
-
-  @override
-  String get patch_update_android_message =>
-      'Bản cập nhật mới đã được tải xuống. Bạn có muốn khởi động lại ứng dụng ngay bây giờ để áp dụng cập nhật không?';
-
-  @override
-  String get patch_button_later => 'Để sau';
-
-  @override
-  String get patch_button_restart => 'Khởi động lại';
-
-  @override
-  String get patch_button_ok => 'OK';
-
-  @override
   String get patch_update_ios_message_detailed =>
       'Bản cập nhật mới đã được tải xuống và sẵn sàng áp dụng. Vui lòng đóng hoàn toàn ứng dụng và mở lại.';
-
-  @override
-  String patch_auto_restart_countdown(int seconds) {
-    return 'Tự động khởi động lại sau $seconds giây...';
-  }
 
   @override
   String get patch_ios_how_to_close_title => 'Cách đóng ứng dụng:';
@@ -1973,12 +1937,6 @@ class AppLocalizationsVi extends AppLocalizations {
   @override
   String get patch_ios_how_to_close_step3 =>
       '3. Vuốt lên trên ứng dụng để đóng';
-
-  @override
-  String get patch_button_restart_now => 'Khởi động lại ngay';
-
-  @override
-  String get patch_button_understood => 'Đã hiểu';
 
   @override
   String get notifications_mark_all_read => 'Đánh dấu đã đọc';

@@ -19,7 +19,7 @@ import 'package:picnic_lib/l10n/app_localizations_ko.dart';
 import 'package:picnic_lib/l10n/app_localizations_vi.dart';
 
 /// FNV-1a 32 of the arb files this was generated from.
-const int longestArbChecksum = 0x754AA4F7;
+const int longestArbChecksum = 0x7A3DDC4B;
 
 class LongestAppLocalizations extends AppLocalizationsEn {
   LongestAppLocalizations() : super('en');
@@ -1496,18 +1496,6 @@ class LongestAppLocalizations extends AppLocalizationsEn {
   String get button_update => _ja.button_update;
 
   @override
-  String get notification_patch_update_ready_title => _vi.notification_patch_update_ready_title;
-
-  @override
-  String get notification_patch_update_ready_body => _es.notification_patch_update_ready_body;
-
-  @override
-  String get notification_patch_downloaded_title => _ja.notification_patch_downloaded_title;
-
-  @override
-  String get notification_patch_downloaded_body => _es.notification_patch_downloaded_body;
-
-  @override
   String get vote_item_request_search_initial_guide => _ja.vote_item_request_search_initial_guide;
 
   @override
@@ -1580,21 +1568,6 @@ class LongestAppLocalizations extends AppLocalizationsEn {
   String get patch_update_ready_title => _vi.patch_update_ready_title;
 
   @override
-  String get patch_update_ios_message => _es.patch_update_ios_message;
-
-  @override
-  String get patch_update_android_message => _vi.patch_update_android_message;
-
-  @override
-  String get patch_button_later => _es.patch_button_later;
-
-  @override
-  String get patch_button_restart => _vi.patch_button_restart;
-
-  @override
-  String get patch_button_ok => _ko.patch_button_ok;
-
-  @override
   String get patch_update_ios_message_detailed => _es.patch_update_ios_message_detailed;
 
   @override
@@ -1608,12 +1581,6 @@ class LongestAppLocalizations extends AppLocalizationsEn {
 
   @override
   String get patch_ios_how_to_close_step3 => _es.patch_ios_how_to_close_step3;
-
-  @override
-  String get patch_button_restart_now => _vi.patch_button_restart_now;
-
-  @override
-  String get patch_button_understood => _fil.patch_button_understood;
 
   @override
   String get notifications_mark_all_read => _vi.notifications_mark_all_read;
@@ -1867,10 +1834,6 @@ class LongestAppLocalizations extends AppLocalizationsEn {
   @override
   String label_setting_patch_number(int patchNumber) =>
       _vi.label_setting_patch_number(patchNumber);
-
-  @override
-  String patch_auto_restart_countdown(int seconds) =>
-      _fil.patch_auto_restart_countdown(seconds);
 
   @override
   String wallet_cotton_expires_today(String amount) =>

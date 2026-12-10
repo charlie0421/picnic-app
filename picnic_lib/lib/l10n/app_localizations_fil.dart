@@ -1851,20 +1851,6 @@ class AppLocalizationsFil extends AppLocalizations {
   String get button_update => 'I-update';
 
   @override
-  String get notification_patch_update_ready_title => 'Handa na ang Update';
-
-  @override
-  String get notification_patch_update_ready_body =>
-      'Mangyaring isara at muling buksan ang app para i-apply ang update.';
-
-  @override
-  String get notification_patch_downloaded_title => 'Na-download na ang Update';
-
-  @override
-  String get notification_patch_downloaded_body =>
-      'Mangyaring i-restart ang app para i-apply ang update.';
-
-  @override
   String label_setting_patch_number(int patchNumber) {
     return ' / Patch: $patchNumber';
   }
@@ -1966,30 +1952,8 @@ class AppLocalizationsFil extends AppLocalizations {
   String get patch_update_ready_title => 'Handa na ang Update';
 
   @override
-  String get patch_update_ios_message =>
-      'Na-download na ang bagong update. Pakisara at buksan muli ang app para i-apply ang update.';
-
-  @override
-  String get patch_update_android_message =>
-      'Na-download na ang bagong update. I-restart ang app ngayon para i-apply ang update?';
-
-  @override
-  String get patch_button_later => 'Mamaya';
-
-  @override
-  String get patch_button_restart => 'I-restart';
-
-  @override
-  String get patch_button_ok => 'OK';
-
-  @override
   String get patch_update_ios_message_detailed =>
       'Na-download na ang bagong update at handa na i-apply. Pakisara nang buo ang app at buksan muli.';
-
-  @override
-  String patch_auto_restart_countdown(int seconds) {
-    return 'Awtomatikong i-restart sa $seconds segundo...';
-  }
 
   @override
   String get patch_ios_how_to_close_title => 'Paano isara ang app:';
@@ -2005,12 +1969,6 @@ class AppLocalizationsFil extends AppLocalizations {
   @override
   String get patch_ios_how_to_close_step3 =>
       '3. Mag-swipe pataas sa app para isara';
-
-  @override
-  String get patch_button_restart_now => 'I-restart Ngayon';
-
-  @override
-  String get patch_button_understood => 'Naiintindihan';
 
   @override
   String get notifications_mark_all_read => 'Basahin lahat';

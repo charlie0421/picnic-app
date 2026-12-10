@@ -63,7 +63,6 @@ lib/generated/providers/my_page/bookmark_state_provider.g.dart
 lib/generated/providers/my_page/bookmarked_artists_provider.g.dart
 lib/generated/providers/my_page/my_artist_provider.g.dart
 lib/generated/providers/navigation_provider.g.dart
-lib/generated/providers/patch_status_provider.g.dart
 lib/generated/providers/platform_info_provider.g.dart
 lib/generated/providers/policy_provider.g.dart
 lib/generated/providers/product_provider.g.dart
@@ -197,7 +196,6 @@ lib/presentation/widgets/library/library_list.dart
 lib/presentation/widgets/media/video_thumbnail.dart
 lib/presentation/widgets/no_bookmark_celeb.dart
 lib/presentation/widgets/pic/bottom_bar_widget.dart
-lib/presentation/widgets/splash_image.dart
 lib/presentation/widgets/ui/loading_overlay_advanced.dart
 lib/presentation/widgets/ui/loading_overlay_with_icon.dart
 lib/presentation/widgets/ui/s3_uploader.dart

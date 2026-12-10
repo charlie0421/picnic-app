@@ -2253,22 +2253,6 @@
   "@button_update": {
     "description": "Label for update buttons."
   },
-  "notification_patch_update_ready_title": "Pembaruan Siap",
-  "@notification_patch_update_ready_title": {
-    "description": "Local push notification title when a patch update is ready to apply."
-  },
-  "notification_patch_update_ready_body": "Silakan tutup dan buka kembali aplikasi untuk menerapkan pembaruan.",
-  "@notification_patch_update_ready_body": {
-    "description": "Local push notification body when a patch update is ready to apply."
-  },
-  "notification_patch_downloaded_title": "Pembaruan Diunduh",
-  "@notification_patch_downloaded_title": {
-    "description": "Local push notification title when a patch has been downloaded."
-  },
-  "notification_patch_downloaded_body": "Silakan restart aplikasi untuk menerapkan pembaruan.",
-  "@notification_patch_downloaded_body": {
-    "description": "Local push notification body when a patch has been downloaded."
-  },
   "label_setting_patch_number": " / Patch: {patchNumber}",
   "@label_setting_patch_number": {
     "description": "Suffix appended to build information to show the current patch number.",
@@ -2398,38 +2382,9 @@
   "@patch_update_ready_title": {
     "description": "Title for patch restart dialog"
   },
-  "patch_update_ios_message": "Pembaruan baru telah diunduh. Silakan tutup dan buka kembali aplikasi untuk menerapkan pembaruan.",
-  "@patch_update_ios_message": {
-    "description": "Message for iOS users to manually restart app"
-  },
-  "patch_update_android_message": "Pembaruan baru telah diunduh. Restart aplikasi sekarang untuk menerapkan pembaruan?",
-  "@patch_update_android_message": {
-    "description": "Message for Android users asking to restart"
-  },
-  "patch_button_later": "Nanti",
-  "@patch_button_later": {
-    "description": "Button to dismiss patch restart dialog"
-  },
-  "patch_button_restart": "Restart",
-  "@patch_button_restart": {
-    "description": "Button to restart app for patch"
-  },
-  "patch_button_ok": "OK",
-  "@patch_button_ok": {
-    "description": "OK button for iOS patch dialog"
-  },
   "patch_update_ios_message_detailed": "Pembaruan baru telah diunduh dan siap diterapkan. Silakan tutup aplikasi sepenuhnya lalu buka kembali.",
   "@patch_update_ios_message_detailed": {
     "description": "Detailed message for iOS users explaining how to apply patch"
-  },
-  "patch_auto_restart_countdown": "Restart otomatis dalam {seconds} detik...",
-  "@patch_auto_restart_countdown": {
-    "description": "Countdown message before auto restart on Android",
-    "placeholders": {
-      "seconds": {
-        "type": "int"
-      }
-    }
   },
   "patch_ios_how_to_close_title": "Cara menutup aplikasi:",
   "@patch_ios_how_to_close_title": {
@@ -2446,14 +2401,6 @@
   "patch_ios_how_to_close_step3": "3. Geser ke atas pada aplikasi untuk menutup",
   "@patch_ios_how_to_close_step3": {
     "description": "Step 3 for closing app on iOS"
-  },
-  "patch_button_restart_now": "Restart Sekarang",
-  "@patch_button_restart_now": {
-    "description": "Button to restart app immediately"
-  },
-  "patch_button_understood": "Mengerti",
-  "@patch_button_understood": {
-    "description": "Button to acknowledge iOS restart instructions"
   },
   "notifications_mark_all_read": "Baca Semua",
   "@notifications_mark_all_read": {

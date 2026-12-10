@@ -2318,58 +2318,13 @@
   "@message_patch_applied": {
     "description": "Toast message when patch has been applied after restart"
   },
-  "notification_patch_update_ready_title": "更新准备就绪",
-  "@notification_patch_update_ready_title": {
-    "description": "Local push notification title when a patch update is ready to apply."
-  },
-  "notification_patch_update_ready_body": "请关闭并重新打开应用以应用更新。",
-  "@notification_patch_update_ready_body": {
-    "description": "Local push notification body when a patch update is ready to apply."
-  },
-  "notification_patch_downloaded_title": "更新下载完成",
-  "@notification_patch_downloaded_title": {
-    "description": "Local push notification title when a patch has been downloaded."
-  },
-  "notification_patch_downloaded_body": "请重启应用以应用更新。",
-  "@notification_patch_downloaded_body": {
-    "description": "Local push notification body when a patch has been downloaded."
-  },
   "patch_update_ready_title": "更新准备就绪",
   "@patch_update_ready_title": {
     "description": "Title for patch restart dialog"
   },
-  "patch_update_ios_message": "新更新已下载完成。请关闭并重新打开应用以应用更新。",
-  "@patch_update_ios_message": {
-    "description": "Message for iOS users to manually restart app"
-  },
-  "patch_update_android_message": "新更新已下载完成。是否立即重启应用以应用更新？",
-  "@patch_update_android_message": {
-    "description": "Message for Android users asking to restart"
-  },
-  "patch_button_later": "稍后",
-  "@patch_button_later": {
-    "description": "Button to dismiss patch restart dialog"
-  },
-  "patch_button_restart": "重启",
-  "@patch_button_restart": {
-    "description": "Button to restart app for patch"
-  },
-  "patch_button_ok": "确定",
-  "@patch_button_ok": {
-    "description": "OK button for iOS patch dialog"
-  },
   "patch_update_ios_message_detailed": "新更新已下载完成，准备就绪。请完全关闭应用后重新打开。",
   "@patch_update_ios_message_detailed": {
     "description": "Detailed message for iOS users explaining how to apply patch"
-  },
-  "patch_auto_restart_countdown": "{seconds}秒后自动重启...",
-  "@patch_auto_restart_countdown": {
-    "description": "Countdown message before auto restart on Android",
-    "placeholders": {
-      "seconds": {
-        "type": "int"
-      }
-    }
   },
   "patch_ios_how_to_close_title": "如何关闭应用:",
   "@patch_ios_how_to_close_title": {
@@ -2386,14 +2341,6 @@
   "patch_ios_how_to_close_step3": "3. 向上滑动关闭应用",
   "@patch_ios_how_to_close_step3": {
     "description": "Step 3 for closing app on iOS"
-  },
-  "patch_button_restart_now": "立即重启",
-  "@patch_button_restart_now": {
-    "description": "Button to restart app immediately"
-  },
-  "patch_button_understood": "知道了",
-  "@patch_button_understood": {
-    "description": "OK button for iOS patch dialog"
   },
   "notifications_mark_all_read": "全部已读",
   "@notifications_mark_all_read": {

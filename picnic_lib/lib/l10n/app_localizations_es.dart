@@ -1837,20 +1837,6 @@ class AppLocalizationsEs extends AppLocalizations {
   String get button_update => 'Actualizar';
 
   @override
-  String get notification_patch_update_ready_title => 'Actualización Lista';
-
-  @override
-  String get notification_patch_update_ready_body =>
-      'Por favor cierra y vuelve a abrir la aplicación para aplicar la actualización.';
-
-  @override
-  String get notification_patch_downloaded_title => 'Actualización Descargada';
-
-  @override
-  String get notification_patch_downloaded_body =>
-      'Por favor reinicia la aplicación para aplicar la actualización.';
-
-  @override
   String label_setting_patch_number(int patchNumber) {
     return ' / Patch: $patchNumber';
   }
@@ -1952,30 +1938,8 @@ class AppLocalizationsEs extends AppLocalizations {
   String get patch_update_ready_title => 'Actualización Lista';
 
   @override
-  String get patch_update_ios_message =>
-      'Se ha descargado una nueva actualización. Por favor cierra y vuelve a abrir la aplicación para aplicar la actualización.';
-
-  @override
-  String get patch_update_android_message =>
-      'Se ha descargado una nueva actualización. ¿Reiniciar la aplicación ahora para aplicar la actualización?';
-
-  @override
-  String get patch_button_later => 'Más tarde';
-
-  @override
-  String get patch_button_restart => 'Reiniciar';
-
-  @override
-  String get patch_button_ok => 'OK';
-
-  @override
   String get patch_update_ios_message_detailed =>
       'Se ha descargado una nueva actualización y está lista para aplicar. Por favor cierra la aplicación completamente y vuelve a abrirla.';
-
-  @override
-  String patch_auto_restart_countdown(int seconds) {
-    return 'Reinicio automático en $seconds segundos...';
-  }
 
   @override
   String get patch_ios_how_to_close_title => 'Cómo cerrar la aplicación:';
@@ -1991,12 +1955,6 @@ class AppLocalizationsEs extends AppLocalizations {
   @override
   String get patch_ios_how_to_close_step3 =>
       '3. Desliza hacia arriba sobre la aplicación para cerrarla';
-
-  @override
-  String get patch_button_restart_now => 'Reiniciar ahora';
-
-  @override
-  String get patch_button_understood => 'Entendido';
 
   @override
   String get notifications_mark_all_read => 'Leer todo';

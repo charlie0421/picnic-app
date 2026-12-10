@@ -129,7 +129,7 @@ class MainInitializer {
           );
           await _runStartupStage('sentry', AppInitializer.initializeSentry);
 
-          // 즉시 UI 표시 - SplashImage 위젯이 렌더링됨
+          // 즉시 UI 표시
           logger.i('앱 시작 중...');
           final appWidget = ProviderScope(
             overrides: [
@@ -262,7 +262,7 @@ class MainInitializer {
       ),
     );
 
-    // Shorebird 패치 체크는 SplashImage 위젯에서 처리됨
+    // Shorebird 패치 체크는 PatchRestartDialogListener 가 담당한다
 
     logger.i('모든 SDK 초기화 완료');
   }

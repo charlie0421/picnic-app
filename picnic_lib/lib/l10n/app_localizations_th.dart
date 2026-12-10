@@ -1793,20 +1793,6 @@ class AppLocalizationsTh extends AppLocalizations {
   String get button_update => 'อัปเดต';
 
   @override
-  String get notification_patch_update_ready_title => 'อัปเดตพร้อมแล้ว';
-
-  @override
-  String get notification_patch_update_ready_body =>
-      'กรุณาปิดและเปิดแอปใหม่เพื่อใช้งานอัปเดต';
-
-  @override
-  String get notification_patch_downloaded_title => 'ดาวน์โหลดอัปเดตแล้ว';
-
-  @override
-  String get notification_patch_downloaded_body =>
-      'กรุณารีสตาร์ทแอปเพื่อใช้งานอัปเดต';
-
-  @override
   String label_setting_patch_number(int patchNumber) {
     return ' / Patch: $patchNumber';
   }
@@ -1906,30 +1892,8 @@ class AppLocalizationsTh extends AppLocalizations {
   String get patch_update_ready_title => 'อัปเดตพร้อมแล้ว';
 
   @override
-  String get patch_update_ios_message =>
-      'ดาวน์โหลดอัปเดตใหม่แล้ว กรุณาปิดและเปิดแอปใหม่เพื่อใช้งานอัปเดต';
-
-  @override
-  String get patch_update_android_message =>
-      'ดาวน์โหลดอัปเดตใหม่แล้ว ต้องการรีสตาร์ทแอปเพื่อใช้งานอัปเดตตอนนี้หรือไม่?';
-
-  @override
-  String get patch_button_later => 'ภายหลัง';
-
-  @override
-  String get patch_button_restart => 'รีสตาร์ท';
-
-  @override
-  String get patch_button_ok => 'ตกลง';
-
-  @override
   String get patch_update_ios_message_detailed =>
       'ดาวน์โหลดอัปเดตใหม่แล้วและพร้อมใช้งาน กรุณาปิดแอปให้สมบูรณ์แล้วเปิดใหม่อีกครั้ง';
-
-  @override
-  String patch_auto_restart_countdown(int seconds) {
-    return 'รีสตาร์ทอัตโนมัติใน $seconds วินาที...';
-  }
 
   @override
   String get patch_ios_how_to_close_title => 'วิธีปิดแอป:';
@@ -1942,12 +1906,6 @@ class AppLocalizationsTh extends AppLocalizations {
 
   @override
   String get patch_ios_how_to_close_step3 => '3. ปัดขึ้นบนแอปเพื่อปิด';
-
-  @override
-  String get patch_button_restart_now => 'รีสตาร์ทตอนนี้';
-
-  @override
-  String get patch_button_understood => 'เข้าใจแล้ว';
 
   @override
   String get notifications_mark_all_read => 'อ่านทั้งหมด';

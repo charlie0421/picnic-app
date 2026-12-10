@@ -1744,19 +1744,6 @@ class AppLocalizationsKo extends AppLocalizations {
   String get button_update => '업데이트';
 
   @override
-  String get notification_patch_update_ready_title => '업데이트 준비 완료';
-
-  @override
-  String get notification_patch_update_ready_body =>
-      '앱을 종료 후 다시 열어 업데이트를 적용해주세요.';
-
-  @override
-  String get notification_patch_downloaded_title => '업데이트 다운로드 완료';
-
-  @override
-  String get notification_patch_downloaded_body => '앱을 재시작하여 업데이트를 적용해주세요.';
-
-  @override
   String label_setting_patch_number(int patchNumber) {
     return ' / 패치: $patchNumber';
   }
@@ -1853,30 +1840,8 @@ class AppLocalizationsKo extends AppLocalizations {
   String get patch_update_ready_title => '업데이트 준비 완료';
 
   @override
-  String get patch_update_ios_message =>
-      '새 업데이트가 다운로드되었습니다. 앱을 종료 후 다시 열어 업데이트를 적용해주세요.';
-
-  @override
-  String get patch_update_android_message =>
-      '새 업데이트가 다운로드되었습니다. 지금 앱을 재시작하여 업데이트를 적용할까요?';
-
-  @override
-  String get patch_button_later => '나중에';
-
-  @override
-  String get patch_button_restart => '재시작';
-
-  @override
-  String get patch_button_ok => '확인';
-
-  @override
   String get patch_update_ios_message_detailed =>
       '새 업데이트가 다운로드되어 적용 준비가 완료되었습니다. 앱을 완전히 종료한 후 다시 열어주세요.';
-
-  @override
-  String patch_auto_restart_countdown(int seconds) {
-    return '$seconds초 후 자동 재시작...';
-  }
 
   @override
   String get patch_ios_how_to_close_title => '앱 종료 방법:';
@@ -1889,12 +1854,6 @@ class AppLocalizationsKo extends AppLocalizations {
 
   @override
   String get patch_ios_how_to_close_step3 => '3. 앱 카드를 위로 스와이프하여 종료';
-
-  @override
-  String get patch_button_restart_now => '지금 재시작';
-
-  @override
-  String get patch_button_understood => '알겠습니다';
 
   @override
   String get notifications_mark_all_read => '모두 읽기';
