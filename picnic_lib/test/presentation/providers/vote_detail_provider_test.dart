@@ -1930,6 +1930,33 @@ void main() {
         await earlier;
         expect(notifier.hasCandidatesWithin(maxAge), isFalse);
       });
+
+      test('reports a pending candidate fetch until it settles', () async {
+        final notifier = await loaded();
+        expect(notifier.hasPendingCandidateFetch, isFalse);
+        final held = Completer<int?>();
+        tableGates['vote_item'] = (index) =>
+            index == 0 ? held.future : Future.value();
+        final pending = Future.value(notifier.fetch(voteId: 1));
+        await arrived(1);
+        expect(notifier.hasPendingCandidateFetch, isTrue);
+        held.complete(null);
+        await pending;
+        expect(notifier.hasPendingCandidateFetch, isFalse);
+      });
+
+      test('does not report a fetch whose response is discarded', () async {
+        final notifier = await loaded();
+        final held = Completer<int?>();
+        tableGates['vote_item'] = (index) =>
+            index == 0 ? held.future : Future.value();
+        final earlier = Future.value(notifier.fetch(voteId: 1));
+        await arrived(1);
+        await notifier.fetch(voteId: 1);
+        expect(notifier.hasPendingCandidateFetch, isFalse);
+        held.complete(null);
+        await earlier;
+      });
     });
   });
 

@@ -879,7 +879,8 @@ void main() {
     tester,
   ) async {
     await pumpPage(tester, stopIn: const Duration(minutes: 10));
-    now = now.add(voteCandidatesMaxAge - const Duration(milliseconds: 1));
+    // The design fixes five minutes; the test does not follow the constant.
+    now = now.add(const Duration(minutes: 5) - const Duration(milliseconds: 1));
     var refresh = pull(tester);
     await pump(tester, Duration.zero);
     await refresh;
@@ -895,6 +896,72 @@ void main() {
     expect(totalsRequests(), isEmpty);
     await dispose(tester);
   });
+
+  // 마감 득표수 요청이 실패해 대신 보낸 후보 조회가 응답하지 않는다. 화면은 8초 뒤
+  // 기다리기를 멈춘다. 그 뒤의 당김은 그 조회 뒤에서 기다리지 않고 새로 후보를 받는다
+  // (교차 리뷰 지적).
+  testWidgets(
+    'a pull after a candidate fetch the page stopped waiting for reloads the candidates',
+    (tester) async {
+      await pumpPage(tester);
+      final held = Completer<int?>();
+      tableGates['vote_item'] = (index) => switch (index) {
+        0 => Future.value(500),
+        1 => held.future,
+        _ => Future.value(),
+      };
+      expire(tester);
+      await pump(tester, const Duration(seconds: 3));
+      expect(totalsRequests(), hasLength(1));
+      expect(candidateRequests(), hasLength(1), reason: 'the fallback is held');
+      await pumpSeconds(tester, 9);
+
+      now = now.add(voteEndedPollGrace);
+      serveTotal(6000);
+      final refresh = pull(tester);
+      await pump(tester, Duration.zero);
+      expect(candidateRequests(), hasLength(2));
+      expect(shownTotal(tester), 6000);
+
+      held.complete(null);
+      await pump(tester, Duration.zero);
+      await refresh;
+      expect(
+        shownTotal(tester),
+        6000,
+        reason: 'the older response is discarded',
+      );
+      await dispose(tester);
+    },
+  );
+
+  // 화면이 아직 그 후보 조회를 기다리는 동안의 당김은 거기에 합류한다. 무거운 조회를
+  // 또 보내지 않는다.
+  testWidgets(
+    'a pull while the page still waits for a candidate fetch joins it',
+    (tester) async {
+      await pumpPage(tester);
+      final held = Completer<int?>();
+      tableGates['vote_item'] = (index) => switch (index) {
+        0 => Future.value(500),
+        1 => held.future,
+        _ => Future.value(),
+      };
+      expire(tester);
+      await pump(tester, const Duration(seconds: 3));
+      expect(candidateRequests(), hasLength(1));
+      final refresh = pull(tester);
+      await pump(tester, Duration.zero);
+      expect(candidateRequests(), hasLength(1));
+      expect(getRequests('vote'), hasLength(1));
+
+      held.complete(null);
+      await pump(tester, Duration.zero);
+      await refresh;
+      expect(candidateRequests(), hasLength(1));
+      await dispose(tester);
+    },
+  );
 
   testWidgets(
     'a manual refresh reloads the candidates when the candidate set changed',

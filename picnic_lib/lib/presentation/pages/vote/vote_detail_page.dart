@@ -395,17 +395,21 @@ class VoteDetailPageState extends ConsumerState<VoteDetailPage>
     // Pulls repeat every few seconds near a deadline, and the candidate query
     // is the heaviest one. A recent list only needs its totals; an old or
     // missing one reloads the candidates too (PICNIC-3392).
-    final hasRecentCandidates = ref
-        .read(
-          asyncVoteItemListProvider(
-            voteId: widget.voteId,
-            votePortal: widget.votePortal,
-          ).notifier,
-        )
-        .hasCandidatesWithin(voteCandidatesMaxAge);
+    final items = ref.read(
+      asyncVoteItemListProvider(
+        voteId: widget.voteId,
+        votePortal: widget.votePortal,
+      ).notifier,
+    );
+    // A candidate query this page stopped waiting for can hang far longer
+    // than its eight seconds. The totals would wait behind it, so the pull
+    // starts a new candidate query instead.
+    final reloadCandidates =
+        !items.hasCandidatesWithin(voteCandidatesMaxAge) ||
+        (_fullRefresh == null && items.hasPendingCandidateFetch);
     return _refreshDetailsAndItems(
       notBefore: vote != null && _hasEnded(vote) ? vote.stopAt : null,
-      reloadCandidates: !hasRecentCandidates,
+      reloadCandidates: reloadCandidates,
     );
   }
 

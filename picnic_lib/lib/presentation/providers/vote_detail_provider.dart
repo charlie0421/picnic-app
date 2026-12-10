@@ -146,6 +146,10 @@ class AsyncVoteItemList extends _$AsyncVoteItemList {
   bool get _isWriterPending =>
       _pendingFetches.any((order) => order > _publishedFetch);
 
+  /// [_isWriterPending] 을 화면에 알린다. 화면이 기다리기를 멈춘 조회가 아직 진행 중이면,
+  /// 수동 새로고침은 그 뒤에서 득표수를 기다리지 않고 후보를 새로 받는다 (PICNIC-3392).
+  bool get hasPendingCandidateFetch => _isWriterPending;
+
   /// [order] 보다 늦게 시작한 build 가 진행 중인지.
   ///
   /// build 가 진행 중일 때 목록에 쓰면, 이 프로바이더의 future 를 기다리는 쪽(화면의
