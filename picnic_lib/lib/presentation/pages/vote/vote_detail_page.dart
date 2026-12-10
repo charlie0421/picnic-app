@@ -395,45 +395,41 @@ class VoteDetailPageState extends ConsumerState<VoteDetailPage>
     // Pulls repeat every few seconds near a deadline, and the candidate query
     // is the heaviest one. A recent list only needs its totals; an old or
     // missing one reloads the candidates too (PICNIC-3392).
-    final items = ref.read(
-      asyncVoteItemListProvider(
-        voteId: widget.voteId,
-        votePortal: widget.votePortal,
-      ).notifier,
-    );
-    final notBefore = vote != null && _hasEnded(vote) ? vote.stopAt : null;
-    // A pending candidate query can hang far longer than the eight seconds
-    // this page waits for it. A new totals request would wait behind it, so a
-    // pull that cannot join the pending refresh starts a new candidate query
-    // instead.
-    final reloadCandidates =
-        !items.hasCandidatesWithin(voteCandidatesMaxAge) ||
-        (!_canJoinFullRefresh(notBefore) && items.hasPendingCandidateFetch);
+    final hasRecentCandidates = ref
+        .read(
+          asyncVoteItemListProvider(
+            voteId: widget.voteId,
+            votePortal: widget.votePortal,
+          ).notifier,
+        )
+        .hasCandidatesWithin(voteCandidatesMaxAge);
     return _refreshDetailsAndItems(
-      notBefore: notBefore,
-      reloadCandidates: reloadCandidates,
+      notBefore: vote != null && _hasEnded(vote) ? vote.stopAt : null,
+      reloadCandidates: !hasRecentCandidates,
+      supersedePendingFetch: true,
     );
   }
-
-  /// Whether [_fullRefresh] can stand in for a refresh that must start no
-  /// earlier than [notBefore]. A pre-deadline request may contain
-  /// pre-deadline totals, so only a request started after the deadline can
-  /// stand in for the final refresh.
-  bool _canJoinFullRefresh(DateTime? notBefore) =>
-      _fullRefresh != null &&
-      (notBefore == null || !_fullRefreshStartedAt!.isBefore(notBefore));
 
   /// Refreshes the vote and its items. [reloadCandidates] false reloads only
   /// the totals, falling back to the candidates when the totals cannot bring
   /// the list in line with the server (PICNIC-3392).
+  ///
+  /// [supersedePendingFetch] lets the totals path send a newer candidate
+  /// query instead of waiting for a pending one. A pending query can hang far
+  /// longer than the eight seconds this page waits for it.
   Future<void> _refreshDetailsAndItems({
     DateTime? notBefore,
     bool reloadCandidates = true,
+    bool supersedePendingFetch = false,
   }) {
     if (!mounted) return Future.value();
-    // A refresh that reloads only the totals cannot stand in for one that
-    // must reload the candidates.
-    final isRecentEnough = _canJoinFullRefresh(notBefore);
+    // A pre-deadline request may contain pre-deadline totals. Only a request
+    // started after the deadline can stand in for the final refresh. And a
+    // refresh that reloads only the totals cannot stand in for one that must
+    // reload the candidates.
+    final isRecentEnough =
+        _fullRefresh != null &&
+        (notBefore == null || !_fullRefreshStartedAt!.isBefore(notBefore));
     if (isRecentEnough &&
         (!reloadCandidates || _fullRefreshReloadsCandidates)) {
       return _fullRefresh!;
@@ -448,6 +444,7 @@ class VoteDetailPageState extends ConsumerState<VoteDetailPage>
     return _fullRefresh = _performFullRefresh(
       ++_refreshGeneration,
       reloadCandidates: reloadCandidates,
+      supersedePendingFetch: supersedePendingFetch,
       detail: detail,
     );
   }
@@ -455,6 +452,7 @@ class VoteDetailPageState extends ConsumerState<VoteDetailPage>
   Future<void> _performFullRefresh(
     int generation, {
     required bool reloadCandidates,
+    required bool supersedePendingFetch,
     Future<void>? detail,
   }) async {
     final voteId = widget.voteId;
@@ -480,7 +478,11 @@ class VoteDetailPageState extends ConsumerState<VoteDetailPage>
         else
           ref
               .read(items.notifier)
-              .refreshVoteTotalsOrFetch(voteId: voteId, votePortal: portal)
+              .refreshVoteTotalsOrFetch(
+                voteId: voteId,
+                votePortal: portal,
+                supersedePendingFetch: supersedePendingFetch,
+              )
               .timeout(const Duration(seconds: 8), onTimeout: () {}),
       ]);
     } catch (error, stackTrace) {

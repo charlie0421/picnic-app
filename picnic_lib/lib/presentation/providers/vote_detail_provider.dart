@@ -146,10 +146,6 @@ class AsyncVoteItemList extends _$AsyncVoteItemList {
   bool get _isWriterPending =>
       _pendingFetches.any((order) => order > _publishedFetch);
 
-  /// [_isWriterPending] 을 화면에 알린다. 화면이 기다리기를 멈춘 조회가 아직 진행 중이면,
-  /// 수동 새로고침은 그 뒤에서 득표수를 기다리지 않고 후보를 새로 받는다 (PICNIC-3392).
-  bool get hasPendingCandidateFetch => _isWriterPending;
-
   /// [order] 보다 늦게 시작한 build 가 진행 중인지.
   ///
   /// build 가 진행 중일 때 목록에 쓰면, 이 프로바이더의 future 를 기다리는 쪽(화면의
@@ -377,16 +373,30 @@ class AsyncVoteItemList extends _$AsyncVoteItemList {
   ///
   /// 성공하면 목록은 이 호출이 시작한 뒤에 서버가 답한 값이다. 득표수 요청으로 목록을
   /// 맞추지 못하면 전체 목록을 다시 받고, 그것도 실패하면 목록을 그대로 둔다.
+  ///
+  /// [supersedePendingFetch] 가 true 면 진행 중인 전체 조회를 기다리지 않는다. 기다려야
+  /// 할 때 순번이 더 늦은 전체 조회를 build 가 아닌 [fetch] 로 보낸다. 진행 중인 조회의
+  /// 응답은 순번 규칙에 따라 버려지고, 새 조회가 실패해도 목록은 그대로다. 수동
+  /// 새로고침이 쓴다. 화면이 기다리기를 멈춘 조회는 끝없이 걸려 있을 수 있다.
   Future<void> refreshVoteTotalsOrFetch({
     required int voteId,
     VotePortal votePortal = VotePortal.vote,
+    bool supersedePendingFetch = false,
   }) async {
+    if (supersedePendingFetch && _isWriterPending) {
+      await fetch(voteId: voteId, votePortal: votePortal);
+      return;
+    }
     var (outcome, order) = await _loadTotalsAfterFetches(
       voteId: voteId,
       votePortal: votePortal,
     );
     if (outcome == _TotalsOutcome.unordered ||
         outcome == _TotalsOutcome.overtaken) {
+      if (supersedePendingFetch && _isWriterPending) {
+        await fetch(voteId: voteId, votePortal: votePortal);
+        return;
+      }
       // 응답을 목록에 쓰지 못했다. 가벼운 요청으로 한 번 더 받는다.
       //
       // unordered: 이 응답보다 늦게 시작한 요청의 값이 목록에 있다. 재시도로 늦게 서버에
@@ -406,8 +416,9 @@ class AsyncVoteItemList extends _$AsyncVoteItemList {
     }
 
     // 득표수만으로는 목록을 맞추지 못했다. 진행 중인 전체 조회가 목록을 맞출 수 있으므로,
-    // 무거운 조회를 또 보내지 않고 그 조회가 끝나기를 기다린다.
-    while (ref.mounted && _isWriterPending) {
+    // 무거운 조회를 또 보내지 않고 그 조회가 끝나기를 기다린다. [supersedePendingFetch]
+    // 면 기다리지 않고 아래에서 새로 받는다.
+    while (!supersedePendingFetch && ref.mounted && _isWriterPending) {
       await _nextFetchSettled();
     }
     if (!ref.mounted) return;

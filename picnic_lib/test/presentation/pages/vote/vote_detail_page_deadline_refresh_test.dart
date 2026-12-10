@@ -4,6 +4,7 @@ import 'dart:convert';
 import 'package:clock/clock.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:picnic_lib/data/models/vote/vote.dart';
 import 'package:picnic_lib/presentation/pages/vote/vote_deadline_refresh.dart';
 import 'package:picnic_lib/presentation/widgets/vote/list/countdown_timer.dart';
 import 'package:picnic_lib/presentation/providers/vote_detail_provider.dart';
@@ -151,6 +152,12 @@ void main() {
   int? shownTotal(WidgetTester tester) => ProviderScope.containerOf(
     tester.element(find.byType(VoteDetailPage)),
   ).read(asyncVoteItemListProvider(voteId: 1)).value?.single?.voteTotal;
+
+  /// 화면의 목록.
+  List<VoteItemModel?>? shownItems(WidgetTester tester) =>
+      ProviderScope.containerOf(
+        tester.element(find.byType(VoteDetailPage)),
+      ).read(asyncVoteItemListProvider(voteId: 1)).value;
 
   Future<void> pumpSeconds(WidgetTester tester, int seconds) async {
     for (var i = 0; i < seconds; i++) {
@@ -990,6 +997,94 @@ void main() {
 
       held.complete(null);
       await pump(tester, Duration.zero);
+      expect(shownTotal(tester), 6000);
+      await dispose(tester);
+    },
+  );
+
+  // 화면이 기다리기를 멈춘 마감 득표수 요청이 당김 뒤에 실패해 후보 조회를 띄운다.
+  // 당김의 득표수 응답은 후보 구성이 다르다. 당김은 그 후보 조회 뒤에서 기다리지 않고
+  // 후보를 새로 받는다 (교차 리뷰 재검증 지적).
+  testWidgets(
+    'a pull whose totals mismatch does not wait behind a candidate fetch started after it',
+    (tester) async {
+      await pumpPage(tester);
+      final deadlineTotals = Completer<int?>();
+      final pullTotals = Completer<int?>();
+      final abandoned = Completer<int?>();
+      tableGates['vote_item'] = (index) => switch (index) {
+        0 => deadlineTotals.future,
+        1 => pullTotals.future,
+        2 => abandoned.future,
+        _ => Future.value(),
+      };
+      expire(tester);
+      await pump(tester, const Duration(seconds: 3));
+      expect(totalsRequests(), hasLength(1));
+      now = now.add(voteEndedPollGrace);
+      await pumpSeconds(tester, 9);
+      expect(getRequests('vote_item'), hasLength(1), reason: 'no polling');
+
+      rawTableBodies['vote_item'] = jsonEncode([
+        _voteItemRow(id: 1, voteTotal: 6000),
+        _voteItemRow(id: 2, voteTotal: 100),
+      ]);
+      final refresh = pull(tester);
+      await pump(tester, Duration.zero);
+      expect(totalsRequests(), hasLength(2));
+      deadlineTotals.complete(500);
+      await pump(tester, Duration.zero);
+      expect(candidateRequests(), hasLength(1), reason: 'the late fallback');
+
+      pullTotals.complete(null);
+      await pump(tester, Duration.zero);
+      expect(candidateRequests(), hasLength(2));
+      expect(shownItems(tester), hasLength(2));
+      await refresh;
+
+      abandoned.complete(null);
+      await pump(tester, Duration.zero);
+      expect(shownItems(tester), hasLength(2));
+      await dispose(tester);
+    },
+  );
+
+  // 투표 뒤의 다른 조회(JMA 투표 성공 등)가 진행 중일 때 당긴다. 당김이 보낸 조회가
+  // 실패해도, 그 조회가 앞선 조회의 성공을 버리고 목록을 비우면 안 된다 (교차 리뷰
+  // 재검증 지적).
+  testWidgets(
+    'a failed pull over a healthy candidate fetch keeps the list that fetch brought',
+    (tester) async {
+      await pumpPage(tester);
+      final healthy = Completer<int?>();
+      final pulled = Completer<int?>();
+      tableGates['vote_item'] = (index) => switch (index) {
+        0 => healthy.future,
+        1 => pulled.future,
+        _ => Future.value(),
+      };
+      serveTotal(6000);
+      final container = ProviderScope.containerOf(
+        tester.element(find.byType(VoteDetailPage)),
+      );
+      unawaited(
+        Future.sync(
+          () => container
+              .read(asyncVoteItemListProvider(voteId: 1).notifier)
+              .fetch(voteId: 1),
+        ),
+      );
+      await pump(tester, Duration.zero);
+      expect(candidateRequests(), hasLength(1));
+
+      final refresh = pull(tester);
+      await pump(tester, Duration.zero);
+      healthy.complete(null);
+      await pump(tester, Duration.zero);
+      pulled.complete(500);
+      await pump(tester, Duration.zero);
+      await refresh;
+      expect(shownItems(tester), hasLength(1));
       expect(shownTotal(tester), 6000);
       await dispose(tester);
     },

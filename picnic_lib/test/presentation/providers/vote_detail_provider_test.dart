@@ -1854,6 +1854,133 @@ void main() {
       });
     });
 
+    // 수동 새로고침은 진행 중인 전체 조회를 기다리지 않는다. 화면이 기다리기를 멈춘
+    // 조회는 끝없이 걸려 있을 수 있다 (PICNIC-3392 1단계 교차 리뷰).
+    group('superseding a pending fetch', () {
+      test(
+        'sends a newer fetch over one in flight and drops its answer',
+        () async {
+          final notifier = await loaded();
+          final held = Completer<int?>();
+          tableGates['vote_item'] = (index) =>
+              index == 0 ? held.future : Future.value();
+          final earlier = Future.value(notifier.fetch(voteId: 1));
+          await arrived(1);
+          serve([row(10, 900), row(11, 300)]);
+
+          await notifier.refreshVoteTotalsOrFetch(
+            voteId: 1,
+            supersedePendingFetch: true,
+          );
+          expect(listed(), [(10, 900), (11, 300)]);
+          expect(totalsRequests(), 0);
+          expect(fullRequests(), 2);
+
+          held.complete(null);
+          await earlier;
+          expect(listed(), [
+            (10, 900),
+            (11, 300),
+          ], reason: 'the older answer is dropped');
+        },
+      );
+
+      test(
+        'keeps what the pending fetch brought when the newer one fails',
+        () async {
+          final notifier = await loaded();
+          final healthy = Completer<int?>();
+          final newer = Completer<int?>();
+          tableGates['vote_item'] = (index) => switch (index) {
+            0 => healthy.future,
+            1 => newer.future,
+            _ => Future.value(),
+          };
+          serve([row(10, 900), row(11, 300)]);
+          final pending = Future.value(notifier.fetch(voteId: 1));
+          await arrived(1);
+          final refreshed = notifier.refreshVoteTotalsOrFetch(
+            voteId: 1,
+            supersedePendingFetch: true,
+          );
+          await arrived(2);
+
+          healthy.complete(null);
+          await pending;
+          newer.complete(500);
+          await refreshed;
+          expect(listed(), [(10, 900), (11, 300)]);
+        },
+      );
+
+      test(
+        'does not wait for a fetch started after its totals request',
+        () async {
+          final notifier = await loaded();
+          final totals = Completer<int?>();
+          final later = Completer<int?>();
+          tableGates['vote_item'] = (index) => switch (index) {
+            0 => totals.future,
+            1 => later.future,
+            _ => Future.value(),
+          };
+          serve([row(10, 900), row(11, 300), row(12, 100)]);
+          var done = false;
+          final refreshed = notifier
+              .refreshVoteTotalsOrFetch(voteId: 1, supersedePendingFetch: true)
+              .then((_) => done = true);
+          await arrived(1);
+          final pending = Future.value(notifier.fetch(voteId: 1));
+          await arrived(2);
+
+          totals.complete(null);
+          await pumpEventQueue();
+          expect(done, isTrue);
+          expect(listed(), [(10, 900), (11, 300), (12, 100)]);
+          expect(fullRequests(), 2);
+
+          later.complete(null);
+          await Future.wait([pending, refreshed]);
+          expect(listed(), hasLength(3));
+        },
+      );
+
+      test(
+        'does not wait for a build that overtook its totals request',
+        () async {
+          final notifier = await loaded();
+          final totals = Completer<int?>();
+          final build = Completer<int?>();
+          tableGates['vote_item'] = (index) => switch (index) {
+            0 => totals.future,
+            1 => build.future,
+            _ => Future.value(),
+          };
+          serve([row(10, 900), row(11, 300)]);
+          var done = false;
+          final refreshed = notifier
+              .refreshVoteTotalsOrFetch(voteId: 1, supersedePendingFetch: true)
+              .then((_) => done = true);
+          await arrived(1);
+          final rebuilt = container.refresh(
+            asyncVoteItemListProvider(voteId: 1).future,
+          );
+          await arrived(2);
+
+          totals.complete(null);
+          await pumpEventQueue();
+          expect(done, isTrue);
+          expect(listed(), [(10, 900), (11, 300)]);
+          expect(fullRequests(), 2);
+
+          build.complete(null);
+          await Future.wait([rebuilt, refreshed]);
+          await pumpEventQueue();
+          expect(listed(), [(10, 900), (11, 300)]);
+        },
+      );
+    });
+
     // 수동 새로고침이 후보까지 다시 받을지 정할 때 쓴다 (PICNIC-3392 1단계).
     group('candidates age', () {
       const maxAge = Duration(minutes: 5);
@@ -1929,33 +2056,6 @@ void main() {
         held.complete(null);
         await earlier;
         expect(notifier.hasCandidatesWithin(maxAge), isFalse);
-      });
-
-      test('reports a pending candidate fetch until it settles', () async {
-        final notifier = await loaded();
-        expect(notifier.hasPendingCandidateFetch, isFalse);
-        final held = Completer<int?>();
-        tableGates['vote_item'] = (index) =>
-            index == 0 ? held.future : Future.value();
-        final pending = Future.value(notifier.fetch(voteId: 1));
-        await arrived(1);
-        expect(notifier.hasPendingCandidateFetch, isTrue);
-        held.complete(null);
-        await pending;
-        expect(notifier.hasPendingCandidateFetch, isFalse);
-      });
-
-      test('does not report a fetch whose response is discarded', () async {
-        final notifier = await loaded();
-        final held = Completer<int?>();
-        tableGates['vote_item'] = (index) =>
-            index == 0 ? held.future : Future.value();
-        final earlier = Future.value(notifier.fetch(voteId: 1));
-        await arrived(1);
-        await notifier.fetch(voteId: 1);
-        expect(notifier.hasPendingCandidateFetch, isFalse);
-        held.complete(null);
-        await earlier;
       });
     });
   });
