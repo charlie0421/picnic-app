@@ -963,6 +963,38 @@ void main() {
     },
   );
 
+  // 마감 전에 시작한 새로고침에는 마감 뒤 당김이 합류할 수 없다. 그 새로고침의 후보
+  // 조회가 걸려 있으면, 득표수 요청은 그 뒤에서 기다린다. 후보를 새로 받는다.
+  testWidgets(
+    'a post-deadline pull behind a pre-deadline candidate fetch reloads the candidates',
+    (tester) async {
+      await pumpPage(tester);
+      final held = Completer<int?>();
+      tableGates['vote_item'] = (index) => switch (index) {
+        0 => Future.value(500),
+        1 => held.future,
+        _ => Future.value(),
+      };
+      unawaited(pull(tester));
+      await pump(tester, Duration.zero);
+      expect(totalsRequests(), hasLength(1));
+      expect(candidateRequests(), hasLength(1));
+
+      expire(tester);
+      serveTotal(6000);
+      final refresh = pull(tester);
+      await pump(tester, Duration.zero);
+      expect(candidateRequests(), hasLength(2));
+      expect(shownTotal(tester), 6000);
+      await refresh;
+
+      held.complete(null);
+      await pump(tester, Duration.zero);
+      expect(shownTotal(tester), 6000);
+      await dispose(tester);
+    },
+  );
+
   testWidgets(
     'a manual refresh reloads the candidates when the candidate set changed',
     (tester) async {
