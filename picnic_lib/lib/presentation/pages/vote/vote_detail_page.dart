@@ -56,6 +56,11 @@ import 'package:picnic_lib/presentation/widgets/vote/vote_item_request/vote_item
 /// jank.
 const Duration _kScrollGateMaxHold = Duration(seconds: 8);
 
+/// How long a manual refresh trusts the candidates the page already has.
+/// Within it a pull reloads only the totals; past it the candidates too, so
+/// name and image changes still show up (PICNIC-3392).
+const voteCandidatesMaxAge = Duration(minutes: 5);
+
 class VoteDetailPage extends ConsumerStatefulWidget {
   final int voteId;
   final VotePortal votePortal;
@@ -387,8 +392,20 @@ class VoteDetailPageState extends ConsumerState<VoteDetailPage>
       if (_hasEnded(vote)) _refreshedDeadline = vote.stopAt;
       setState(() => _updateLocalStatus(vote));
     }
+    // Pulls repeat every few seconds near a deadline, and the candidate query
+    // is the heaviest one. A recent list only needs its totals; an old or
+    // missing one reloads the candidates too (PICNIC-3392).
+    final hasRecentCandidates = ref
+        .read(
+          asyncVoteItemListProvider(
+            voteId: widget.voteId,
+            votePortal: widget.votePortal,
+          ).notifier,
+        )
+        .hasCandidatesWithin(voteCandidatesMaxAge);
     return _refreshDetailsAndItems(
       notBefore: vote != null && _hasEnded(vote) ? vote.stopAt : null,
+      reloadCandidates: !hasRecentCandidates,
     );
   }
 
