@@ -1090,6 +1090,173 @@ void main() {
     },
   );
 
+  // 마감 전 다른 조회(JMA 투표 성공 등)가 걸려 있어 마감 새로고침의 득표수 경로가 그
+  // 뒤에서 기다린다. 그 사이의 당김은 합류만 하면 그 조회를 넘지 못한다 (2차 재검증 지적).
+  testWidgets(
+    'a pull during a final refresh stuck behind a pending fetch gets the totals now',
+    (tester) async {
+      await pumpPage(tester);
+      final background = Completer<int?>();
+      tableGates['vote_item'] = (index) => switch (index) {
+        0 => background.future,
+        _ => Future.value(),
+      };
+      final container = ProviderScope.containerOf(
+        tester.element(find.byType(VoteDetailPage)),
+      );
+      unawaited(
+        Future.sync(
+          () => container
+              .read(asyncVoteItemListProvider(voteId: 1).notifier)
+              .fetch(voteId: 1),
+        ),
+      );
+      await pump(tester, Duration.zero);
+      expect(candidateRequests(), hasLength(1));
+
+      expire(tester);
+      await pump(tester, const Duration(seconds: 3));
+      expect(getRequests('vote'), hasLength(1));
+      expect(totalsRequests(), isEmpty, reason: 'waits for the fetch');
+
+      serveTotal(6000);
+      final refresh = pull(tester);
+      await pump(tester, Duration.zero);
+      expect(shownTotal(tester), 6000);
+
+      background.complete(null);
+      await pump(tester, Duration.zero);
+      await refresh;
+      expect(shownTotal(tester), 6000);
+      await dispose(tester);
+    },
+  );
+
+  // 득표수가 맞지 않은 마감 새로고침이 그 뒤에 시작한 다른 조회를 기다린다. 그 사이의
+  // 당김은 합류하지 않는다 (2차 재검증 지적).
+  testWidgets(
+    'a pull during a final refresh waiting behind a later fetch gets the candidates now',
+    (tester) async {
+      await pumpPage(tester);
+      final deadlineTotals = Completer<int?>();
+      final background = Completer<int?>();
+      tableGates['vote_item'] = (index) => switch (index) {
+        0 => deadlineTotals.future,
+        1 => background.future,
+        _ => Future.value(),
+      };
+      rawTableBodies['vote_item'] = jsonEncode([
+        _voteItemRow(id: 1, voteTotal: 6000),
+        _voteItemRow(id: 2, voteTotal: 100),
+      ]);
+      expire(tester);
+      await pump(tester, const Duration(seconds: 3));
+      expect(totalsRequests(), hasLength(1));
+      final container = ProviderScope.containerOf(
+        tester.element(find.byType(VoteDetailPage)),
+      );
+      unawaited(
+        Future.sync(
+          () => container
+              .read(asyncVoteItemListProvider(voteId: 1).notifier)
+              .fetch(voteId: 1),
+        ),
+      );
+      await pump(tester, Duration.zero);
+      deadlineTotals.complete(null);
+      await pump(tester, Duration.zero);
+      expect(candidateRequests(), hasLength(1), reason: 'the refresh waits');
+
+      final refresh = pull(tester);
+      await pump(tester, Duration.zero);
+      expect(candidateRequests(), hasLength(2));
+      expect(shownItems(tester), hasLength(2));
+
+      background.complete(null);
+      await pump(tester, Duration.zero);
+      await refresh;
+      expect(shownItems(tester), hasLength(2));
+      await dispose(tester);
+    },
+  );
+
+  // 앞선 당김이 시작한 새로고침은 진행 중인 조회를 기다리지 않는다. 마감 새로고침이 아직
+  // 기다려도, 다음 당김은 그 새로고침에 합류한다.
+  testWidgets(
+    'a second pull joins the first pull refresh while the final refresh still waits',
+    (tester) async {
+      await pumpPage(tester);
+      final background = Completer<int?>();
+      final superseding = Completer<int?>();
+      tableGates['vote_item'] = (index) => switch (index) {
+        0 => background.future,
+        1 => superseding.future,
+        _ => Future.value(),
+      };
+      final container = ProviderScope.containerOf(
+        tester.element(find.byType(VoteDetailPage)),
+      );
+      unawaited(
+        Future.sync(
+          () => container
+              .read(asyncVoteItemListProvider(voteId: 1).notifier)
+              .fetch(voteId: 1),
+        ),
+      );
+      await pump(tester, Duration.zero);
+      expire(tester);
+      await pump(tester, const Duration(seconds: 3));
+      expect(totalsRequests(), isEmpty, reason: 'the final refresh waits');
+
+      final first = pull(tester);
+      await pump(tester, Duration.zero);
+      expect(candidateRequests(), hasLength(2));
+      final second = pull(tester);
+      await pump(tester, Duration.zero);
+      expect(candidateRequests(), hasLength(2));
+
+      superseding.complete(null);
+      background.complete(null);
+      await pump(tester, Duration.zero);
+      await Future.wait([first, second]);
+      await dispose(tester);
+    },
+  );
+
+  // 후보를 다시 받는 새로고침(투표 시작)은 진행 중인 조회 뒤에서 기다리지 않는다. 다른
+  // 득표수 새로고침이 그 뒤에서 기다려도, 당김은 그 새로고침에 합류한다.
+  testWidgets(
+    'a pull joins the start refresh while a totals refresh waits behind it',
+    (tester) async {
+      await pumpPage(tester, upcoming: true);
+      final reload = Completer<int?>();
+      tableGates['vote_item'] = (index) => switch (index) {
+        0 => reload.future,
+        _ => Future.value(),
+      };
+      now = now.add(const Duration(seconds: 10));
+      tester.widget<CountdownTimer>(find.byType(CountdownTimer)).onRefresh!();
+      await pump(tester, Duration.zero);
+      expect(candidateRequests(), hasLength(1));
+      final rollback =
+          ProviderScope.containerOf(tester.element(find.byType(VoteDetailPage)))
+              .read(asyncVoteItemListProvider(voteId: 1).notifier)
+              .refreshVoteTotalsOrFetch(voteId: 1);
+      await pump(tester, Duration.zero);
+      expect(totalsRequests(), isEmpty, reason: 'the rollback waits');
+
+      final refresh = pull(tester);
+      await pump(tester, Duration.zero);
+      expect(candidateRequests(), hasLength(1));
+      expect(getRequests('vote'), hasLength(1));
+
+      reload.complete(null);
+      await pump(tester, Duration.zero);
+      await Future.wait([refresh, rollback]);
+      await dispose(tester);
+    },
+  );
+
   testWidgets(
     'a manual refresh reloads the candidates when the candidate set changed',
     (tester) async {

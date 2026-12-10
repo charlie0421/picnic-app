@@ -94,6 +94,7 @@ class VoteDetailPageState extends ConsumerState<VoteDetailPage>
   Future<void>? _fullRefresh;
   DateTime? _fullRefreshStartedAt;
   bool _fullRefreshReloadsCandidates = false;
+  bool _fullRefreshSupersedes = false;
 
   /// The detail request of [_fullRefresh].
   Future<void>? _detailRefresh;
@@ -426,21 +427,24 @@ class VoteDetailPageState extends ConsumerState<VoteDetailPage>
     // A pre-deadline request may contain pre-deadline totals. Only a request
     // started after the deadline can stand in for the final refresh. And a
     // refresh that reloads only the totals cannot stand in for one that must
-    // reload the candidates.
+    // reload the candidates. Nor can a totals refresh that waits behind a
+    // pending candidate query stand in for one that must not wait.
     final isRecentEnough =
         _fullRefresh != null &&
         (notBefore == null || !_fullRefreshStartedAt!.isBefore(notBefore));
     if (isRecentEnough &&
-        (!reloadCandidates || _fullRefreshReloadsCandidates)) {
+        (!reloadCandidates || _fullRefreshReloadsCandidates) &&
+        !(supersedePendingFetch && _fullRefreshWaitsForFetch())) {
       return _fullRefresh!;
     }
-    // A pending refresh that is recent enough but reloads only the totals
-    // already asked for the vote. Only the candidates are requested again.
+    // A pending refresh that is recent enough but cannot stand in already
+    // asked for the vote. Only the candidates are requested again.
     final detail = isRecentEnough ? _detailRefresh : null;
     if (detail == null) {
       _fullRefreshStartedAt = ref.read(voteDeadlineClockProvider).now();
     }
     _fullRefreshReloadsCandidates = reloadCandidates;
+    _fullRefreshSupersedes = supersedePendingFetch;
     return _fullRefresh = _performFullRefresh(
       ++_refreshGeneration,
       reloadCandidates: reloadCandidates,
@@ -448,6 +452,20 @@ class VoteDetailPageState extends ConsumerState<VoteDetailPage>
       detail: detail,
     );
   }
+
+  /// Whether [_fullRefresh] reloads only the totals without superseding, and
+  /// a totals refresh is waiting behind a pending candidate query.
+  bool _fullRefreshWaitsForFetch() =>
+      !_fullRefreshReloadsCandidates &&
+      !_fullRefreshSupersedes &&
+      ref
+          .read(
+            asyncVoteItemListProvider(
+              voteId: widget.voteId,
+              votePortal: widget.votePortal,
+            ).notifier,
+          )
+          .isTotalsRefreshWaitingForFetch;
 
   Future<void> _performFullRefresh(
     int generation, {

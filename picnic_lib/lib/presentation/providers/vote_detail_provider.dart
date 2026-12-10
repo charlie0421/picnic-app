@@ -158,6 +158,29 @@ class AsyncVoteItemList extends _$AsyncVoteItemList {
   Future<void> _nextFetchSettled() =>
       (_fetchSettled ??= Completer<void>()).future;
 
+  /// [_awaitPendingFetches] 안에서 기다리는 호출의 수.
+  int _fetchWaiters = 0;
+
+  /// 득표수 새로고침이 진행 중인 전체 조회 뒤에서 기다리는지. 화면의 수동 새로고침은
+  /// 그런 새로고침에 합류하지 않는다. 그 조회는 끝없이 걸려 있을 수 있다 (PICNIC-3392).
+  bool get isTotalsRefreshWaitingForFetch => _fetchWaiters > 0;
+
+  /// 목록을 채울 수 있는 전체 조회가 모두 끝나기를 기다린다. 기다릴 조회가 없으면 null
+  /// 이다(기다리지 않고 바로 다음 요청을 보낸다).
+  Future<void>? _awaitPendingFetches() {
+    if (!ref.mounted || !_isWriterPending) return null;
+    return () async {
+      _fetchWaiters++;
+      try {
+        while (ref.mounted && _isWriterPending) {
+          await _nextFetchSettled();
+        }
+      } finally {
+        _fetchWaiters--;
+      }
+    }();
+  }
+
   @override
   FutureOr<List<VoteItemModel?>> build({
     required int voteId,
@@ -418,9 +441,8 @@ class AsyncVoteItemList extends _$AsyncVoteItemList {
     // 득표수만으로는 목록을 맞추지 못했다. 진행 중인 전체 조회가 목록을 맞출 수 있으므로,
     // 무거운 조회를 또 보내지 않고 그 조회가 끝나기를 기다린다. [supersedePendingFetch]
     // 면 기다리지 않고 아래에서 새로 받는다.
-    while (!supersedePendingFetch && ref.mounted && _isWriterPending) {
-      await _nextFetchSettled();
-    }
+    final pending = supersedePendingFetch ? null : _awaitPendingFetches();
+    if (pending != null) await pending;
     if (!ref.mounted) return;
     // 득표수 요청보다 늦게 시작한 요청이 목록을 서버와 맞췄다.
     if (_appliedInSync && _appliedRequest > order) return;
@@ -435,9 +457,8 @@ class AsyncVoteItemList extends _$AsyncVoteItemList {
     required int voteId,
     required VotePortal votePortal,
   }) async {
-    while (ref.mounted && _isWriterPending) {
-      await _nextFetchSettled();
-    }
+    final pending = _awaitPendingFetches();
+    if (pending != null) await pending;
     return _loadTotals(voteId: voteId, votePortal: votePortal);
   }
 
