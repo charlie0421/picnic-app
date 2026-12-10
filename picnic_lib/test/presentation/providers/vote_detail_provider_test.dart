@@ -1870,7 +1870,7 @@ void main() {
 
           await notifier.refreshVoteTotalsOrFetch(
             voteId: 1,
-            supersedePendingFetch: true,
+            override: PendingFetchOverride(on: true),
           );
           expect(listed(), [(10, 900), (11, 300)]);
           expect(totalsRequests(), 0);
@@ -1901,7 +1901,7 @@ void main() {
           await arrived(1);
           final refreshed = notifier.refreshVoteTotalsOrFetch(
             voteId: 1,
-            supersedePendingFetch: true,
+            override: PendingFetchOverride(on: true),
           );
           await arrived(2);
 
@@ -1927,7 +1927,10 @@ void main() {
           serve([row(10, 900), row(11, 300), row(12, 100)]);
           var done = false;
           final refreshed = notifier
-              .refreshVoteTotalsOrFetch(voteId: 1, supersedePendingFetch: true)
+              .refreshVoteTotalsOrFetch(
+                voteId: 1,
+                override: PendingFetchOverride(on: true),
+              )
               .then((_) => done = true);
           await arrived(1);
           final pending = Future.value(notifier.fetch(voteId: 1));
@@ -1959,7 +1962,10 @@ void main() {
           serve([row(10, 900), row(11, 300)]);
           var done = false;
           final refreshed = notifier
-              .refreshVoteTotalsOrFetch(voteId: 1, supersedePendingFetch: true)
+              .refreshVoteTotalsOrFetch(
+                voteId: 1,
+                override: PendingFetchOverride(on: true),
+              )
               .then((_) => done = true);
           await arrived(1);
           final rebuilt = container.refresh(
@@ -1979,6 +1985,63 @@ void main() {
           expect(listed(), [(10, 900), (11, 300)]);
         },
       );
+
+      test('stops waiting when the override turns on', () async {
+        final notifier = await loaded();
+        final held = Completer<int?>();
+        tableGates['vote_item'] = (index) =>
+            index == 0 ? held.future : Future.value();
+        final earlier = Future.value(notifier.fetch(voteId: 1));
+        await arrived(1);
+        serve([row(10, 900), row(11, 300)]);
+        final override = PendingFetchOverride();
+        var done = false;
+        final refreshed = notifier
+            .refreshVoteTotalsOrFetch(voteId: 1, override: override)
+            .then((_) => done = true);
+        await pumpEventQueue();
+        expect(itemRequests(), hasLength(1), reason: 'waits for the fetch');
+
+        override.turnOn();
+        await pumpEventQueue();
+        expect(done, isTrue);
+        expect(listed(), [(10, 900), (11, 300)]);
+        expect(totalsRequests(), 0);
+        expect(fullRequests(), 2);
+
+        held.complete(null);
+        await Future.wait([earlier, refreshed]);
+        expect(listed(), [(10, 900), (11, 300)]);
+      });
+
+      test('an override turned on in flight also skips a later wait', () async {
+        final notifier = await loaded();
+        final totals = Completer<int?>();
+        final later = Completer<int?>();
+        tableGates['vote_item'] = (index) => switch (index) {
+          0 => totals.future,
+          1 => later.future,
+          _ => Future.value(),
+        };
+        serve([row(10, 900), row(11, 300), row(12, 100)]);
+        final override = PendingFetchOverride();
+        var done = false;
+        final refreshed = notifier
+            .refreshVoteTotalsOrFetch(voteId: 1, override: override)
+            .then((_) => done = true);
+        await arrived(1);
+        override.turnOn();
+        final pending = Future.value(notifier.fetch(voteId: 1));
+        await arrived(2);
+
+        totals.complete(null);
+        await pumpEventQueue();
+        expect(done, isTrue);
+        expect(listed(), [(10, 900), (11, 300), (12, 100)]);
+
+        later.complete(null);
+        await Future.wait([pending, refreshed]);
+      });
     });
 
     // 수동 새로고침이 후보까지 다시 받을지 정할 때 쓴다 (PICNIC-3392 1단계).

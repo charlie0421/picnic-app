@@ -1180,10 +1180,10 @@ void main() {
     },
   );
 
-  // 앞선 당김이 시작한 새로고침은 진행 중인 조회를 기다리지 않는다. 마감 새로고침이 아직
-  // 기다려도, 다음 당김은 그 새로고침에 합류한다.
+  // 첫 당김이 마감 새로고침을 깨워 후보를 새로 받는 동안, 다음 당김은 무거운 조회를 또
+  // 보내지 않는다.
   testWidgets(
-    'a second pull joins the first pull refresh while the final refresh still waits',
+    'a second pull adds no candidate query while the first one is in flight',
     (tester) async {
       await pumpPage(tester);
       final background = Completer<int?>();
@@ -1253,6 +1253,54 @@ void main() {
       reload.complete(null);
       await pump(tester, Duration.zero);
       await Future.wait([refresh, rollback]);
+      await dispose(tester);
+    },
+  );
+
+  // 당김이 득표수 요청이 오가는 마감 새로고침에 합류한 뒤, 다른 조회가 시작되고 마감
+  // 새로고침이 후보 불일치로 그 조회를 기다린다 (3차 재검증 지적).
+  testWidgets(
+    'a pull joined before the final refresh starts waiting still gets the candidates',
+    (tester) async {
+      await pumpPage(tester);
+      final deadlineTotals = Completer<int?>();
+      final background = Completer<int?>();
+      tableGates['vote_item'] = (index) => switch (index) {
+        0 => deadlineTotals.future,
+        1 => background.future,
+        _ => Future.value(),
+      };
+      rawTableBodies['vote_item'] = jsonEncode([
+        _voteItemRow(id: 1, voteTotal: 6000),
+        _voteItemRow(id: 2, voteTotal: 100),
+      ]);
+      expire(tester);
+      await pump(tester, const Duration(seconds: 3));
+      expect(totalsRequests(), hasLength(1));
+      final refresh = pull(tester);
+      await pump(tester, Duration.zero);
+      expect(getRequests('vote_item'), hasLength(1), reason: 'the pull joins');
+
+      final container = ProviderScope.containerOf(
+        tester.element(find.byType(VoteDetailPage)),
+      );
+      unawaited(
+        Future.sync(
+          () => container
+              .read(asyncVoteItemListProvider(voteId: 1).notifier)
+              .fetch(voteId: 1),
+        ),
+      );
+      await pump(tester, Duration.zero);
+      deadlineTotals.complete(null);
+      await pump(tester, Duration.zero);
+      expect(candidateRequests(), hasLength(2));
+      expect(shownItems(tester), hasLength(2));
+
+      background.complete(null);
+      await pump(tester, Duration.zero);
+      await refresh;
+      expect(shownItems(tester), hasLength(2));
       await dispose(tester);
     },
   );

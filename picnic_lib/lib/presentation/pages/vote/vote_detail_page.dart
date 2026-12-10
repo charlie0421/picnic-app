@@ -94,7 +94,10 @@ class VoteDetailPageState extends ConsumerState<VoteDetailPage>
   Future<void>? _fullRefresh;
   DateTime? _fullRefreshStartedAt;
   bool _fullRefreshReloadsCandidates = false;
-  bool _fullRefreshSupersedes = false;
+
+  /// Lets the totals leg of [_fullRefresh] stop waiting for a pending
+  /// candidate query. A joining pull turns it on (PICNIC-3392).
+  PendingFetchOverride? _fullRefreshOverride;
 
   /// The detail request of [_fullRefresh].
   Future<void>? _detailRefresh;
@@ -154,6 +157,7 @@ class VoteDetailPageState extends ConsumerState<VoteDetailPage>
       _refreshedDeadline = null;
       _refreshGeneration++;
       _fullRefresh = null;
+      _fullRefreshOverride = null;
       _detailRefresh = null;
     }
   }
@@ -415,9 +419,10 @@ class VoteDetailPageState extends ConsumerState<VoteDetailPage>
   /// the totals, falling back to the candidates when the totals cannot bring
   /// the list in line with the server (PICNIC-3392).
   ///
-  /// [supersedePendingFetch] lets the totals path send a newer candidate
-  /// query instead of waiting for a pending one. A pending query can hang far
-  /// longer than the eight seconds this page waits for it.
+  /// [supersedePendingFetch] lets the totals leg send a newer candidate query
+  /// instead of waiting for a pending one, also in a pending refresh it joins.
+  /// A pending query can hang far longer than the eight seconds this page
+  /// waits for it.
   Future<void> _refreshDetailsAndItems({
     DateTime? notBefore,
     bool reloadCandidates = true,
@@ -427,50 +432,39 @@ class VoteDetailPageState extends ConsumerState<VoteDetailPage>
     // A pre-deadline request may contain pre-deadline totals. Only a request
     // started after the deadline can stand in for the final refresh. And a
     // refresh that reloads only the totals cannot stand in for one that must
-    // reload the candidates. Nor can a totals refresh that waits behind a
-    // pending candidate query stand in for one that must not wait.
+    // reload the candidates.
     final isRecentEnough =
         _fullRefresh != null &&
         (notBefore == null || !_fullRefreshStartedAt!.isBefore(notBefore));
     if (isRecentEnough &&
-        (!reloadCandidates || _fullRefreshReloadsCandidates) &&
-        !(supersedePendingFetch && _fullRefreshWaitsForFetch())) {
+        (!reloadCandidates || _fullRefreshReloadsCandidates)) {
+      // The joined refresh stops waiting for a pending candidate query, now
+      // or whenever it would wait later.
+      if (supersedePendingFetch) _fullRefreshOverride?.turnOn();
       return _fullRefresh!;
     }
-    // A pending refresh that is recent enough but cannot stand in already
-    // asked for the vote. Only the candidates are requested again.
+    // A pending refresh that is recent enough but reloads only the totals
+    // already asked for the vote. Only the candidates are requested again.
     final detail = isRecentEnough ? _detailRefresh : null;
     if (detail == null) {
       _fullRefreshStartedAt = ref.read(voteDeadlineClockProvider).now();
     }
     _fullRefreshReloadsCandidates = reloadCandidates;
-    _fullRefreshSupersedes = supersedePendingFetch;
+    final override = _fullRefreshOverride = reloadCandidates
+        ? null
+        : PendingFetchOverride(on: supersedePendingFetch);
     return _fullRefresh = _performFullRefresh(
       ++_refreshGeneration,
       reloadCandidates: reloadCandidates,
-      supersedePendingFetch: supersedePendingFetch,
+      override: override,
       detail: detail,
     );
   }
 
-  /// Whether [_fullRefresh] reloads only the totals without superseding, and
-  /// a totals refresh is waiting behind a pending candidate query.
-  bool _fullRefreshWaitsForFetch() =>
-      !_fullRefreshReloadsCandidates &&
-      !_fullRefreshSupersedes &&
-      ref
-          .read(
-            asyncVoteItemListProvider(
-              voteId: widget.voteId,
-              votePortal: widget.votePortal,
-            ).notifier,
-          )
-          .isTotalsRefreshWaitingForFetch;
-
   Future<void> _performFullRefresh(
     int generation, {
     required bool reloadCandidates,
-    required bool supersedePendingFetch,
+    PendingFetchOverride? override,
     Future<void>? detail,
   }) async {
     final voteId = widget.voteId;
@@ -499,7 +493,7 @@ class VoteDetailPageState extends ConsumerState<VoteDetailPage>
               .refreshVoteTotalsOrFetch(
                 voteId: voteId,
                 votePortal: portal,
-                supersedePendingFetch: supersedePendingFetch,
+                override: override,
               )
               .timeout(const Duration(seconds: 8), onTimeout: () {}),
       ]);
