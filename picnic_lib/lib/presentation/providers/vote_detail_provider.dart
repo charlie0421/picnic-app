@@ -4,6 +4,7 @@ import 'dart:async';
 
 import 'package:picnic_lib/core/utils/logger.dart';
 import 'package:picnic_lib/data/models/vote/vote.dart';
+import 'package:picnic_lib/presentation/pages/vote/vote_deadline_refresh.dart';
 import 'package:picnic_lib/presentation/pages/vote/vote_detail_helper.dart';
 import 'package:picnic_lib/supabase_options.dart';
 import 'package:riverpod_annotation/riverpod_annotation.dart';
@@ -136,6 +137,10 @@ class AsyncVoteItemList extends _$AsyncVoteItemList {
   /// 전체 조회가 하나 끝나기를 기다리는 쪽이 쓴다. [_nextFetchSettled] 참고.
   Completer<void>? _fetchSettled;
 
+  /// 전체 조회의 결과를 마지막으로 목록에 반영한 시각. 득표수 요청은 이 값을 바꾸지
+  /// 않는다. 목록을 비운 build 실패는 이 값을 지운다. [hasCandidatesWithin] 참고.
+  DateTime? _candidatesLoadedAt;
+
   /// 응답이 오면 목록을 채울 수 있는 전체 조회가 진행 중인지. 더 늦게 시작한 조회가
   /// 이미 목록을 채웠으면 그 응답은 버려지므로 세지 않는다.
   bool get _isWriterPending =>
@@ -206,6 +211,7 @@ class AsyncVoteItemList extends _$AsyncVoteItemList {
       _publishedFetch = order;
       _appliedRequest = order;
       _appliedInSync = true;
+      _candidatesLoadedAt = ref.read(voteDeadlineClockProvider).now();
       final elapsedMs = DateTime.now().difference(startedAt).inMilliseconds;
       logger.d(
         '[VoteItems] fetch success voteId=$voteId count=${voteItemList.length} portal=$votePortal in ${elapsedMs}ms',
@@ -226,7 +232,10 @@ class AsyncVoteItemList extends _$AsyncVoteItemList {
       }
       // 이 조회가 build 의 것이면 Riverpod 이 아래의 빈 목록을 상태로 쓴다. 그 목록은
       // 서버의 후보 구성과 같다고 볼 수 없다. build 가 아니면 목록은 그대로다.
-      if (isBuild) _appliedInSync = false;
+      if (isBuild) {
+        _appliedInSync = false;
+        _candidatesLoadedAt = null;
+      }
       return [];
     } finally {
       _pendingFetches.remove(order);
@@ -234,6 +243,18 @@ class AsyncVoteItemList extends _$AsyncVoteItemList {
       _fetchSettled = null;
       settled?.complete();
     }
+  }
+
+  /// 전체 조회의 결과를 목록에 반영한 지 [maxAge] 가 안 됐는지.
+  ///
+  /// 반영한 적이 없으면 false 다. 기록한 시각이 지금보다 뒤면(기기 시계를 과거로
+  /// 돌렸으면) false 다. 그 목록을 계속 새것으로 보면 후보 이름·이미지 변경이 그만큼
+  /// 늦게 보인다 (PICNIC-3392).
+  bool hasCandidatesWithin(Duration maxAge) {
+    final loadedAt = _candidatesLoadedAt;
+    if (loadedAt == null) return false;
+    final age = ref.read(voteDeadlineClockProvider).now().difference(loadedAt);
+    return !age.isNegative && age < maxAge;
   }
 
   /// 폴링용 경량 쿼리: id, vote_total만 가져와서 기존 state를 업데이트
