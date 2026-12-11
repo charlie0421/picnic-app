@@ -2330,6 +2330,10 @@
   "@patch_update_ios_message_detailed": {
     "description": "Detailed message for iOS users explaining how to apply patch"
   },
+  "patch_update_soft_message": "নতুন একটি আপডেট প্রস্তুত। এখনই আপডেটটি প্রয়োগ করতে অ্যাপটি পুরোপুরি বন্ধ করে আবার খুলুন। অ্যাপটি ব্যবহার করতে থাকলে পরের বার খুললেই আপডেটটি প্রয়োগ হবে।",
+  "@patch_update_soft_message": {
+    "description": "Explains when a downloaded patch will apply"
+  },
   "patch_ios_how_to_close_title": "অ্যাপ বন্ধ করার উপায়:",
   "@patch_ios_how_to_close_title": {
     "description": "Title for iOS app close instructions"
@@ -2345,6 +2349,10 @@
   "patch_ios_how_to_close_step3": "৩. বন্ধ করতে অ্যাপের উপর সোয়াইপ করুন",
   "@patch_ios_how_to_close_step3": {
     "description": "Step 3 for closing app on iOS"
+  },
+  "patch_button_later": "পরে",
+  "@patch_button_later": {
+    "description": "Button to dismiss patch restart dialog"
   },
   "notifications_mark_all_read": "সব পড়ুন",
   "@notifications_mark_all_read": {

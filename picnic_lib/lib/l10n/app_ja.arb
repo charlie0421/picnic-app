@@ -2386,6 +2386,10 @@
   "@patch_update_ios_message_detailed": {
     "description": "Detailed message for iOS users explaining how to apply patch"
   },
+  "patch_update_soft_message": "新しいアップデートの準備ができました。今すぐ適用するには、アプリを完全に終了してから開き直してください。そのまま使い続ける場合は、次にアプリを開いたときにアップデートが適用されます。",
+  "@patch_update_soft_message": {
+    "description": "Explains when a downloaded patch will apply"
+  },
   "patch_ios_how_to_close_title": "アプリの終了方法:",
   "@patch_ios_how_to_close_title": {
     "description": "Title for iOS app close instructions"
@@ -2401,6 +2405,10 @@
   "patch_ios_how_to_close_step3": "3. アプリを上にスワイプして終了",
   "@patch_ios_how_to_close_step3": {
     "description": "Step 3 for closing app on iOS"
+  },
+  "patch_button_later": "後で",
+  "@patch_button_later": {
+    "description": "Button to dismiss patch restart dialog"
   },
   "notifications_mark_all_read": "全て既読",
   "@notifications_mark_all_read": {

@@ -1920,6 +1920,10 @@ class AppLocalizationsEn extends AppLocalizations {
       'A new update has been downloaded and is ready to apply. Please completely close the app and reopen it to apply the update.';
 
   @override
+  String get patch_update_soft_message =>
+      'A new update is ready. Close the app completely and reopen it to apply it now. If you keep using the app, the update applies the next time you open it.';
+
+  @override
   String get patch_ios_how_to_close_title => 'How to close the app:';
 
   @override
@@ -1933,6 +1937,9 @@ class AppLocalizationsEn extends AppLocalizations {
   @override
   String get patch_ios_how_to_close_step3 =>
       '3. Swipe up on the app to close it';
+
+  @override
+  String get patch_button_later => 'Later';
 
   @override
   String get notifications_mark_all_read => 'Read all';

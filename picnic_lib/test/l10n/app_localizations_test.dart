@@ -526,10 +526,12 @@ void main() {
       expect(l10n.goong_hap_zodiac_pig, isA<String>());
       expect(l10n.patch_update_ready_title, isA<String>());
       expect(l10n.patch_update_ios_message_detailed, isA<String>());
+      expect(l10n.patch_update_soft_message, isA<String>());
       expect(l10n.patch_ios_how_to_close_title, isA<String>());
       expect(l10n.patch_ios_how_to_close_step1, isA<String>());
       expect(l10n.patch_ios_how_to_close_step2, isA<String>());
       expect(l10n.patch_ios_how_to_close_step3, isA<String>());
+      expect(l10n.patch_button_later, isA<String>());
       expect(l10n.notifications_mark_all_read, isA<String>());
     });
 
@@ -1072,10 +1074,12 @@ void main() {
       expect(l10n.goong_hap_zodiac_pig, isA<String>());
       expect(l10n.patch_update_ready_title, isA<String>());
       expect(l10n.patch_update_ios_message_detailed, isA<String>());
+      expect(l10n.patch_update_soft_message, isA<String>());
       expect(l10n.patch_ios_how_to_close_title, isA<String>());
       expect(l10n.patch_ios_how_to_close_step1, isA<String>());
       expect(l10n.patch_ios_how_to_close_step2, isA<String>());
       expect(l10n.patch_ios_how_to_close_step3, isA<String>());
+      expect(l10n.patch_button_later, isA<String>());
       expect(l10n.notifications_mark_all_read, isA<String>());
     });
 
@@ -1618,10 +1622,12 @@ void main() {
       expect(l10n.goong_hap_zodiac_pig, isA<String>());
       expect(l10n.patch_update_ready_title, isA<String>());
       expect(l10n.patch_update_ios_message_detailed, isA<String>());
+      expect(l10n.patch_update_soft_message, isA<String>());
       expect(l10n.patch_ios_how_to_close_title, isA<String>());
       expect(l10n.patch_ios_how_to_close_step1, isA<String>());
       expect(l10n.patch_ios_how_to_close_step2, isA<String>());
       expect(l10n.patch_ios_how_to_close_step3, isA<String>());
+      expect(l10n.patch_button_later, isA<String>());
       expect(l10n.notifications_mark_all_read, isA<String>());
     });
 
@@ -2164,10 +2170,12 @@ void main() {
       expect(l10n.goong_hap_zodiac_pig, isA<String>());
       expect(l10n.patch_update_ready_title, isA<String>());
       expect(l10n.patch_update_ios_message_detailed, isA<String>());
+      expect(l10n.patch_update_soft_message, isA<String>());
       expect(l10n.patch_ios_how_to_close_title, isA<String>());
       expect(l10n.patch_ios_how_to_close_step1, isA<String>());
       expect(l10n.patch_ios_how_to_close_step2, isA<String>());
       expect(l10n.patch_ios_how_to_close_step3, isA<String>());
+      expect(l10n.patch_button_later, isA<String>());
       expect(l10n.notifications_mark_all_read, isA<String>());
     });
 
@@ -2710,10 +2718,12 @@ void main() {
       expect(l10n.goong_hap_zodiac_pig, isA<String>());
       expect(l10n.patch_update_ready_title, isA<String>());
       expect(l10n.patch_update_ios_message_detailed, isA<String>());
+      expect(l10n.patch_update_soft_message, isA<String>());
       expect(l10n.patch_ios_how_to_close_title, isA<String>());
       expect(l10n.patch_ios_how_to_close_step1, isA<String>());
       expect(l10n.patch_ios_how_to_close_step2, isA<String>());
       expect(l10n.patch_ios_how_to_close_step3, isA<String>());
+      expect(l10n.patch_button_later, isA<String>());
       expect(l10n.notifications_mark_all_read, isA<String>());
     });
 
@@ -3256,10 +3266,12 @@ void main() {
       expect(l10n.goong_hap_zodiac_pig, isA<String>());
       expect(l10n.patch_update_ready_title, isA<String>());
       expect(l10n.patch_update_ios_message_detailed, isA<String>());
+      expect(l10n.patch_update_soft_message, isA<String>());
       expect(l10n.patch_ios_how_to_close_title, isA<String>());
       expect(l10n.patch_ios_how_to_close_step1, isA<String>());
       expect(l10n.patch_ios_how_to_close_step2, isA<String>());
       expect(l10n.patch_ios_how_to_close_step3, isA<String>());
+      expect(l10n.patch_button_later, isA<String>());
       expect(l10n.notifications_mark_all_read, isA<String>());
     });
 
@@ -3802,10 +3814,12 @@ void main() {
       expect(l10n.goong_hap_zodiac_pig, isA<String>());
       expect(l10n.patch_update_ready_title, isA<String>());
       expect(l10n.patch_update_ios_message_detailed, isA<String>());
+      expect(l10n.patch_update_soft_message, isA<String>());
       expect(l10n.patch_ios_how_to_close_title, isA<String>());
       expect(l10n.patch_ios_how_to_close_step1, isA<String>());
       expect(l10n.patch_ios_how_to_close_step2, isA<String>());
       expect(l10n.patch_ios_how_to_close_step3, isA<String>());
+      expect(l10n.patch_button_later, isA<String>());
       expect(l10n.notifications_mark_all_read, isA<String>());
     });
 
@@ -4348,10 +4362,12 @@ void main() {
       expect(l10n.goong_hap_zodiac_pig, isA<String>());
       expect(l10n.patch_update_ready_title, isA<String>());
       expect(l10n.patch_update_ios_message_detailed, isA<String>());
+      expect(l10n.patch_update_soft_message, isA<String>());
       expect(l10n.patch_ios_how_to_close_title, isA<String>());
       expect(l10n.patch_ios_how_to_close_step1, isA<String>());
       expect(l10n.patch_ios_how_to_close_step2, isA<String>());
       expect(l10n.patch_ios_how_to_close_step3, isA<String>());
+      expect(l10n.patch_button_later, isA<String>());
       expect(l10n.notifications_mark_all_read, isA<String>());
     });
 
@@ -4894,10 +4910,12 @@ void main() {
       expect(l10n.goong_hap_zodiac_pig, isA<String>());
       expect(l10n.patch_update_ready_title, isA<String>());
       expect(l10n.patch_update_ios_message_detailed, isA<String>());
+      expect(l10n.patch_update_soft_message, isA<String>());
       expect(l10n.patch_ios_how_to_close_title, isA<String>());
       expect(l10n.patch_ios_how_to_close_step1, isA<String>());
       expect(l10n.patch_ios_how_to_close_step2, isA<String>());
       expect(l10n.patch_ios_how_to_close_step3, isA<String>());
+      expect(l10n.patch_button_later, isA<String>());
       expect(l10n.notifications_mark_all_read, isA<String>());
     });
 
@@ -5440,10 +5458,12 @@ void main() {
       expect(l10n.goong_hap_zodiac_pig, isA<String>());
       expect(l10n.patch_update_ready_title, isA<String>());
       expect(l10n.patch_update_ios_message_detailed, isA<String>());
+      expect(l10n.patch_update_soft_message, isA<String>());
       expect(l10n.patch_ios_how_to_close_title, isA<String>());
       expect(l10n.patch_ios_how_to_close_step1, isA<String>());
       expect(l10n.patch_ios_how_to_close_step2, isA<String>());
       expect(l10n.patch_ios_how_to_close_step3, isA<String>());
+      expect(l10n.patch_button_later, isA<String>());
       expect(l10n.notifications_mark_all_read, isA<String>());
     });
 
@@ -5986,10 +6006,12 @@ void main() {
       expect(l10n.goong_hap_zodiac_pig, isA<String>());
       expect(l10n.patch_update_ready_title, isA<String>());
       expect(l10n.patch_update_ios_message_detailed, isA<String>());
+      expect(l10n.patch_update_soft_message, isA<String>());
       expect(l10n.patch_ios_how_to_close_title, isA<String>());
       expect(l10n.patch_ios_how_to_close_step1, isA<String>());
       expect(l10n.patch_ios_how_to_close_step2, isA<String>());
       expect(l10n.patch_ios_how_to_close_step3, isA<String>());
+      expect(l10n.patch_button_later, isA<String>());
       expect(l10n.notifications_mark_all_read, isA<String>());
     });
 
@@ -6533,10 +6555,12 @@ void main() {
       expect(l10n.goong_hap_zodiac_pig, isA<String>());
       expect(l10n.patch_update_ready_title, isA<String>());
       expect(l10n.patch_update_ios_message_detailed, isA<String>());
+      expect(l10n.patch_update_soft_message, isA<String>());
       expect(l10n.patch_ios_how_to_close_title, isA<String>());
       expect(l10n.patch_ios_how_to_close_step1, isA<String>());
       expect(l10n.patch_ios_how_to_close_step2, isA<String>());
       expect(l10n.patch_ios_how_to_close_step3, isA<String>());
+      expect(l10n.patch_button_later, isA<String>());
       expect(l10n.notifications_mark_all_read, isA<String>());
     });
 
@@ -7079,10 +7103,12 @@ void main() {
       expect(l10n.goong_hap_zodiac_pig, isA<String>());
       expect(l10n.patch_update_ready_title, isA<String>());
       expect(l10n.patch_update_ios_message_detailed, isA<String>());
+      expect(l10n.patch_update_soft_message, isA<String>());
       expect(l10n.patch_ios_how_to_close_title, isA<String>());
       expect(l10n.patch_ios_how_to_close_step1, isA<String>());
       expect(l10n.patch_ios_how_to_close_step2, isA<String>());
       expect(l10n.patch_ios_how_to_close_step3, isA<String>());
+      expect(l10n.patch_button_later, isA<String>());
       expect(l10n.notifications_mark_all_read, isA<String>());
     });
 
@@ -7625,10 +7651,12 @@ void main() {
       expect(l10n.goong_hap_zodiac_pig, isA<String>());
       expect(l10n.patch_update_ready_title, isA<String>());
       expect(l10n.patch_update_ios_message_detailed, isA<String>());
+      expect(l10n.patch_update_soft_message, isA<String>());
       expect(l10n.patch_ios_how_to_close_title, isA<String>());
       expect(l10n.patch_ios_how_to_close_step1, isA<String>());
       expect(l10n.patch_ios_how_to_close_step2, isA<String>());
       expect(l10n.patch_ios_how_to_close_step3, isA<String>());
+      expect(l10n.patch_button_later, isA<String>());
       expect(l10n.notifications_mark_all_read, isA<String>());
     });
 

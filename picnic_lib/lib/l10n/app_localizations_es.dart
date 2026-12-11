@@ -1942,6 +1942,10 @@ class AppLocalizationsEs extends AppLocalizations {
       'Se ha descargado una nueva actualización y está lista para aplicar. Por favor cierra la aplicación completamente y vuelve a abrirla.';
 
   @override
+  String get patch_update_soft_message =>
+      'Hay una nueva actualización lista. Cierra la aplicación por completo y vuelve a abrirla para aplicarla ahora. Si sigues usando la aplicación, se aplicará la próxima vez que la abras.';
+
+  @override
   String get patch_ios_how_to_close_title => 'Cómo cerrar la aplicación:';
 
   @override
@@ -1955,6 +1959,9 @@ class AppLocalizationsEs extends AppLocalizations {
   @override
   String get patch_ios_how_to_close_step3 =>
       '3. Desliza hacia arriba sobre la aplicación para cerrarla';
+
+  @override
+  String get patch_button_later => 'Más tarde';
 
   @override
   String get notifications_mark_all_read => 'Leer todo';

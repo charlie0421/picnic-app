@@ -1844,6 +1844,10 @@ class AppLocalizationsKo extends AppLocalizations {
       '새 업데이트가 다운로드되어 적용 준비가 완료되었습니다. 앱을 완전히 종료한 후 다시 열어주세요.';
 
   @override
+  String get patch_update_soft_message =>
+      '새 업데이트가 준비되었습니다. 지금 앱을 완전히 종료했다 다시 열면 바로 적용되고, 계속 사용하면 다음에 앱을 열 때 적용됩니다.';
+
+  @override
   String get patch_ios_how_to_close_title => '앱 종료 방법:';
 
   @override
@@ -1854,6 +1858,9 @@ class AppLocalizationsKo extends AppLocalizations {
 
   @override
   String get patch_ios_how_to_close_step3 => '3. 앱 카드를 위로 스와이프하여 종료';
+
+  @override
+  String get patch_button_later => '나중에';
 
   @override
   String get notifications_mark_all_read => '모두 읽기';

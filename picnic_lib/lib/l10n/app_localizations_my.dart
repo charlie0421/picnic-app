@@ -1936,6 +1936,10 @@ class AppLocalizationsMy extends AppLocalizations {
       'အပ်ဒိတ်အသစ်ဒေါင်းလုဒ်ပြီး အသုံးပြုရန်အဆင်သင့်ဖြစ်ပါပြီ။ အက်ပ်ကို လုံးဝပိတ်ပြီး ပြန်ဖွင့်ပါ။';
 
   @override
+  String get patch_update_soft_message =>
+      'အပ်ဒိတ်အသစ် အဆင်သင့်ဖြစ်ပါပြီ။ ယခုချက်ချင်း အပ်ဒိတ်လုပ်ရန် အက်ပ်ကို လုံးဝပိတ်ပြီး ပြန်ဖွင့်ပါ။ အက်ပ်ကို ဆက်သုံးနေပါက နောက်တစ်ကြိမ် ဖွင့်သည့်အခါ အပ်ဒိတ် အလိုအလျောက် သက်ရောက်ပါမည်။';
+
+  @override
   String get patch_ios_how_to_close_title => 'အက်ပ်ပိတ်နည်း:';
 
   @override
@@ -1949,6 +1953,9 @@ class AppLocalizationsMy extends AppLocalizations {
   @override
   String get patch_ios_how_to_close_step3 =>
       '၃။ ပိတ်ရန် အက်ပ်ပေါ်တွင် အပေါ်သို့ ပွတ်ဆွဲပါ';
+
+  @override
+  String get patch_button_later => 'နောက်မှ';
 
   @override
   String get notifications_mark_all_read => 'အားလုံးဖတ်';

@@ -2348,6 +2348,10 @@
   "@patch_update_ios_message_detailed": {
     "description": "Detailed message for iOS users explaining how to apply patch"
   },
+  "patch_update_soft_message": "A new update is ready. Close the app completely and reopen it to apply it now. If you keep using the app, the update applies the next time you open it.",
+  "@patch_update_soft_message": {
+    "description": "Explains when a downloaded patch will apply"
+  },
   "patch_ios_how_to_close_title": "How to close the app:",
   "@patch_ios_how_to_close_title": {
     "description": "Title for iOS app close instructions"
@@ -2363,6 +2367,10 @@
   "patch_ios_how_to_close_step3": "3. Swipe up on the app to close it",
   "@patch_ios_how_to_close_step3": {
     "description": "Step 3 for closing app on iOS"
+  },
+  "patch_button_later": "Later",
+  "@patch_button_later": {
+    "description": "Button to dismiss patch restart dialog"
   },
   "notifications_mark_all_read": "Read all",
   "@notifications_mark_all_read": {

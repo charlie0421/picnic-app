@@ -1924,6 +1924,10 @@ class AppLocalizationsVi extends AppLocalizations {
       'Bản cập nhật mới đã được tải xuống và sẵn sàng áp dụng. Vui lòng đóng hoàn toàn ứng dụng và mở lại.';
 
   @override
+  String get patch_update_soft_message =>
+      'Bản cập nhật mới đã sẵn sàng. Hãy thoát hẳn ứng dụng rồi mở lại để áp dụng bản cập nhật ngay. Nếu tiếp tục sử dụng ứng dụng, bản cập nhật sẽ được áp dụng vào lần mở ứng dụng tiếp theo.';
+
+  @override
   String get patch_ios_how_to_close_title => 'Cách đóng ứng dụng:';
 
   @override
@@ -1937,6 +1941,9 @@ class AppLocalizationsVi extends AppLocalizations {
   @override
   String get patch_ios_how_to_close_step3 =>
       '3. Vuốt lên trên ứng dụng để đóng';
+
+  @override
+  String get patch_button_later => 'Để sau';
 
   @override
   String get notifications_mark_all_read => 'Đánh dấu đã đọc';
