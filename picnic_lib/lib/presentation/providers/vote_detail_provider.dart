@@ -4,6 +4,7 @@ import 'dart:async';
 
 import 'package:picnic_lib/core/utils/logger.dart';
 import 'package:picnic_lib/data/models/vote/vote.dart';
+import 'package:picnic_lib/presentation/pages/vote/vote_deadline_refresh.dart';
 import 'package:picnic_lib/presentation/pages/vote/vote_detail_helper.dart';
 import 'package:picnic_lib/supabase_options.dart';
 import 'package:riverpod_annotation/riverpod_annotation.dart';
@@ -136,6 +137,10 @@ class AsyncVoteItemList extends _$AsyncVoteItemList {
   /// 전체 조회가 하나 끝나기를 기다리는 쪽이 쓴다. [_nextFetchSettled] 참고.
   Completer<void>? _fetchSettled;
 
+  /// 전체 조회의 결과를 마지막으로 목록에 반영한 시각. 득표수 요청은 이 값을 바꾸지
+  /// 않는다. 목록을 비운 build 실패는 이 값을 지운다. [hasCandidatesWithin] 참고.
+  DateTime? _candidatesLoadedAt;
+
   /// 응답이 오면 목록을 채울 수 있는 전체 조회가 진행 중인지. 더 늦게 시작한 조회가
   /// 이미 목록을 채웠으면 그 응답은 버려지므로 세지 않는다.
   bool get _isWriterPending =>
@@ -152,6 +157,24 @@ class AsyncVoteItemList extends _$AsyncVoteItemList {
   /// 채울 수 있는지는 조회가 끝날 때만 바뀌므로, 기다리는 쪽은 깨어날 때마다 다시 본다.
   Future<void> _nextFetchSettled() =>
       (_fetchSettled ??= Completer<void>()).future;
+
+  /// 목록을 채울 수 있는 전체 조회가 모두 끝나기를 기다린다. [override] 가 켜져 있거나
+  /// 기다리는 중에 켜지면 기다리지 않는다. 기다릴 조회가 없거나 기다리지 않으면 null
+  /// 이다(바로 다음 단계로 간다).
+  Future<void>? _awaitPendingFetches(PendingFetchOverride? override) {
+    bool overridden() => override?.isOn ?? false;
+    if (!ref.mounted || !_isWriterPending || overridden()) return null;
+    return () async {
+      while (ref.mounted && _isWriterPending && !overridden()) {
+        await Future.any([_nextFetchSettled(), ?override?.turnedOn]);
+      }
+    }();
+  }
+
+  /// [override] 가 켜져 있는데 목록을 채울 수 있는 전체 조회가 남아 있는지. 그러면
+  /// 기다리지 않고 순번이 더 늦은 전체 조회를 보낸다.
+  bool _mustSupersede(PendingFetchOverride? override) =>
+      ref.mounted && (override?.isOn ?? false) && _isWriterPending;
 
   @override
   FutureOr<List<VoteItemModel?>> build({
@@ -206,6 +229,7 @@ class AsyncVoteItemList extends _$AsyncVoteItemList {
       _publishedFetch = order;
       _appliedRequest = order;
       _appliedInSync = true;
+      _candidatesLoadedAt = ref.read(voteDeadlineClockProvider).now();
       final elapsedMs = DateTime.now().difference(startedAt).inMilliseconds;
       logger.d(
         '[VoteItems] fetch success voteId=$voteId count=${voteItemList.length} portal=$votePortal in ${elapsedMs}ms',
@@ -226,7 +250,10 @@ class AsyncVoteItemList extends _$AsyncVoteItemList {
       }
       // 이 조회가 build 의 것이면 Riverpod 이 아래의 빈 목록을 상태로 쓴다. 그 목록은
       // 서버의 후보 구성과 같다고 볼 수 없다. build 가 아니면 목록은 그대로다.
-      if (isBuild) _appliedInSync = false;
+      if (isBuild) {
+        _appliedInSync = false;
+        _candidatesLoadedAt = null;
+      }
       return [];
     } finally {
       _pendingFetches.remove(order);
@@ -234,6 +261,18 @@ class AsyncVoteItemList extends _$AsyncVoteItemList {
       _fetchSettled = null;
       settled?.complete();
     }
+  }
+
+  /// 전체 조회의 결과를 목록에 반영한 지 [maxAge] 가 안 됐는지.
+  ///
+  /// 반영한 적이 없으면 false 다. 기록한 시각이 지금보다 뒤면(기기 시계를 과거로
+  /// 돌렸으면) false 다. 그 목록을 계속 새것으로 보면 후보 이름·이미지 변경이 그만큼
+  /// 늦게 보인다 (PICNIC-3392).
+  bool hasCandidatesWithin(Duration maxAge) {
+    final loadedAt = _candidatesLoadedAt;
+    if (loadedAt == null) return false;
+    final age = ref.read(voteDeadlineClockProvider).now().difference(loadedAt);
+    return !age.isNegative && age < maxAge;
   }
 
   /// 폴링용 경량 쿼리: id, vote_total만 가져와서 기존 state를 업데이트
@@ -352,14 +391,26 @@ class AsyncVoteItemList extends _$AsyncVoteItemList {
   ///
   /// 성공하면 목록은 이 호출이 시작한 뒤에 서버가 답한 값이다. 득표수 요청으로 목록을
   /// 맞추지 못하면 전체 목록을 다시 받고, 그것도 실패하면 목록을 그대로 둔다.
+  ///
+  /// [override] 가 켜지면 진행 중인 전체 조회를 기다리지 않는다. 기다려야 할 때 순번이
+  /// 더 늦은 전체 조회를 build 가 아닌 [fetch] 로 보낸다. 진행 중인 조회의 응답은 순번
+  /// 규칙에 따라 버려지고, 새 조회가 실패해도 목록은 그대로다. 수동 새로고침이 켠다.
+  /// 화면이 기다리기를 멈춘 조회는 끝없이 걸려 있을 수 있다.
   Future<void> refreshVoteTotalsOrFetch({
     required int voteId,
     VotePortal votePortal = VotePortal.vote,
+    PendingFetchOverride? override,
   }) async {
-    var (outcome, order) = await _loadTotalsAfterFetches(
+    var loaded = await _loadTotalsAfterFetches(
       voteId: voteId,
       votePortal: votePortal,
+      override: override,
     );
+    if (loaded == null) {
+      await fetch(voteId: voteId, votePortal: votePortal);
+      return;
+    }
+    var (outcome, order) = loaded;
     if (outcome == _TotalsOutcome.unordered ||
         outcome == _TotalsOutcome.overtaken) {
       // 응답을 목록에 쓰지 못했다. 가벼운 요청으로 한 번 더 받는다.
@@ -369,10 +420,16 @@ class AsyncVoteItemList extends _$AsyncVoteItemList {
       // 받은 응답도 밀리면, 목록의 값은 그 요청보다 늦게 시작한 요청의 것이다.
       //
       // overtaken: 더 늦게 시작한 build 가 진행 중이다. 그 build 가 끝난 뒤에 받는다.
-      (outcome, order) = await _loadTotalsAfterFetches(
+      loaded = await _loadTotalsAfterFetches(
         voteId: voteId,
         votePortal: votePortal,
+        override: override,
       );
+      if (loaded == null) {
+        await fetch(voteId: voteId, votePortal: votePortal);
+        return;
+      }
+      (outcome, order) = loaded;
     }
     // 듣는 화면이 없으면([_TotalsOutcome.gone]) 결과도 버려진다.
     if (outcome != _TotalsOutcome.outOfSync &&
@@ -381,10 +438,10 @@ class AsyncVoteItemList extends _$AsyncVoteItemList {
     }
 
     // 득표수만으로는 목록을 맞추지 못했다. 진행 중인 전체 조회가 목록을 맞출 수 있으므로,
-    // 무거운 조회를 또 보내지 않고 그 조회가 끝나기를 기다린다.
-    while (ref.mounted && _isWriterPending) {
-      await _nextFetchSettled();
-    }
+    // 무거운 조회를 또 보내지 않고 그 조회가 끝나기를 기다린다. [override] 가 켜지면
+    // 기다리지 않고 아래에서 새로 받는다.
+    final pending = _awaitPendingFetches(override);
+    if (pending != null) await pending;
     if (!ref.mounted) return;
     // 득표수 요청보다 늦게 시작한 요청이 목록을 서버와 맞췄다.
     if (_appliedInSync && _appliedRequest > order) return;
@@ -395,13 +452,15 @@ class AsyncVoteItemList extends _$AsyncVoteItemList {
   ///
   /// 진행 중인 전체 조회는 이 요청보다 먼저 시작했다. 그 응답이 이 요청의 응답보다 늦게
   /// 오면 옛 값으로 목록을 덮는다. 그 조회를 새 전체 조회로 바꾸지 않고 기다린다.
-  Future<(_TotalsOutcome, int)> _loadTotalsAfterFetches({
+  /// [override] 가 켜져 진행 중인 조회를 넘어야 하면 null 을 돌려준다.
+  Future<(_TotalsOutcome, int)?> _loadTotalsAfterFetches({
     required int voteId,
     required VotePortal votePortal,
+    PendingFetchOverride? override,
   }) async {
-    while (ref.mounted && _isWriterPending) {
-      await _nextFetchSettled();
-    }
+    final pending = _awaitPendingFetches(override);
+    if (pending != null) await pending;
+    if (_mustSupersede(override)) return null;
     return _loadTotals(voteId: voteId, votePortal: votePortal);
   }
 
@@ -446,6 +505,27 @@ Future<List<VoteAchieve>?> fetchVoteAchieve(ref, {required int voteId}) async {
     Sentry.captureException(e, stackTrace: s);
 
     return null;
+  }
+}
+
+/// 득표수 새로고침이 진행 중인 전체 조회를 기다리지 않게 하는 신호 (PICNIC-3392).
+///
+/// 진행 중인 새로고침에도 켤 수 있다. 켜지면 전체 조회를 기다리던 새로고침은 깨어나고,
+/// 아직 기다리지 않은 새로고침은 나중에도 기다리지 않는다. 한번 켜면 끄지 않는다.
+class PendingFetchOverride {
+  PendingFetchOverride({bool on = false}) {
+    if (on) turnOn();
+  }
+
+  final _turnedOn = Completer<void>();
+
+  bool get isOn => _turnedOn.isCompleted;
+
+  /// 켜질 때 완료된다.
+  Future<void> get turnedOn => _turnedOn.future;
+
+  void turnOn() {
+    if (!_turnedOn.isCompleted) _turnedOn.complete();
   }
 }
 

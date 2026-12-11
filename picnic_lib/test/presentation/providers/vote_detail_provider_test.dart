@@ -1,8 +1,10 @@
 import 'dart:async';
 import 'dart:convert';
 
+import 'package:clock/clock.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:picnic_lib/presentation/pages/vote/vote_deadline_refresh.dart';
 import 'package:picnic_lib/presentation/providers/vote_detail_provider.dart';
 import 'package:picnic_lib/presentation/providers/vote_list_provider.dart';
 import 'package:picnic_lib/data/models/vote/vote.dart';
@@ -559,6 +561,7 @@ void main() {
   // 다시 받는다. 그러려면 득표수 요청이 목록을 서버와 맞췄는지 호출자가 알아야 한다.
   group('AsyncVoteItemList - totals refresh result (PICNIC-3392)', () {
     late ProviderContainer container;
+    late DateTime now;
     late List<Map<String, dynamic>> rows;
     late Map<String, int> statusCodes;
 
@@ -620,7 +623,12 @@ void main() {
         'vote_item': rows,
         'pic_vote_item': rows,
       }, tableStatusCodes: statusCodes);
-      container = ProviderContainer();
+      now = DateTime.utc(2026, 12, 10, 12);
+      container = ProviderContainer(
+        overrides: [
+          voteDeadlineClockProvider.overrideWithValue(Clock(() => now)),
+        ],
+      );
     });
 
     tearDown(() {
@@ -1843,6 +1851,274 @@ void main() {
         await Future.wait([later, rollback]);
 
         expect(fullRequests(), 1);
+      });
+    });
+
+    // 수동 새로고침은 진행 중인 전체 조회를 기다리지 않는다. 화면이 기다리기를 멈춘
+    // 조회는 끝없이 걸려 있을 수 있다 (PICNIC-3392 1단계 교차 리뷰).
+    group('superseding a pending fetch', () {
+      test(
+        'sends a newer fetch over one in flight and drops its answer',
+        () async {
+          final notifier = await loaded();
+          final held = Completer<int?>();
+          tableGates['vote_item'] = (index) =>
+              index == 0 ? held.future : Future.value();
+          final earlier = Future.value(notifier.fetch(voteId: 1));
+          await arrived(1);
+          serve([row(10, 900), row(11, 300)]);
+
+          await notifier.refreshVoteTotalsOrFetch(
+            voteId: 1,
+            override: PendingFetchOverride(on: true),
+          );
+          expect(listed(), [(10, 900), (11, 300)]);
+          expect(totalsRequests(), 0);
+          expect(fullRequests(), 2);
+
+          held.complete(null);
+          await earlier;
+          expect(listed(), [
+            (10, 900),
+            (11, 300),
+          ], reason: 'the older answer is dropped');
+        },
+      );
+
+      test(
+        'keeps what the pending fetch brought when the newer one fails',
+        () async {
+          final notifier = await loaded();
+          final healthy = Completer<int?>();
+          final newer = Completer<int?>();
+          tableGates['vote_item'] = (index) => switch (index) {
+            0 => healthy.future,
+            1 => newer.future,
+            _ => Future.value(),
+          };
+          serve([row(10, 900), row(11, 300)]);
+          final pending = Future.value(notifier.fetch(voteId: 1));
+          await arrived(1);
+          final refreshed = notifier.refreshVoteTotalsOrFetch(
+            voteId: 1,
+            override: PendingFetchOverride(on: true),
+          );
+          await arrived(2);
+
+          healthy.complete(null);
+          await pending;
+          newer.complete(500);
+          await refreshed;
+          expect(listed(), [(10, 900), (11, 300)]);
+        },
+      );
+
+      test(
+        'does not wait for a fetch started after its totals request',
+        () async {
+          final notifier = await loaded();
+          final totals = Completer<int?>();
+          final later = Completer<int?>();
+          tableGates['vote_item'] = (index) => switch (index) {
+            0 => totals.future,
+            1 => later.future,
+            _ => Future.value(),
+          };
+          serve([row(10, 900), row(11, 300), row(12, 100)]);
+          var done = false;
+          final refreshed = notifier
+              .refreshVoteTotalsOrFetch(
+                voteId: 1,
+                override: PendingFetchOverride(on: true),
+              )
+              .then((_) => done = true);
+          await arrived(1);
+          final pending = Future.value(notifier.fetch(voteId: 1));
+          await arrived(2);
+
+          totals.complete(null);
+          await pumpEventQueue();
+          expect(done, isTrue);
+          expect(listed(), [(10, 900), (11, 300), (12, 100)]);
+          expect(fullRequests(), 2);
+
+          later.complete(null);
+          await Future.wait([pending, refreshed]);
+          expect(listed(), hasLength(3));
+        },
+      );
+
+      test(
+        'does not wait for a build that overtook its totals request',
+        () async {
+          final notifier = await loaded();
+          final totals = Completer<int?>();
+          final build = Completer<int?>();
+          tableGates['vote_item'] = (index) => switch (index) {
+            0 => totals.future,
+            1 => build.future,
+            _ => Future.value(),
+          };
+          serve([row(10, 900), row(11, 300)]);
+          var done = false;
+          final refreshed = notifier
+              .refreshVoteTotalsOrFetch(
+                voteId: 1,
+                override: PendingFetchOverride(on: true),
+              )
+              .then((_) => done = true);
+          await arrived(1);
+          final rebuilt = container.refresh(
+            asyncVoteItemListProvider(voteId: 1).future,
+          );
+          await arrived(2);
+
+          totals.complete(null);
+          await pumpEventQueue();
+          expect(done, isTrue);
+          expect(listed(), [(10, 900), (11, 300)]);
+          expect(fullRequests(), 2);
+
+          build.complete(null);
+          await Future.wait([rebuilt, refreshed]);
+          await pumpEventQueue();
+          expect(listed(), [(10, 900), (11, 300)]);
+        },
+      );
+
+      test('stops waiting when the override turns on', () async {
+        final notifier = await loaded();
+        final held = Completer<int?>();
+        tableGates['vote_item'] = (index) =>
+            index == 0 ? held.future : Future.value();
+        final earlier = Future.value(notifier.fetch(voteId: 1));
+        await arrived(1);
+        serve([row(10, 900), row(11, 300)]);
+        final override = PendingFetchOverride();
+        var done = false;
+        final refreshed = notifier
+            .refreshVoteTotalsOrFetch(voteId: 1, override: override)
+            .then((_) => done = true);
+        await pumpEventQueue();
+        expect(itemRequests(), hasLength(1), reason: 'waits for the fetch');
+
+        override.turnOn();
+        await pumpEventQueue();
+        expect(done, isTrue);
+        expect(listed(), [(10, 900), (11, 300)]);
+        expect(totalsRequests(), 0);
+        expect(fullRequests(), 2);
+
+        held.complete(null);
+        await Future.wait([earlier, refreshed]);
+        expect(listed(), [(10, 900), (11, 300)]);
+      });
+
+      test('an override turned on in flight also skips a later wait', () async {
+        final notifier = await loaded();
+        final totals = Completer<int?>();
+        final later = Completer<int?>();
+        tableGates['vote_item'] = (index) => switch (index) {
+          0 => totals.future,
+          1 => later.future,
+          _ => Future.value(),
+        };
+        serve([row(10, 900), row(11, 300), row(12, 100)]);
+        final override = PendingFetchOverride();
+        var done = false;
+        final refreshed = notifier
+            .refreshVoteTotalsOrFetch(voteId: 1, override: override)
+            .then((_) => done = true);
+        await arrived(1);
+        override.turnOn();
+        final pending = Future.value(notifier.fetch(voteId: 1));
+        await arrived(2);
+
+        totals.complete(null);
+        await pumpEventQueue();
+        expect(done, isTrue);
+        expect(listed(), [(10, 900), (11, 300), (12, 100)]);
+
+        later.complete(null);
+        await Future.wait([pending, refreshed]);
+      });
+    });
+
+    // 수동 새로고침이 후보까지 다시 받을지 정할 때 쓴다 (PICNIC-3392 1단계).
+    group('candidates age', () {
+      const maxAge = Duration(minutes: 5);
+
+      test('has no candidates before the first load', () async {
+        container.listen(asyncVoteItemListProvider(voteId: 1), (_, _) {});
+        final notifier = container.read(
+          asyncVoteItemListProvider(voteId: 1).notifier,
+        );
+        expect(notifier.hasCandidatesWithin(maxAge), isFalse);
+      });
+
+      test('a load stays fresh until the max age', () async {
+        final notifier = await loaded();
+        now = now.add(maxAge - const Duration(milliseconds: 1));
+        expect(notifier.hasCandidatesWithin(maxAge), isTrue);
+        now = now.add(const Duration(milliseconds: 1));
+        expect(notifier.hasCandidatesWithin(maxAge), isFalse);
+      });
+
+      test('a totals request does not reset the age', () async {
+        final notifier = await loaded();
+        now = now.add(const Duration(minutes: 4));
+        rows[1]['vote_total'] = 999;
+        expect(await notifier.refreshVoteTotals(voteId: 1), isTrue);
+        now = now.add(const Duration(minutes: 1));
+        expect(notifier.hasCandidatesWithin(maxAge), isFalse);
+      });
+
+      test('a fallback full fetch resets the age', () async {
+        final notifier = await loaded();
+        now = now.add(maxAge);
+        serve([row(10, 500), row(11, 300), row(12, 100)]);
+        await notifier.refreshVoteTotalsOrFetch(voteId: 1);
+        expect(fullRequests(), 1);
+        expect(notifier.hasCandidatesWithin(maxAge), isTrue);
+      });
+
+      test('a failed first load leaves no candidates', () async {
+        statusCodes['vote_item'] = 500;
+        final notifier = await loaded();
+        expect(container.read(asyncVoteItemListProvider(voteId: 1)).value, []);
+        expect(notifier.hasCandidatesWithin(maxAge), isFalse);
+      });
+
+      test('a failed rebuild clears the load time', () async {
+        await loaded();
+        statusCodes['vote_item'] = 500;
+        await container.refresh(asyncVoteItemListProvider(voteId: 1).future);
+        final notifier = container.read(
+          asyncVoteItemListProvider(voteId: 1).notifier,
+        );
+        expect(container.read(asyncVoteItemListProvider(voteId: 1)).value, []);
+        expect(notifier.hasCandidatesWithin(maxAge), isFalse);
+      });
+
+      test('treats a load time in the future as stale', () async {
+        final notifier = await loaded();
+        now = now.subtract(const Duration(minutes: 1));
+        expect(notifier.hasCandidatesWithin(maxAge), isFalse);
+      });
+
+      test('a discarded full fetch response does not reset the age', () async {
+        final notifier = await loaded();
+        final held = Completer<int?>();
+        tableGates['vote_item'] = (index) =>
+            index == 0 ? held.future : Future.value();
+        final earlier = Future.value(notifier.fetch(voteId: 1));
+        await arrived(1);
+        // 더 늦게 시작한 조회가 먼저 목록을 채운다.
+        await notifier.fetch(voteId: 1);
+        now = now.add(maxAge);
+        held.complete(null);
+        await earlier;
+        expect(notifier.hasCandidatesWithin(maxAge), isFalse);
       });
     });
   });
