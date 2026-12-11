@@ -121,7 +121,7 @@ picnic 앱은 Shorebird 패치를 받으면 항상 닫을 수 없는 창을 띄�
    ```
 
 2. 중요 패치를 낼 때:
-   1. `shorebird patch ios`·`shorebird patch android` 로 패치를 만든다.
+   1. Codemagic `picnic-app-patch-ios`·`picnic-app-patch-android` 워크플로로 패치를 만든다. 로컬 `shorebird patch` 는 금지다(`picnic_app/scripts/shorebird-patch.sh` 가 막는다). 절차는 `docs/operations/app-update-flows.html` §4 를 따른다.
    2. `shorebird patches list --release-version="$APP_VERSION" --json` 으로 플랫폼별 새 패치 번호를 확인한다.
    3. 그 릴리스의 `critical` 항목에 플랫폼별 번호를 넣는다. 다른 릴리스 항목은 그대로 둔다. 예:
 
