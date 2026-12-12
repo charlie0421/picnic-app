@@ -123,23 +123,33 @@ picnic 앱은 Shorebird 패치를 받으면 항상 닫을 수 없는 창을 띄�
 2. 중요 패치를 낼 때:
    1. Codemagic `picnic-app-patch-ios`·`picnic-app-patch-android` 워크플로로 패치를 만든다. 로컬 `shorebird patch` 는 금지다(`picnic_app/scripts/shorebird-patch.sh` 가 막는다). 절차는 `docs/operations/app-update-flows.html` §4 를 따른다.
    2. `shorebird patches list --release-version="$APP_VERSION" --json` 으로 플랫폼별 새 패치 번호를 확인한다.
-   3. 그 릴리스의 `critical` 항목에 플랫폼별 번호를 넣는다. 다른 릴리스 항목은 그대로 둔다. 예:
+   3. 지금 값을 읽고 따로 적어 둔다. 행이 없으면 결과가 비어 있다.
 
       ```sql
-      update public.config
-      set value = '{"mode":"silent","critical":{"1.3.10+131002":{"android":4,"ios":5}}}',
-          updated_at = now()
-      where key = 'patch_update_policy';
+      select value from public.config where key = 'patch_update_policy';
       ```
 
-   4. 패치 번호는 패치를 만든 뒤에 알 수 있으므로, 번호는 패치 직후에 넣는다. 그 사이에 패치를 받은 기기는 조용히 받는다. 그 기기가 다음 포그라운드 복귀 체크 때 아직 패치를 적용하지 않았으면 강제 창이 뜬다. 그 사이 앱을 새로 열었다면 이미 적용돼 있으므로 창이 뜨지 않는다.
+   4. 그 릴리스의 `critical` 항목에 플랫폼별 번호를 넣는다. 이 SQL 은 `value` 전체를 바꾸므로, 3에서 읽은 `mode` 와 다른 릴리스 항목을 그대로 함께 적는다. 행이 없어도 동작한다(`update` 만 쓰면 행이 없을 때 아무것도 바뀌지 않는다). 예:
+
+      ```sql
+      insert into public.config (key, value)
+      values (
+        'patch_update_policy',
+        '{"mode":"silent","critical":{"1.3.10+131002":{"android":4,"ios":5}}}'
+      )
+      on conflict (key) do update set value = excluded.value, updated_at = now();
+      ```
+
+   5. 패치 번호는 패치를 만든 뒤에 알 수 있으므로, 번호는 패치 직후에 넣는다. 그 사이에 패치를 받은 기기는 조용히 받는다. 그 기기가 다음 포그라운드 복귀 체크 때 아직 패치를 적용하지 않았으면 강제 창이 뜬다. 그 사이 앱을 새로 열었다면 이미 적용돼 있으므로 창이 뜨지 않는다.
 3. 전체를 강제해야 하는 긴급 상황: `mode` 를 `force` 로 바꾼다. 끝나면 `silent` 로 되돌린다.
 4. 중요 패치가 롤백되면 그 번호를 지우거나 낮춘다. 그대로 두면 다음 패치가 그 번호에 닿을 때 강제된다.
 5. 잘못된 패치는 더 높은 번호의 수정 패치를 만들고 그 번호를 중요 패치로 넣어 바로잡는다. 롤백만으로는 강제할 수 없다. 롤백 뒤 기기가 받는 패치 번호는 실행 중인 번호보다 작아서 `next >= min` 이고 `current < min` 인 `min` 이 없다. 롤백을 강제로 적용시키는 방법은 `mode=force` 뿐이며, 이 값은 모든 릴리스·플랫폼에 적용된다. 기본 릴리스까지 롤백되면 대기 패치가 없으므로(`readNextPatch()` 가 null) 어떤 값으로도 강제할 수 없다(리뷰 N4).
 
 ## 보안 메모
 
-2026-12-11 확인: `public.config` 는 RLS 가 꺼져 있고 `authenticated` 역할이 INSERT·UPDATE·DELETE 권한을 가진다(PICNIC-3009 에서 추적 중인 쓰기 노출). 로그인한 사용자는 이 행을 바꿔 중요 패치 규칙을 지우거나 `force` 로 모두를 귀찮게 할 수 있다. 패치 자체는 다음 콜드 스타트에 적용된다. 같은 테이블의 `IMAGE_CDN_DOMAIN`·AdMob 키와 `version` 테이블도 같은 노출을 가진다. `config` 쓰기 권한은 PICNIC-3009 에서 닫는다. picnic-admin 이 사용자 세션으로 `config` 에 쓰는 화면이 있으므로 권한을 닫을 때 함께 확인한다.
+2026-12-12 확인(2026-12-11 기록을 바로잡음): 일반 로그인 사용자는 이 행을 바꿀 수 없다. `public.config` 는 RLS 가 꺼져 있고 `authenticated` 역할에 쓰기 권한이 있지만, `trg_guard_admin_write` 트리거가 관리자가 아닌 `authenticated`·`anon` 의 INSERT·UPDATE·DELETE 를 거부한다. `version` 테이블에도 같은 트리거가 있다. 서버 역할과 SQL 편집기의 쓰기는 이 트리거에 걸리지 않는다.
+
+`config` 의 감사 로그는 일부 키만 기록하고 `patch_update_policy` 는 기록하지 않는다. 그래서 값을 바꾸기 전에 이전 값을 따로 적어 둔다.
 
 ## 테스트
 
