@@ -1956,6 +1956,10 @@ class AppLocalizationsFil extends AppLocalizations {
       'Na-download na ang bagong update at handa na i-apply. Pakisara nang buo ang app at buksan muli.';
 
   @override
+  String get patch_update_soft_message =>
+      'Handa na ang bagong update. Ganap na isara ang app at buksan itong muli para mailapat agad ang update. Kung patuloy mong gagamitin ang app, mailalapat ang update sa susunod mong pagbukas nito.';
+
+  @override
   String get patch_ios_how_to_close_title => 'Paano isara ang app:';
 
   @override
@@ -1969,6 +1973,9 @@ class AppLocalizationsFil extends AppLocalizations {
   @override
   String get patch_ios_how_to_close_step3 =>
       '3. Mag-swipe pataas sa app para isara';
+
+  @override
+  String get patch_button_later => 'Mamaya';
 
   @override
   String get notifications_mark_all_read => 'Basahin lahat';

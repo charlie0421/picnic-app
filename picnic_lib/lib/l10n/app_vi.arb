@@ -2330,6 +2330,10 @@
   "@patch_update_ios_message_detailed": {
     "description": "Detailed message for iOS users explaining how to apply patch"
   },
+  "patch_update_soft_message": "Bản cập nhật mới đã sẵn sàng. Hãy thoát hẳn ứng dụng rồi mở lại để áp dụng bản cập nhật ngay. Nếu tiếp tục sử dụng ứng dụng, bản cập nhật sẽ được áp dụng vào lần mở ứng dụng tiếp theo.",
+  "@patch_update_soft_message": {
+    "description": "Explains when a downloaded patch will apply"
+  },
   "patch_ios_how_to_close_title": "Cách đóng ứng dụng:",
   "@patch_ios_how_to_close_title": {
     "description": "Title for iOS app close instructions"
@@ -2345,6 +2349,10 @@
   "patch_ios_how_to_close_step3": "3. Vuốt lên trên ứng dụng để đóng",
   "@patch_ios_how_to_close_step3": {
     "description": "Step 3 for closing app on iOS"
+  },
+  "patch_button_later": "Để sau",
+  "@patch_button_later": {
+    "description": "Button to dismiss patch restart dialog"
   },
   "notifications_mark_all_read": "Đánh dấu đã đọc",
   "@notifications_mark_all_read": {

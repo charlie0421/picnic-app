@@ -1,0 +1,316 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>앱 업데이트 흐름</title>
+<meta name="claude:search" content="피크닉 앱의 스토어 릴리스, 추천 업데이트, 강제 업데이트, Shorebird OTA 패치 흐름을 정리한 운영 문서. 두 갈래 흐름도, 앱 시작 판단 플로우 차트 두 개, 방식별 비교표, 단계별 명령과 승인 지점, 상황별 선택표, 알려진 공백을 담은 신문 지면 형식의 페이지. 릴리스 런북, 배포 절차서라고도 부른다.">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Noto+Serif+KR:wght@600;700&family=Source+Serif+4:wght@600;700&display=swap">
+<style>
+/* VOICE: 운영 런북. 차분하고 정확하게, 결론 먼저.
+   IDEA: 주간지 리더 페이지 — 빨간 탭, 전체 폭 제목, 괘선으로 나눈 패널.
+   PICTURE: 두 갈래 레인 그림(스토어 바이너리 / OTA 패치)과 승인 지점.
+   COLOUR and TYPE: 흰 바탕, 먹 #121212, 빨강 #e3120b, 슬레이트 #2e6f8e, 패널 #e3ecf0. Source Serif 4 + Noto Serif KR 제목, Inter 본문.
+   LAYOUT: 한 단 본문 860px, 표는 좁은 화면에서 쌓기. */
+:root{color-scheme:light dark;
+  --bg:light-dark(#ffffff,#10191e);--ink:light-dark(#121212,#e7edf0);--muted:light-dark(#555c63,#9fb0ba);
+  --red:light-dark(#e3120b,#ff6b5f);--slate:light-dark(#2e6f8e,#7fb8d4);--panel:light-dark(#e3ecf0,#1a2830);
+  --rule:light-dark(#cfd8dd,#2c3d47);--code:light-dark(#f1f4f6,#1c2a32);--warn:light-dark(#fbeceb,#2d1a19)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.6 Inter,-apple-system,"Apple SD Gothic Neo","Noto Sans KR",sans-serif;overflow-x:clip}
+.wrap{max-width:900px;margin:0 auto;padding:0 max(5vw,16px) 88px}
+.tab{display:inline-block;background:var(--red);color:#fff;font-weight:600;font-size:13px;padding:6px 12px;margin-top:28px}
+h1,h2,h3{font-family:"Source Serif 4","Noto Serif KR",Georgia,serif;text-wrap:balance;line-height:1.15}
+h1{font-size:clamp(30px,5vw,44px);margin:18px 0 12px}
+h2{font-size:24px;margin:48px 0 10px;padding-top:18px;border-top:2px solid var(--ink)}
+h3{font-size:18px;margin:26px 0 8px}
+.lead{font-size:17px;max-width:68ch;margin:0}
+.meta{display:flex;flex-wrap:wrap;gap:6px 20px;color:var(--muted);font-size:14px;margin:14px 0 0;padding:10px 0;border-block:1px solid var(--rule)}
+.nav{display:flex;gap:6px 16px;overflow-x:auto;padding:12px 0;font-size:14px;border-bottom:1px solid var(--rule)}
+.nav a{flex:none;color:var(--slate);text-decoration:none}.nav a:hover{text-decoration:underline}
+@media(min-width:900px){.nav{position:sticky;top:0;background:var(--bg);z-index:2}}
+html{scroll-padding-top:64px}
+code{font:13.5px/1.5 ui-monospace,SFMono-Regular,Menlo,monospace;background:var(--code);padding:1px 5px;border-radius:3px;overflow-wrap:anywhere}
+pre{overflow-x:auto;background:var(--code);padding:12px 14px;border-radius:4px;font-size:13.5px}pre code{padding:0;background:none}
+.panel{background:var(--panel);padding:16px 20px;margin:18px 0}
+.panel h3{margin-top:0}
+.warn{background:var(--warn);border-left:4px solid var(--red);padding:12px 16px;margin:16px 0}
+.gate{display:inline-block;background:var(--red);color:#fff;font-size:12px;font-weight:600;padding:1px 7px;border-radius:2px;white-space:nowrap}
+.new{display:inline-block;background:var(--slate);color:#fff;font-size:12px;font-weight:600;padding:1px 7px;border-radius:2px;white-space:nowrap}
+table{width:100%;border-collapse:collapse;margin:14px 0;font-size:14.5px}
+th,td{text-align:left;vertical-align:top;padding:9px 10px;border-bottom:1px solid var(--rule)}
+th{font-weight:600;border-bottom:2px solid var(--ink)}
+ol li,ul li{margin:4px 0}
+/* 흐름 그림 */
+.lanes{display:grid;gap:14px;margin:22px 0 8px}
+.lane{border-top:3px solid var(--slate);padding-top:10px}
+.lane.ota{border-color:var(--red)}
+.lane b{display:block;font-family:"Source Serif 4","Noto Serif KR",serif;font-size:17px;margin-bottom:10px}
+.steps{display:flex;flex-wrap:wrap;align-items:stretch;gap:8px}
+.st{flex:1 1 130px;background:var(--panel);padding:10px 12px;font-size:14px;position:relative}
+.st small{display:block;color:var(--muted);font-size:13px;margin-top:3px}
+.st.g{box-shadow:inset 0 -3px 0 var(--red)}
+.cap{color:var(--muted);font-size:13.5px;margin:6px 0 0}
+figcaption{color:var(--muted);font-size:14px;margin-top:8px}
+.fig2{margin:20px 0 28px}.fig2 .scroll{overflow-x:auto}
+.fc{display:block;width:100%;height:auto;min-width:620px;color:var(--ink)}
+.fc text{font:13px Inter,"Apple SD Gothic Neo","Noto Sans KR",sans-serif;fill:currentColor}
+.fc .s{font-size:11.5px;fill:var(--muted)}.fc .l{font-size:12px;fill:var(--muted)}
+.fc .b{fill:var(--panel);stroke:currentColor;stroke-width:1.2}
+.fc .d{fill:var(--bg);stroke:currentColor;stroke-width:1.2}
+.fc .n{fill:none;stroke:var(--muted);stroke-dasharray:4 3}
+.fc .r{fill:var(--warn);stroke:var(--red);stroke-width:1.8}
+.fc .t{fill:var(--panel);stroke:var(--slate);stroke-width:1.8}
+.fc .w{stroke:currentColor;stroke-width:1.3;fill:none}
+.fc .dash{stroke:var(--muted);stroke-width:1.2;stroke-dasharray:4 3;fill:none}
+@media(max-width:600px){table{font-size:13px}.stack thead{display:none}.stack tr{display:grid;padding-block:10px;border-bottom:1px solid var(--rule)}.stack td{display:flow-root;border:0;padding:3px 0;padding-inline-start:8em;text-align:start}.stack td::before{content:attr(data-l);float:inline-start;width:7.5em;margin-inline-start:-8em;white-space:normal;font-weight:600}.stack td:empty{display:none}}
+</style>
+<script>new MutationObserver(()=>{for(const c of document.querySelectorAll('.stack td:not([data-l])')){let i=0,p=c;while(p=p.previousElementSibling)i+=p.colSpan;c.dataset.l=c.closest('table').rows[0].cells[i]?.textContent||''}}).observe(document,{childList:true,subtree:true})</script>
+</head>
+<body>
+<div class="wrap">
+<span class="tab">운영 런북 · picnic_app</span>
+<h1>앱 업데이트는 네 가지 방식으로 사용자에게 간다</h1>
+<p class="lead">새 바이너리는 <strong>스토어 릴리스</strong>로 낸다. 사용자에게 새 버전을 알릴 때는 <strong>추천 업데이트</strong>를, 구버전을 막을 때는 <strong>강제 업데이트</strong>를 쓴다. Dart 코드만 바뀐 수정은 <strong>OTA 패치</strong>로 낸다. 지금 배포된 앱은 패치를 받으면 항상 닫을 수 없는 재시작 창을 띄운다. PR #338 이 실린 바이너리부터는 기본으로 조용히 적용하고, 중요 패치만 그 창을 띄운다.</p>
+<div class="meta"><span>작성 2026-12-11</span><span>기준 main <code>db701e706</code> + PR #338(머지 전)</span><span>대상 picnic_app (ttja_app 제외)</span></div>
+<nav class="nav"><a href="#overview">한눈에</a><a href="#startup">시작 판단</a><a href="#release">스토어 릴리스</a><a href="#recommend">추천 업데이트</a><a href="#force">강제 업데이트</a><a href="#ota-make">OTA 만들기</a><a href="#ota-apply">OTA 적용</a><a href="#choose">상황별 선택</a><a href="#gaps">알려진 공백</a><a href="#sources">근거</a></nav>
+
+<h2 id="overview">한눈에: 바이너리 흐름과 패치 흐름은 따로 돈다</h2>
+<div class="lanes" role="img" aria-label="두 갈래 업데이트 흐름">
+  <div class="lane"><b>스토어 바이너리 (네이티브 포함 전부)</b>
+    <div class="steps">
+      <div class="st">버전 범프·머지<small>release_picnic.sh</small></div>
+      <div class="st g">태그 푸시 <span class="gate">승인</span><small>Codemagic 빌드·업로드</small></div>
+      <div class="st g">스토어 출시 <span class="gate">승인</span><small>promote --submit</small></div>
+      <div class="st">추천 업데이트<small>version 올림</small></div>
+      <div class="st g">강제 업데이트 <span class="gate">승인</span><small>force_version 올림</small></div>
+    </div>
+  </div>
+  <div class="lane ota"><b>OTA 패치 (같은 릴리스 위, Dart 만)</b>
+    <div class="steps">
+      <div class="st">수정 머지<small>main</small></div>
+      <div class="st g">태그·Codemagic 패치 <span class="gate">승인</span><small>picnic-app-patch-*</small></div>
+      <div class="st">패치 번호 확인<small>patches list</small></div>
+      <div class="st">중요 패치 기록 <span class="new">#338</span><small>patch_update_policy</small></div>
+      <div class="st">앱 적용<small>조용히 / 나중에 / 강제</small></div>
+    </div>
+  </div>
+</div>
+<p class="cap">빨간 밑줄 단계는 사용자 승인 뒤에만 실행한다. 스토어 릴리스는 새 Shorebird 릴리스를 만들고, 이후 OTA 패치는 그 릴리스에 붙는다.</p>
+
+<table class="stack">
+<thead><tr><th>방식</th><th>바꾸는 것</th><th>사용자가 보는 것</th><th>운영 도구</th></tr></thead>
+<tbody>
+<tr><td>스토어 릴리스</td><td>바이너리 전체(네이티브·플러그인·에셋 포함)</td><td>스토어 업데이트</td><td><code>scripts/release_picnic.sh</code> (스킬 picnic-release)</td></tr>
+<tr><td>추천 업데이트</td><td><code>public.version</code> 의 플랫폼별 <code>version</code></td><td>노란 알림 띠, 5초 뒤 사라짐</td><td>어드민 <code>/version</code> 의 '권장 업데이트 버전'</td></tr>
+<tr><td>강제 업데이트</td><td><code>public.version</code> 의 <code>force_version</code></td><td>전체 화면 차단, 스토어 버튼만 있음</td><td><code>scripts/app_version_ops.sh force set</code> (스킬 picnic-force-update)</td></tr>
+<tr><td>OTA 패치</td><td>Dart 코드</td><td>현재: 닫을 수 없는 재시작 창<br>#338 이후: 기본 없음, 중요 패치만 재시작 창</td><td>Codemagic <code>picnic-app-patch-ios</code>·<code>-android</code>, <code>public.config</code> 의 <code>patch_update_policy</code></td></tr>
+</tbody></table>
+
+<h2 id="startup">앱 시작 판단: 두 확인이 따로 돌고, 화면은 위에서부터 하나만 고른다</h2>
+<p>앱을 열면 확인 두 가지가 동시에 시작한다. <strong>스토어 버전 확인</strong>은 어떤 화면을 보일지 정한다. <strong>OTA 패치 확인</strong>은 첫 화면이 그려진 직후 시작하며, 스토어 버전 확인을 기다리지 않는다. OTA 창은 화면 선택과 관계없이 뜬다(스플래시·강제 업데이트 화면 위에도 뜰 수 있다).</p>
+
+<figure class="fig2"><div class="scroll">
+<svg class="fc" viewBox="0 0 680 830" role="img" aria-label="스토어 버전 확인 흐름: 필수 확인 뒤 초기화 실패, 네트워크 없음, 이용 제한, 강제 업데이트 순서로 화면을 고르고, 해당이 없으면 포털을 보인 뒤 추천 업데이트 알림을 띄운다">
+<defs><marker id="aA" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L10 5L0 10z" fill="currentColor"/></marker></defs>
+<g text-anchor="middle">
+<rect class="b" x="140" y="8" width="220" height="34" rx="17"/><text x="250" y="30">앱 시작 (콜드 스타트)</text>
+<line class="w" x1="250" y1="42" x2="250" y2="61" marker-end="url(#aA)"/>
+<rect class="b" x="130" y="62" width="240" height="40"/><text x="250" y="87">스플래시 · SDK 초기화</text>
+<line class="w" x1="250" y1="102" x2="250" y2="121" marker-end="url(#aA)"/>
+<rect class="b" x="130" y="122" width="240" height="56"/><text x="250" y="145">필수 확인 (10초 제한)</text><text class="s" x="250" y="165">네트워크 → 업데이트 · 이용 제한</text>
+<line class="dash" x1="370" y1="150" x2="430" y2="150"/>
+<rect class="n" x="430" y="122" width="235" height="56"/><text class="s" x="548" y="145">업데이트 조회 실패 → 저장값으로 판정</text><text class="s" x="548" y="165">저장값도 없으면 초기화 실패</text>
+<line class="w" x1="250" y1="178" x2="250" y2="199" marker-end="url(#aA)"/>
+<polygon class="d" points="250,200 355,238 250,276 145,238"/><text x="250" y="242">실패 · 10초 초과?</text>
+<line class="w" x1="355" y1="238" x2="429" y2="238" marker-end="url(#aA)"/><text class="l" x="392" y="231">예</text>
+<rect class="b" x="430" y="216" width="235" height="44"/><text x="548" y="235">초기화 오류 화면</text><text class="s" x="548" y="252">재시도 → 필수 확인 다시</text>
+<line class="w" x1="250" y1="276" x2="250" y2="303" marker-end="url(#aA)"/><text class="l" x="258" y="294" text-anchor="start">아니오</text>
+<polygon class="d" points="250,304 355,342 250,380 145,342"/><text x="250" y="346">네트워크 연결?</text>
+<line class="w" x1="355" y1="342" x2="429" y2="342" marker-end="url(#aA)"/><text class="l" x="392" y="335">아니오</text>
+<rect class="b" x="430" y="320" width="235" height="44"/><text x="548" y="339">네트워크 오류 화면</text><text class="s" x="548" y="356">재시도 → 필수 확인 다시</text>
+<line class="w" x1="250" y1="380" x2="250" y2="407" marker-end="url(#aA)"/><text class="l" x="258" y="398" text-anchor="start">예</text>
+<polygon class="d" points="250,408 355,446 250,484 145,446"/><text x="250" y="450">이용 제한 계정?</text>
+<line class="w" x1="355" y1="446" x2="429" y2="446" marker-end="url(#aA)"/><text class="l" x="392" y="439">예</text>
+<rect class="b" x="430" y="424" width="235" height="44"/><text x="548" y="451">이용 제한 화면</text>
+<line class="w" x1="250" y1="484" x2="250" y2="511" marker-end="url(#aA)"/><text class="l" x="258" y="502" text-anchor="start">아니오</text>
+<polygon class="d" points="250,512 355,550 250,588 145,550"/><text x="250" y="554">force_version &gt; 현재?</text>
+<line class="w" x1="355" y1="550" x2="429" y2="550" marker-end="url(#aA)"/><text class="l" x="392" y="543">예</text>
+<rect class="r" x="430" y="528" width="235" height="44"/><text x="548" y="547">강제 업데이트 화면</text><text class="s" x="548" y="564">스토어 버튼만 · 나갈 수 없음</text>
+<line class="w" x1="250" y1="588" x2="250" y2="615" marker-end="url(#aA)"/><text class="l" x="258" y="606" text-anchor="start">아니오</text>
+<rect class="b" x="130" y="616" width="240" height="40"/><text x="250" y="641">포털 표시 · 필수 동의 확인</text>
+<line class="w" x1="250" y1="656" x2="250" y2="679" marker-end="url(#aA)"/>
+<polygon class="d" points="250,680 355,718 250,756 145,718"/><text x="250" y="722">version &gt; 현재?</text>
+<line class="w" x1="355" y1="718" x2="429" y2="718" marker-end="url(#aA)"/><text class="l" x="392" y="711">예</text>
+<rect class="t" x="430" y="696" width="235" height="44"/><text x="548" y="715">노란 알림 5초</text><text class="s" x="548" y="732">같은 실행에서 버전 쌍당 1번</text>
+<path class="dash" d="M548 740 V803 H352" marker-end="url(#aA)"/><text class="l" x="556" y="776" text-anchor="start">5초 뒤 닫힘</text>
+<line class="w" x1="250" y1="756" x2="250" y2="785" marker-end="url(#aA)"/><text class="l" x="258" y="775" text-anchor="start">아니오</text>
+<rect class="b" x="150" y="786" width="200" height="34" rx="17"/><text x="250" y="808">그대로 사용</text>
+</g></svg></div>
+<figcaption>그림 1. 스토어 버전 확인. 화면은 위에서부터 처음 걸리는 조건 하나로 정한다. 버전 비교는 표시 버전(<code>M.m.P</code>)만 본다. 이 확인은 콜드 스타트와 재시도 때만 하고, 포그라운드 복귀 때는 하지 않는다.</figcaption>
+</figure>
+
+<figure class="fig2"><div class="scroll">
+<svg class="fc" viewBox="0 0 760 952" role="img" aria-label="OTA 패치 확인 흐름: 정책을 읽고 대기 패치나 서버의 새 패치를 찾으면, 중요 패치 조건과 mode 에 따라 강제 창, 나중에 창, 창 없음 중 하나로 판정한다">
+<defs><marker id="aB" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L10 5L0 10z" fill="currentColor"/></marker></defs>
+<g text-anchor="middle">
+<rect class="b" x="100" y="8" width="260" height="34" rx="17"/><text x="230" y="30">첫 화면 직후 · 포그라운드 복귀</text>
+<rect class="n" x="420" y="8" width="290" height="34"/><text class="s" x="565" y="30">스토어 확인과 따로, 스플래시부터 돈다</text>
+<line class="w" x1="230" y1="42" x2="230" y2="61" marker-end="url(#aB)"/>
+<rect class="b" x="100" y="62" width="260" height="54"/><text x="230" y="84">정책 읽기</text><text class="s" x="230" y="103">서버 10초 · 실패 시 저장값 유지</text>
+<line class="w" x1="230" y1="116" x2="230" y2="135" marker-end="url(#aB)"/>
+<rect class="b" x="100" y="136" width="260" height="40"/><text x="230" y="161">현재 패치 · 릴리스 · 플랫폼 읽기</text>
+<line class="w" x1="230" y1="176" x2="230" y2="197" marker-end="url(#aB)"/>
+<polygon class="d" points="230,198 345,238 230,278 115,238"/><text x="230" y="242">대기 패치 있음?</text>
+<path class="w" d="M345 238 H720 V630 H431" marker-end="url(#aB)"/><text class="l" x="365" y="230" text-anchor="start">예 · 이미 내려받은 패치</text>
+<line class="w" x1="230" y1="278" x2="230" y2="305" marker-end="url(#aB)"/><text class="l" x="238" y="296" text-anchor="start">아니오</text>
+<rect class="b" x="100" y="306" width="260" height="40"/><text x="230" y="331">서버 확인 (10초)</text>
+<line class="w" x1="230" y1="346" x2="230" y2="367" marker-end="url(#aB)"/>
+<polygon class="d" points="230,368 330,404 230,440 130,404"/><text x="230" y="408">결과?</text>
+<path class="w" d="M230 440 V458 M110 458 H490"/>
+<line class="w" x1="110" y1="458" x2="110" y2="479" marker-end="url(#aB)"/>
+<line class="w" x1="300" y1="458" x2="300" y2="479" marker-end="url(#aB)"/>
+<line class="w" x1="490" y1="458" x2="490" y2="479" marker-end="url(#aB)"/>
+<rect class="b" x="25" y="480" width="170" height="52"/><text x="110" y="501">새 패치 있음</text><text class="s" x="110" y="520">내려받기 + 폴링</text>
+<rect class="b" x="215" y="480" width="170" height="52"/><text x="300" y="501">재시작 필요</text><text class="s" x="300" y="520">이미 받아 둠</text>
+<rect class="b" x="405" y="480" width="170" height="52"/><text x="490" y="501">최신</text><text class="s" x="490" y="520">3초 × 10번 폴링</text>
+<path class="w" d="M110 532 V556 M300 532 V556 M490 532 V556 M110 556 H490"/>
+<text class="l" x="118" y="549" text-anchor="start">받으면</text><text class="l" x="498" y="549" text-anchor="start">받으면</text>
+<line class="w" x1="300" y1="556" x2="300" y2="585" marker-end="url(#aB)"/>
+<rect class="n" x="445" y="566" width="260" height="30"/><text class="s" x="575" y="585">지금 배포된 앱(#338 전): 항상 강제 창</text>
+<polygon class="d" points="300,586 430,630 300,674 170,630"/><text x="300" y="634">중요 패치 조건?</text>
+<rect class="n" x="450" y="650" width="255" height="44"/><text class="s" x="577" y="668">critical[릴리스][플랫폼] = N</text><text class="s" x="577" y="685">대기 ≥ N 이고 현재 &lt; N</text>
+<line class="dash" x1="450" y1="662" x2="412" y2="639"/>
+<path class="w" d="M170 630 H110 V889" marker-end="url(#aB)"/><text class="l" x="150" y="622">예</text>
+<line class="w" x1="300" y1="674" x2="300" y2="699" marker-end="url(#aB)"/><text class="l" x="308" y="690" text-anchor="start">아니오</text>
+<polygon class="d" points="300,700 400,740 300,780 200,740"/><text x="300" y="744">mode?</text>
+<line class="w" x1="200" y1="740" x2="110" y2="740"/><text class="l" x="155" y="732">force</text>
+<path class="w" d="M400 740 H620 V889" marker-end="url(#aB)"/><text class="l" x="450" y="732">silent</text>
+<line class="w" x1="300" y1="780" x2="300" y2="803" marker-end="url(#aB)"/><text class="l" x="308" y="796" text-anchor="start">soft</text>
+<polygon class="d" points="300,804 410,834 300,864 190,834"/><text x="300" y="838">이번 실행에서 닫음?</text>
+<line class="w" x1="410" y1="834" x2="620" y2="834"/><text class="l" x="432" y="826">예</text>
+<line class="w" x1="300" y1="864" x2="300" y2="889" marker-end="url(#aB)"/><text class="l" x="308" y="880" text-anchor="start">아니오</text>
+<rect class="r" x="20" y="890" width="180" height="52"/><text x="110" y="911">강제 창</text><text class="s" x="110" y="930">닫기 없음 · 재시작 안내</text>
+<rect class="t" x="210" y="890" width="180" height="52"/><text x="300" y="911">'나중에' 창</text><text class="s" x="300" y="930">닫으면 이번 실행 숨김</text>
+<rect class="b" x="525" y="890" width="190" height="52"/><text x="620" y="911">창 없음</text><text class="s" x="620" y="930">다음 콜드 스타트에 적용</text>
+</g></svg></div>
+<figcaption>그림 2. OTA 패치 확인(#338 이 실린 앱). 대기 패치가 '창 없음'으로 판정되면 서버 확인을 계속해 더 새 패치를 본다. '나중에' 창을 닫으면 확인을 한 번 더 한다. 지금 배포된 앱은 중요 패치·mode 판정 없이, 대기 패치를 찾으면 항상 강제 창을 띄운다.</figcaption>
+</figure>
+
+<h2 id="release">스토어 릴리스: 태그 푸시가 빌드를 시작하고, 출시는 따로 승인한다</h2>
+<p>버전 형식은 <code>M.m.P+MmPPBB</code> 다. 예: <code>1.3.10+131002</code>. 같은 버전을 다시 빌드하면 BB 만 1 올린다.</p>
+<ol>
+<li><code>git fetch origin main</code> 뒤 <code>scripts/release_picnic.sh next patch</code> (새 버전) 또는 <code>next build</code> (같은 버전의 새 바이너리)로 다음 버전을 정한다.</li>
+<li><code>chore/release-&lt;버전&gt;</code> 브랜치에서 <code>release_picnic.sh bump &lt;버전&gt;</code> 를 실행한다. <code>picnic_app/pubspec.yaml</code> 한 줄이 바뀐다.</li>
+<li><code>cd picnic_app &amp;&amp; flutter test</code> 를 실행하고, PR 을 squash 머지한다.</li>
+<li><code>release_picnic.sh tag</code> (dry-run)로 태그 대상을 확인한다.</li>
+<li><span class="gate">승인</span> 전체 테스트 / <code>-skip-tests</code> / 보류 중 하나를 사용자가 고른다.</li>
+<li><code>release_picnic.sh tag --push</code> 로 <code>picnic-v&lt;버전&gt;</code>(또는 <code>…-skip-tests</code>) 태그를 푸시한다. Codemagic <code>picnic-app-ios</code>·<code>picnic-app-android</code> 가 자동으로 시작해 <code>shorebird release</code> 를 만들고 TestFlight·Play internal 에 올린다. iOS 약 20분, Android 약 1시간.</li>
+<li><code>release_picnic.sh status</code> 로 빌드와 Shorebird 릴리스를 확인한다.</li>
+</ol>
+<div class="panel"><h3>출시(promote)는 별도 단계다</h3>
+<ol>
+<li><code>release_picnic.sh promote &lt;버전&gt;</code> 로 읽기 전용 확인을 한다(Codemagic <code>picnic-app-promote</code>). 릴리스 노트는 직전 릴리스에서 복사한다.</li>
+<li><span class="gate">승인</span> 버전·플랫폼·출시 방식을 사용자가 승인한다.</li>
+<li><code>promote &lt;버전&gt; --submit</code>: iOS 는 심사에 제출하고, 승인되면 모든 사용자에게 바로 출시한다(단계적 출시 없음). Android 는 production 트랙 100% 로 설정한다. <code>--fraction</code> 은 단계적 배포를 따로 요청할 때만 쓴다.</li>
+</ol></div>
+<div class="warn">빌드가 실패하면 태그를 옮기지 않는다. <code>build</code> 모드로 빌드 번호를 올려 새 태그를 만든다. 출시와 강제 업데이트는 릴리스와 별개 결정이다.</div>
+
+<h2 id="recommend">추천 업데이트: 앱을 열 때 한 번 알리고, 막지 않는다</h2>
+<ul>
+<li><strong>판정</strong> — 앱은 <code>public.version</code> 의 삭제되지 않은 행을 읽는다. 플랫폼별 <code>version</code> 이 현재 표시 버전(<code>M.m.P</code>)보다 높으면 추천 상태다. 빌드 번호는 비교하지 않는다.</li>
+<li><strong>확인 시점</strong> — 콜드 스타트의 필수 확인(네트워크·업데이트·이용 제한, 10초 제한)과 네트워크 오류 화면의 재시도 때만 확인한다. 포그라운드 복귀 때는 확인하지 않는다.</li>
+<li><strong>화면</strong> — 노란 알림 띠 "새 버전 ({version})이 사용 가능합니다." 와 "업데이트" 버튼이 5초 동안 보인다. 화면 준비가 끝나고, 네트워크가 있고, 이용 제한이 없을 때만 띄운다. 같은 실행 안에서 같은 버전 쌍은 한 번만 띄우고, 다음 실행 때 다시 띄운다.</li>
+<li><strong>바꾸는 방법</strong> — 어드민 <code>/version</code> 화면의 '권장 업데이트 버전'을 바꾼다. <code>app_version_ops.sh force set</code> 은 <code>version</code> 과 <code>force_version</code> 을 함께 바꾸므로 추천만 올릴 때는 쓰지 않는다.</li>
+<li><strong>시점</strong> — 그 버전이 스토어에서 받을 수 있게 된 뒤에 올린다. 출시 전에 올리면 버튼이 아직 구버전인 스토어 페이지를 연다.</li>
+</ul>
+
+<h2 id="force">강제 업데이트: 표시 버전이 기준보다 낮은 앱을 전체 화면으로 막는다</h2>
+<ul>
+<li><strong>판정</strong> — <code>force_version</code> 이 현재 표시 버전보다 높으면 강제 상태다. 앱은 화면 전체를 <code>ForceUpdateOverlay</code> 로 바꾼다. 문구는 "업데이트가 필요합니다." · "새 버전 ({version})으로 업데이트해야 합니다." 이고, 스토어 버튼만 있다. 사용자는 이 화면을 벗어날 수 없다.</li>
+<li><strong>오프라인 유지</strong> — 앱은 마지막 확인 결과를 <code>check_update_last_info_v1</code> 에 저장한다. 조회가 실패하면 저장된 결과를 현재 버전과 다시 비교하므로, 네트워크가 없어도 강제 상태가 유지된다.</li>
+<li><strong>한계</strong> — 표시 버전만 비교한다. 같은 버전 안의 빌드 번호 차이와 OTA 패치 적용 여부는 강제할 수 없다.</li>
+</ul>
+<div class="panel"><h3>절차</h3>
+<ol>
+<li>대상 버전이 App Store 와 Play 에서 모두 100%, 모든 지역에 출시됐는지 확인한다.</li>
+<li><code>scripts/app_version_ops.sh adoption</code> 으로 최근 7일 활성 기기의 버전 분포를 본다.</li>
+<li><code>app_version_ops.sh force set &lt;M.m.P&gt;</code> (dry-run)를 실행한다. 현재 값, 플랫폼별로 막힐 기기 수, 실행할 SQL 이 나온다.</li>
+<li><span class="gate">승인</span> 막힐 기기 수를 본 사용자가 명시적으로 승인한다. "강업 해줘" 라는 요청은 이 승인이 아니다.</li>
+<li><code>force set &lt;M.m.P&gt; --apply</code> 로 iOS·Android 의 <code>version</code> 과 <code>force_version</code> 을 같은 값으로 쓴다.</li>
+</ol>
+<p>스크립트는 기준을 낮추지 않고(<code>force_version &lt;= 대상</code> 조건), 빌드 번호를 거부하고, PROD 링크(<code>supabase link --project-ref xtijtefcycoeqludlngc</code>)를 요구한다. 502·504 응답 뒤에는 다시 쓰지 않고 다시 조회한다. <code>url</code> 은 어드민 <code>/version</code> 에서만 바꾼다.</p></div>
+
+<h2 id="ota-make">OTA 패치 만들기: main 에 포함된 태그로 Codemagic 워크플로를 직접 시작한다</h2>
+<p>패치는 Shorebird 릴리스 하나(<code>version+build</code>)에 붙는다. 패치 번호는 릴리스와 플랫폼마다 따로 증가하므로 iOS 와 Android 번호가 다를 수 있다.</p>
+<ol>
+<li>수정을 PR 리뷰 뒤 main 에 머지한다.</li>
+<li><strong>대상 확인</strong> — 태그를 달 커밋의 <code>picnic_app/pubspec.yaml</code> 버전이 패치할 릴리스와 같아야 한다. 워크플로가 이 값을 <code>--release-version</code> 으로 쓴다. 그 릴리스 태그 뒤에 네이티브 변경이 없어야 한다.
+<pre><code>git diff --stat &lt;릴리스 태그&gt; &lt;커밋&gt; -- picnic_app/ios picnic_app/android picnic_app/pubspec.lock</code></pre>
+예: main 의 #333 은 네이티브 변경이라, main 에서 1.3.10+131002 로 패치를 낼 수 없다.</li>
+<li><strong>태그</strong> — 그 커밋(main 에 포함)에 태그를 단다. <code>picnic-v*</code>·<code>picnic-staging-*</code> 이름은 쓰지 않는다. 이 이름은 릴리스·스테이징 워크플로를 자동으로 시작한다.</li>
+<li><span class="gate">승인</span> 대상 릴리스·커밋·플랫폼을 사용자가 승인한다.</li>
+<li><strong>실행</strong> — Codemagic 에서 <code>picnic-app-patch-ios</code> 와 <code>picnic-app-patch-android</code> 를 그 태그로 하나씩 수동 시작한다. 자동 트리거는 없다. 첫 단계의 가드(<code>verify_release_target.dart --target=production</code>)는 보호 그룹 변수, 깨끗한 체크아웃, 태그 커밋 = HEAD, 태그 커밋의 main 포함을 확인하고, 하나라도 어긋나면 NO-GO 로 멈춘다.</li>
+<li><strong>결과 확인</strong> — <code>shorebird patches list --release-version=&lt;버전&gt; --json</code> 으로 플랫폼별 새 번호, stable 채널, 롤백 아님을 확인한다. 워크플로 성공만으로 완료 처리하지 않는다.</li>
+<li><span class="new">#338</span> 중요 패치이면 그 번호를 <code>patch_update_policy</code> 에 기록한다(<a href="#ota-apply">다음 절</a>).</li>
+</ol>
+<div class="warn">로컬 <code>shorebird patch</code> 는 금지다. <code>picnic_app/scripts/shorebird-patch.sh</code> 가 NO-GO 로 막는다. <code>scripts/trigger_patch.sh</code> 는 기본값이 <code>branch: production</code> 이라 태그가 없어 가드에서 막힌다. 태그를 받도록 고치기 전에는 쓰지 않는다. 스테이징 패치는 <code>picnic-staging-patch-v*</code> 태그 푸시로 자동 시작한다.</div>
+
+<h2 id="ota-apply">OTA 패치 적용: 지금은 모든 패치가 강제이고, #338 부터 기본이 조용해진다</h2>
+<p>공통: <code>picnic_app/shorebird.yaml</code> 의 <code>auto_update: true</code> 때문에 앱은 시작할 때 새 패치를 백그라운드로 내려받는다. 내려받은 패치는 앱을 완전히 종료하고 다시 열 때(콜드 스타트) 적용된다.</p>
+<table class="stack">
+<thead><tr><th>바이너리</th><th>확인 시점</th><th>패치를 받으면</th></tr></thead>
+<tbody>
+<tr><td>지금 배포된 앱 (#338 전)</td><td>콜드 스타트, 포그라운드 복귀</td><td>항상 "업데이트 준비 완료" 창. 버튼이 없고 닫을 수 없으며, 앱 종료 방법 3단계를 안내한다.</td></tr>
+<tr><td>#338 이 실린 앱</td><td>콜드 스타트, 포그라운드 복귀. 매번 <code>patch_update_policy</code> 를 읽는다(10초 제한)</td><td>아래 정책에 따라 조용히 / "나중에" 창 / 강제 창</td></tr>
+</tbody></table>
+<div class="panel"><h3><span class="new">#338</span> <code>public.config</code> 의 <code>patch_update_policy</code></h3>
+<pre><code>{"mode":"silent","critical":{"1.3.10+131002":{"android":4,"ios":5}}}</code></pre>
+<table class="stack">
+<thead><tr><th>값</th><th>앱 동작</th></tr></thead>
+<tbody>
+<tr><td><code>silent</code> (기본)</td><td>창을 띄우지 않는다. 다음 콜드 스타트에 적용된다.</td></tr>
+<tr><td><code>soft</code></td><td>"나중에" 버튼이 있는 같은 모양의 창. 닫으면 이번 실행 동안 다시 띄우지 않는다.</td></tr>
+<tr><td><code>force</code></td><td>기존 강제 창. 모든 릴리스·플랫폼에 적용된다.</td></tr>
+<tr><td><code>critical</code></td><td>릴리스·플랫폼별 최소 번호 N. 대기 패치 번호 ≥ N 이고 현재 패치 번호 &lt; N(패치 없음은 0)이면 <code>mode</code> 와 관계없이 강제 창.</td></tr>
+</tbody></table>
+<p>행이 없거나 값이 비면 <code>silent</code> 다. 형식이 틀리거나 조회가 실패하면 직전에 저장한 정책을 그대로 쓴다. 값은 문자열 하나(<code>"force"</code>)로도 쓸 수 있다.</p></div>
+<ul>
+<li><strong>순서</strong> — 패치 번호는 패치를 만든 뒤에 알 수 있다. 번호는 패치 직후에 기록한다. 그 사이에 패치를 받은 기기는 조용히 받는다. 다음 복귀 체크 때 아직 적용 전이면 강제 창이 뜬다.</li>
+<li><strong>롤백</strong> — 롤백은 <code>critical</code> 로 강제할 수 없다. 잘못된 패치는 번호가 더 높은 수정 패치를 내고 그 번호를 <code>critical</code> 에 넣는다. 롤백 자체를 강제하는 방법은 <code>mode=force</code> 뿐이다. 중요 패치가 롤백되면 그 번호를 지우거나 낮춘다.</li>
+<li><strong>시작 시점</strong> — #338 은 다음 스토어 바이너리부터 동작한다. 이미 설치된 바이너리는 지금처럼 모든 패치에서 강제 창을 띄운다.</li>
+<li><strong>DB 쓰기</strong> — 운영 DB 값 변경은 사용자 승인 뒤에만 한다. SQL 예시는 설계 문서의 '운영' 절에 있다.</li>
+</ul>
+
+<h2 id="choose">상황별 선택: 네이티브가 바뀌면 스토어, Dart 만이면 패치</h2>
+<table class="stack">
+<thead><tr><th>상황</th><th>방식</th></tr></thead>
+<tbody>
+<tr><td>새 기능, 네이티브·플러그인·SDK 변경</td><td>스토어 릴리스 → 출시 → 추천 업데이트</td></tr>
+<tr><td>구버전이 서버와 맞지 않거나 보안상 막아야 함</td><td>스토어 릴리스 → 100% 출시 → 배포율 확인 → 강제 업데이트</td></tr>
+<tr><td>Dart 만 바뀐 일반 수정</td><td>OTA 패치, <code>silent</code></td></tr>
+<tr><td>Dart 만 바뀌었고 다음 실행까지 기다리면 안 됨(결제·재화·데이터 손상)</td><td>OTA 패치 + <code>critical</code> 번호 (#338 바이너리부터)</td></tr>
+<tr><td>배포된 패치가 잘못됨</td><td>더 높은 번호의 수정 패치 + <code>critical</code></td></tr>
+<tr><td>모든 기기를 지금 재시작시켜야 함</td><td><code>mode=force</code>, 끝나면 <code>silent</code> 로 되돌림</td></tr>
+</tbody></table>
+
+<h2 id="gaps">알려진 공백: 패치 경로에는 사람이 확인할 일이 남아 있다</h2>
+<ol>
+<li><strong>프로덕션 패치 태그 이름 규칙이 없다.</strong> <code>trigger_patch.sh</code> 의 기본 브랜치도 낡았다. 다음 프로덕션 패치 전에 규칙을 정하고 스크립트를 고친다.</li>
+<li><strong>네이티브 차이를 자동으로 막지 않는다.</strong> 패치 워크플로는 <code>--allow-native-diffs</code>·<code>--allow-asset-diffs</code> 를 넘긴다. 위 2단계의 diff 확인은 사람이 한다. 새 <code>Icons.*</code> 사용은 아이콘 폰트 변경이므로 패치에 넣지 않는다.</li>
+<li><strong>릴리스 출처 확인이 없다고 기록돼 있다.</strong> 2026-08-20 핸드오프는 패치 워크플로가 대상 릴리스의 출처를 확인하지 않는다고 적었다. 현재 상태는 다시 확인하지 않았다. 실행 때 대상 릴리스를 직접 확인한다.</li>
+<li><strong>정책 변경 이력이 남지 않는다.</strong> <code>patch_update_policy</code> 는 관리자와 서버만 바꿀 수 있지만, <code>config</code> 감사 로그는 이 키를 기록하지 않는다. 바꾸기 전에 이전 값을 따로 적어 둔다.</li>
+<li><strong>Android 강제 창 문구.</strong> Android 에서도 iOS 의 스와이프 종료 안내가 보인다. 기존 동작이며 #338 에서 바꾸지 않았다.</li>
+</ol>
+
+<h2 id="sources">근거</h2>
+<ul>
+<li>릴리스: <code>.claude/skills/picnic-release/SKILL.md</code>, <code>scripts/release_picnic.sh</code>, <code>scripts/release_promote.py</code>, <code>codemagic.yaml</code></li>
+<li>추천·강제: <code>picnic_lib/lib/presentation/providers/check_update_provider.dart</code>, <code>picnic_lib/lib/presentation/dialogs/update_dialog.dart</code>, <code>force_update_overlay.dart</code>, <code>picnic_lib/lib/core/utils/app_initializer.dart</code>, <code>.claude/skills/picnic-force-update/SKILL.md</code>, <code>scripts/app_version_ops.sh</code></li>
+<li>OTA: <code>picnic_app/tool/verify_release_target.dart</code>, <code>codemagic.yaml</code> (<code>picnic-app-patch-ios</code>·<code>-android</code>), <code>picnic_app/shorebird.yaml</code>, <code>picnic_lib/lib/presentation/widgets/patch_restart_dialog.dart</code>, <code>picnic_lib/lib/core/utils/patch_policy.dart</code></li>
+<li>설계: <code>docs/superpowers/specs/2026-12-11-patch-update-policy-design.md</code>, 이전 절차 정정: <code>docs/operations/handoff-20260820-emergency-patch.html</code></li>
+</ul>
+</div>
+</body>
+</html>

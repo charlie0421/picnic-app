@@ -19,7 +19,7 @@ import 'package:picnic_lib/l10n/app_localizations_ko.dart';
 import 'package:picnic_lib/l10n/app_localizations_vi.dart';
 
 /// FNV-1a 32 of the arb files this was generated from.
-const int longestArbChecksum = 0x7A3DDC4B;
+const int longestArbChecksum = 0x8D35D6CE;
 
 class LongestAppLocalizations extends AppLocalizationsEn {
   LongestAppLocalizations() : super('en');
@@ -1571,6 +1571,9 @@ class LongestAppLocalizations extends AppLocalizationsEn {
   String get patch_update_ios_message_detailed => _es.patch_update_ios_message_detailed;
 
   @override
+  String get patch_update_soft_message => _id.patch_update_soft_message;
+
+  @override
   String get patch_ios_how_to_close_title => _es.patch_ios_how_to_close_title;
 
   @override
@@ -1581,6 +1584,9 @@ class LongestAppLocalizations extends AppLocalizationsEn {
 
   @override
   String get patch_ios_how_to_close_step3 => _es.patch_ios_how_to_close_step3;
+
+  @override
+  String get patch_button_later => _es.patch_button_later;
 
   @override
   String get notifications_mark_all_read => _vi.notifications_mark_all_read;

@@ -1841,6 +1841,10 @@ class AppLocalizationsJa extends AppLocalizations {
       '新しいアップデートがダウンロードされ、適用準備が完了しました。アプリを完全に終了してから再度開いてください。';
 
   @override
+  String get patch_update_soft_message =>
+      '新しいアップデートの準備ができました。今すぐ適用するには、アプリを完全に終了してから開き直してください。そのまま使い続ける場合は、次にアプリを開いたときにアップデートが適用されます。';
+
+  @override
   String get patch_ios_how_to_close_title => 'アプリの終了方法:';
 
   @override
@@ -1851,6 +1855,9 @@ class AppLocalizationsJa extends AppLocalizations {
 
   @override
   String get patch_ios_how_to_close_step3 => '3. アプリを上にスワイプして終了';
+
+  @override
+  String get patch_button_later => '後で';
 
   @override
   String get notifications_mark_all_read => '全て既読';

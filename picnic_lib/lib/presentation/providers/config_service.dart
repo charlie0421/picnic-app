@@ -30,6 +30,18 @@ class ConfigService {
     }
   }
 
+  Future<String?> fetchPatchUpdatePolicy() async {
+    final row = await _supabase
+        .from('config')
+        .select('value')
+        .eq('key', 'patch_update_policy')
+        .maybeSingle();
+
+    if (row == null) return null;
+    // 값이 비어 있는 행은 기본 정책으로 처리합니다.
+    return row['value'] as String? ?? '';
+  }
+
   Stream<String?> streamConfig(String key) {
     return _supabase
         .from('config')

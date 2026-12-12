@@ -2386,6 +2386,10 @@
   "@patch_update_ios_message_detailed": {
     "description": "Detailed message for iOS users explaining how to apply patch"
   },
+  "patch_update_soft_message": "Pembaruan baru sudah siap. Tutup aplikasi sepenuhnya lalu buka kembali untuk menerapkan pembaruan sekarang. Jika Anda terus menggunakan aplikasi, pembaruan akan diterapkan saat Anda membukanya lagi.",
+  "@patch_update_soft_message": {
+    "description": "Explains when a downloaded patch will apply"
+  },
   "patch_ios_how_to_close_title": "Cara menutup aplikasi:",
   "@patch_ios_how_to_close_title": {
     "description": "Title for iOS app close instructions"
@@ -2401,6 +2405,10 @@
   "patch_ios_how_to_close_step3": "3. Geser ke atas pada aplikasi untuk menutup",
   "@patch_ios_how_to_close_step3": {
     "description": "Step 3 for closing app on iOS"
+  },
+  "patch_button_later": "Nanti",
+  "@patch_button_later": {
+    "description": "Button to dismiss patch restart dialog"
   },
   "notifications_mark_all_read": "Baca Semua",
   "@notifications_mark_all_read": {

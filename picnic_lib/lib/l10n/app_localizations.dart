@@ -3587,6 +3587,12 @@ abstract class AppLocalizations {
   /// **'A new update has been downloaded and is ready to apply. Please completely close the app and reopen it to apply the update.'**
   String get patch_update_ios_message_detailed;
 
+  /// Explains when a downloaded patch will apply
+  ///
+  /// In en, this message translates to:
+  /// **'A new update is ready. Close the app completely and reopen it to apply it now. If you keep using the app, the update applies the next time you open it.'**
+  String get patch_update_soft_message;
+
   /// Title for iOS app close instructions
   ///
   /// In en, this message translates to:
@@ -3610,6 +3616,12 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'3. Swipe up on the app to close it'**
   String get patch_ios_how_to_close_step3;
+
+  /// Button to dismiss patch restart dialog
+  ///
+  /// In en, this message translates to:
+  /// **'Later'**
+  String get patch_button_later;
 
   /// Button to mark all notifications as read
   ///

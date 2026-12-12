@@ -1918,6 +1918,10 @@ class AppLocalizationsBn extends AppLocalizations {
       'নতুন আপডেট ডাউনলোড হয়েছে এবং প্রয়োগের জন্য প্রস্তুত। অনুগ্রহ করে অ্যাপটি সম্পূর্ণ বন্ধ করে আবার খুলুন।';
 
   @override
+  String get patch_update_soft_message =>
+      'নতুন একটি আপডেট প্রস্তুত। এখনই আপডেটটি প্রয়োগ করতে অ্যাপটি পুরোপুরি বন্ধ করে আবার খুলুন। অ্যাপটি ব্যবহার করতে থাকলে পরের বার খুললেই আপডেটটি প্রয়োগ হবে।';
+
+  @override
   String get patch_ios_how_to_close_title => 'অ্যাপ বন্ধ করার উপায়:';
 
   @override
@@ -1931,6 +1935,9 @@ class AppLocalizationsBn extends AppLocalizations {
   @override
   String get patch_ios_how_to_close_step3 =>
       '৩. বন্ধ করতে অ্যাপের উপর সোয়াইপ করুন';
+
+  @override
+  String get patch_button_later => 'পরে';
 
   @override
   String get notifications_mark_all_read => 'সব পড়ুন';
@@ -4123,6 +4130,10 @@ class AppLocalizationsBnBd extends AppLocalizationsBn {
       'নতুন আপডেট ডাউনলোড হয়েছে এবং প্রয়োগের জন্য প্রস্তুত। অনুগ্রহ করে অ্যাপটি সম্পূর্ণ বন্ধ করে আবার খুলুন।';
 
   @override
+  String get patch_update_soft_message =>
+      'নতুন একটি আপডেট প্রস্তুত। এখনই আপডেটটি প্রয়োগ করতে অ্যাপটি পুরোপুরি বন্ধ করে আবার খুলুন। অ্যাপটি ব্যবহার করতে থাকলে পরের বার খুললেই আপডেটটি প্রয়োগ হবে।';
+
+  @override
   String get patch_ios_how_to_close_title => 'অ্যাপ বন্ধ করার উপায়:';
 
   @override
@@ -4136,6 +4147,9 @@ class AppLocalizationsBnBd extends AppLocalizationsBn {
   @override
   String get patch_ios_how_to_close_step3 =>
       '৩. বন্ধ করতে অ্যাপের উপর সোয়াইপ করুন';
+
+  @override
+  String get patch_button_later => 'পরে';
 
   @override
   String get notifications_mark_all_read => 'সব পড়ুন';

@@ -1926,6 +1926,10 @@ class AppLocalizationsId extends AppLocalizations {
       'Pembaruan baru telah diunduh dan siap diterapkan. Silakan tutup aplikasi sepenuhnya lalu buka kembali.';
 
   @override
+  String get patch_update_soft_message =>
+      'Pembaruan baru sudah siap. Tutup aplikasi sepenuhnya lalu buka kembali untuk menerapkan pembaruan sekarang. Jika Anda terus menggunakan aplikasi, pembaruan akan diterapkan saat Anda membukanya lagi.';
+
+  @override
   String get patch_ios_how_to_close_title => 'Cara menutup aplikasi:';
 
   @override
@@ -1939,6 +1943,9 @@ class AppLocalizationsId extends AppLocalizations {
   @override
   String get patch_ios_how_to_close_step3 =>
       '3. Geser ke atas pada aplikasi untuk menutup';
+
+  @override
+  String get patch_button_later => 'Nanti';
 
   @override
   String get notifications_mark_all_read => 'Baca Semua';

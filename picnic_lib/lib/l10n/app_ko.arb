@@ -2472,6 +2472,10 @@
   "@patch_update_ios_message_detailed": {
     "description": "Detailed message for iOS users explaining how to apply patch"
   },
+  "patch_update_soft_message": "새 업데이트가 준비되었습니다. 지금 앱을 완전히 종료했다 다시 열면 바로 적용되고, 계속 사용하면 다음에 앱을 열 때 적용됩니다.",
+  "@patch_update_soft_message": {
+    "description": "Explains when a downloaded patch will apply"
+  },
   "patch_ios_how_to_close_title": "앱 종료 방법:",
   "@patch_ios_how_to_close_title": {
     "description": "Title for iOS app close instructions"
@@ -2487,6 +2491,10 @@
   "patch_ios_how_to_close_step3": "3. 앱 카드를 위로 스와이프하여 종료",
   "@patch_ios_how_to_close_step3": {
     "description": "Step 3 for closing app on iOS"
+  },
+  "patch_button_later": "나중에",
+  "@patch_button_later": {
+    "description": "Button to dismiss patch restart dialog"
   },
   "notifications_mark_all_read": "모두 읽기",
   "@notifications_mark_all_read": {

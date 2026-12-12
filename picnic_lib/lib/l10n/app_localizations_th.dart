@@ -1896,6 +1896,10 @@ class AppLocalizationsTh extends AppLocalizations {
       'ดาวน์โหลดอัปเดตใหม่แล้วและพร้อมใช้งาน กรุณาปิดแอปให้สมบูรณ์แล้วเปิดใหม่อีกครั้ง';
 
   @override
+  String get patch_update_soft_message =>
+      'มีอัปเดตใหม่พร้อมใช้งานแล้ว หากต้องการอัปเดตตอนนี้ ให้ปิดแอปให้สนิทแล้วเปิดใหม่ หากใช้แอปต่อ ระบบจะอัปเดตให้เมื่อคุณเปิดแอปครั้งถัดไป';
+
+  @override
   String get patch_ios_how_to_close_title => 'วิธีปิดแอป:';
 
   @override
@@ -1906,6 +1910,9 @@ class AppLocalizationsTh extends AppLocalizations {
 
   @override
   String get patch_ios_how_to_close_step3 => '3. ปัดขึ้นบนแอปเพื่อปิด';
+
+  @override
+  String get patch_button_later => 'ภายหลัง';
 
   @override
   String get notifications_mark_all_read => 'อ่านทั้งหมด';

@@ -2330,6 +2330,10 @@
   "@patch_update_ios_message_detailed": {
     "description": "Detailed message for iOS users explaining how to apply patch"
   },
+  "patch_update_soft_message": "Handa na ang bagong update. Ganap na isara ang app at buksan itong muli para mailapat agad ang update. Kung patuloy mong gagamitin ang app, mailalapat ang update sa susunod mong pagbukas nito.",
+  "@patch_update_soft_message": {
+    "description": "Explains when a downloaded patch will apply"
+  },
   "patch_ios_how_to_close_title": "Paano isara ang app:",
   "@patch_ios_how_to_close_title": {
     "description": "Title for iOS app close instructions"
@@ -2345,6 +2349,10 @@
   "patch_ios_how_to_close_step3": "3. Mag-swipe pataas sa app para isara",
   "@patch_ios_how_to_close_step3": {
     "description": "Step 3 for closing app on iOS"
+  },
+  "patch_button_later": "Mamaya",
+  "@patch_button_later": {
+    "description": "Button to dismiss patch restart dialog"
   },
   "notifications_mark_all_read": "Basahin lahat",
   "@notifications_mark_all_read": {

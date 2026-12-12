@@ -2330,6 +2330,10 @@
   "@patch_update_ios_message_detailed": {
     "description": "Detailed message for iOS users explaining how to apply patch"
   },
+  "patch_update_soft_message": "มีอัปเดตใหม่พร้อมใช้งานแล้ว หากต้องการอัปเดตตอนนี้ ให้ปิดแอปให้สนิทแล้วเปิดใหม่ หากใช้แอปต่อ ระบบจะอัปเดตให้เมื่อคุณเปิดแอปครั้งถัดไป",
+  "@patch_update_soft_message": {
+    "description": "Explains when a downloaded patch will apply"
+  },
   "patch_ios_how_to_close_title": "วิธีปิดแอป:",
   "@patch_ios_how_to_close_title": {
     "description": "Title for iOS app close instructions"
@@ -2345,6 +2349,10 @@
   "patch_ios_how_to_close_step3": "3. ปัดขึ้นบนแอปเพื่อปิด",
   "@patch_ios_how_to_close_step3": {
     "description": "Step 3 for closing app on iOS"
+  },
+  "patch_button_later": "ภายหลัง",
+  "@patch_button_later": {
+    "description": "Button to dismiss patch restart dialog"
   },
   "notifications_mark_all_read": "อ่านทั้งหมด",
   "@notifications_mark_all_read": {

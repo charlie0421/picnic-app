@@ -1816,6 +1816,10 @@ class AppLocalizationsZh extends AppLocalizations {
   String get patch_update_ios_message_detailed => '新更新已下载完成，准备就绪。请完全关闭应用后重新打开。';
 
   @override
+  String get patch_update_soft_message =>
+      '新更新已准备就绪。要立即应用更新，请完全关闭应用后重新打开。如果继续使用应用，更新将在下次打开应用时生效。';
+
+  @override
   String get patch_ios_how_to_close_title => '如何关闭应用:';
 
   @override
@@ -1826,6 +1830,9 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get patch_ios_how_to_close_step3 => '3. 向上滑动关闭应用';
+
+  @override
+  String get patch_button_later => '稍后';
 
   @override
   String get notifications_mark_all_read => '全部已读';
@@ -3905,6 +3912,10 @@ class AppLocalizationsZhCn extends AppLocalizationsZh {
   String get patch_update_ios_message_detailed => '新更新已下载完成，准备就绪。请完全关闭应用后重新打开。';
 
   @override
+  String get patch_update_soft_message =>
+      '新更新已准备就绪。要立即应用更新，请完全关闭应用后重新打开。如果继续使用应用，更新将在下次打开应用时生效。';
+
+  @override
   String get patch_ios_how_to_close_title => '如何关闭应用:';
 
   @override
@@ -3915,6 +3926,9 @@ class AppLocalizationsZhCn extends AppLocalizationsZh {
 
   @override
   String get patch_ios_how_to_close_step3 => '3. 向上滑动关闭应用';
+
+  @override
+  String get patch_button_later => '稍后';
 
   @override
   String get notifications_mark_all_read => '全部已读';
@@ -5995,6 +6009,10 @@ class AppLocalizationsZhTw extends AppLocalizationsZh {
       '新更新已下載完成，準備就緒。請完全關閉應用程式後重新開啟。';
 
   @override
+  String get patch_update_soft_message =>
+      '新更新已準備就緒。若要立即套用更新，請完全關閉應用程式後再開啟。如果繼續使用，更新將在下次開啟應用程式時生效。';
+
+  @override
   String get patch_ios_how_to_close_title => '如何關閉應用程式:';
 
   @override
@@ -6005,6 +6023,9 @@ class AppLocalizationsZhTw extends AppLocalizationsZh {
 
   @override
   String get patch_ios_how_to_close_step3 => '3. 向上滑動關閉應用程式';
+
+  @override
+  String get patch_button_later => '稍後';
 
   @override
   String get notifications_mark_all_read => '全部已讀';
